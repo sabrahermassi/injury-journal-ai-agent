@@ -2,15 +2,16 @@ import json
 import logging
 from collections.abc import AsyncIterator
 
-from fastapi import APIRouter, HTTPException, Request
+from fastapi import APIRouter, HTTPException, Request, Response
 from fastapi.responses import StreamingResponse
 from pydantic import BaseModel, Field, field_validator
-from starlette.concurrency import iterate_in_threadpool
+from starlette.concurrency import iterate_in_threadpool, run_in_threadpool
 
 from app.ask_notes.answer import AskResult, ask
 from app.ask_notes.ingest import IngestResult, Note, get_note, ingest_note
 from app.ask_notes.retrieve import RetrievedChunk, retrieve
 from app.ask_notes.stream import ask_stream
+from app.core import query_log
 from app.core.model_call import ModelUnavailableError
 from app.core.env import require_env
 from app.semantic_search.search import SearchFilters
@@ -68,9 +69,15 @@ def retrieve_endpoint(request: RetrieveRequest) -> list[RetrievedChunk]:
 
 
 @router.post("/ask")
-def ask_endpoint(request: RetrieveRequest) -> AskResult:
-    """Question in, an answer with checked quotes out, or a refusal if no quote can be verified."""
-    return ask(request.question, require_env("EMBED_MODEL"), request.filters, request.top_k)
+def ask_endpoint(request: RetrieveRequest, response: Response) -> AskResult:
+    """Question in, an answer with checked quotes out, or a refusal if no quote can be verified.
+
+    Each question gets one row in the query log (ids and numbers only). Its id goes back in the
+    X-Request-ID header, so a bad answer can be traced to its row.
+    """
+    with query_log.tracing("ask_notes") as trace:
+        response.headers["X-Request-ID"] = str(trace.request_id)
+        return ask(request.question, require_env("EMBED_MODEL"), request.filters, request.top_k)
 
 
 @router.post("/ask/stream")
@@ -78,7 +85,9 @@ async def ask_stream_endpoint(request: RetrieveRequest, http: Request) -> Stream
     """Like /ask, but sends events (Server-Sent Events) while the answer is being written.
 
     If the user leaves, the browser closes the connection: we stop reading, which stops the model.
+    The query log row is saved when the stream ends; if the user left early, its outcome stays empty.
     """
+    trace = query_log.start("ask_notes")  # the steps below run in threads that see this trace
     events = ask_stream(request.question, require_env("EMBED_MODEL"), request.filters, request.top_k)
 
     async def body() -> AsyncIterator[str]:
@@ -89,11 +98,17 @@ async def ask_stream_endpoint(request: RetrieveRequest, http: Request) -> Stream
                     break
                 yield f"data: {json.dumps(event, default=str)}\n\n"
         except ModelUnavailableError as error:
+            trace.outcome = query_log.failure_outcome(error)
             yield f"data: {json.dumps({'type': 'error', 'message': str(error)})}\n\n"
+        except Exception as error:
+            trace.outcome = query_log.failure_outcome(error)
+            raise
         finally:
             events.close()  # closes the model stream too
+            await run_in_threadpool(query_log.finish, trace)  # a database write: keep it off the event loop
 
-    return StreamingResponse(body(), media_type="text/event-stream")
+    headers = {"X-Request-ID": str(trace.request_id)}
+    return StreamingResponse(body(), media_type="text/event-stream", headers=headers)
 
 
 @router.get("/notes/{note_id}")

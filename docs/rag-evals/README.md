@@ -1,0 +1,42 @@
+# Project 3: RAG evals
+
+Measure how well the app finds the right passages in your notes, with numbers, then improve retrieval one technique at a time and keep only what the numbers support.
+
+## Files
+
+| File                            | Job                                                                     |
+| ------------------------------- | ----------------------------------------------------------------------- |
+| `app/core/query_log.sql`        | The `query_log` table: one row per question, ids and numbers only       |
+| `app/core/query_log.py`         | The trace: collects ids, scores, outcome, tokens and timings; saves the row |
+| `app/core/query_log_report.py`  | Per-feature summary: latency, tokens, refusal and error rates           |
+| `tests/core/test_query_log.py`  | Query log tests (the database ones need Postgres)                       |
+| `tests/ask_notes/test_query_log_hooks.py` | `/ask` and `/ask/stream` write one row each; answers unchanged |
+
+## Commands
+
+| Command                                                         | What it does                                  |
+| --------------------------------------------------------------- | --------------------------------------------- |
+| `uv run --env-file .env python -m app.ask_notes.setup_db`       | Creates the tables, `query_log` included      |
+| `uv run --env-file .env python -m app.core.query_log_report`    | Per-feature summary of the last 7 days        |
+
+## Docs
+
+- [Query log](query-log.md): what each row holds, what is never logged, and how the evals reuse it.
+- [Streaming with a check at the end](../ask-notes/streaming.md): why answers stream before their quotes are checked.
+
+## Status
+
+- [x] Step 1: Observability: query log
+- [ ] Step 2: Golden dataset
+- [ ] Step 3: Eval harness
+- [ ] Step 4: Baselines: BM25 and vector
+- [ ] Step 5: Metadata filters and thresholds
+- [ ] Step 6: Hybrid with RRF
+- [ ] Step 7: Weighted fusion vs RRF
+- [ ] Step 8: Reranking
+- [ ] Step 9: Query rewriting
+- [ ] Step 10: Faithfulness judge
+- [ ] Step 11: Comparison UI
+- [ ] Step 12: Results chart
+- [ ] Step 13: Deploy and README
+- [ ] Step 14: Write your notes
