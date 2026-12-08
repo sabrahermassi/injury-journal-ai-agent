@@ -1,6 +1,9 @@
 import os
+import threading
+import time
 import uuid
 from collections.abc import Iterator
+from typing import get_args, get_type_hints
 
 import httpx
 import pytest
@@ -10,7 +13,7 @@ from app.core import query_log
 from app.core.db import connect
 from app.core.model_call import ModelUnavailableError
 from app.core.query_log import QueryTrace
-from app.core.query_log_report import format_table, summarize
+from app.core.query_log_report import FeatureSummary, format_table, summarize
 
 # --- without a database: the trace and its helpers ---
 
@@ -54,18 +57,34 @@ def test_a_slow_model_is_saved_as_timeout() -> None:
     assert query_log.failure_outcome(ModelUnavailableError("down")) == "error"
 
 
+def can_hold_text(annotation: object) -> bool:
+    """True for str, str | None, list[str]...: any type where free text could go. Literal labels are fixed, so no."""
+    return annotation is str or any(can_hold_text(arg) for arg in get_args(annotation) if not isinstance(arg, str))
+
+
 def test_a_row_holds_ids_and_numbers_only() -> None:
-    """The guard against logging health data: no column of the row can hold free text."""
+    """The guard against logging health data: a new field typed as text fails here, whatever its default.
+
+    Checks the declared types, not the values: a new `question_text: str | None = None` is empty by
+    default, so only its type gives it away.
+    """
+    text_fields = {name for name, hint in get_type_hints(QueryTrace).items() if can_hold_text(hint)}
+    assert text_fields == {"user_id", "run_id", "case_id", "search_mode"}  # ids and labels, never health text
     row = query_log.as_row(QueryTrace(feature="ask_notes"))
-    text_columns = {key for key, value in row.items() if isinstance(value, str)}
-    allowed = {"feature", "user_id", "scope", "quote_check", "outcome", "run_id", "case_id", "search_mode"}
-    assert text_columns <= allowed
     assert set(QueryTrace.__dataclass_fields__) - {"started"} == set(row)  # every field is saved
 
 
 def test_format_table() -> None:
     table = format_table([])
     assert table.splitlines()[0].split()[:3] == ["feature", "requests", "avg"]
+
+
+def test_unknown_rates_show_a_dash_and_measured_zero_shows_0_percent() -> None:
+    left_early = FeatureSummary("agent", 2, 900, 900, 900, None, None, None, None)
+    measured = FeatureSummary("ask_notes", 5, 900, 900, 900, 300, 0.0, 0.2, 0.0)
+    lines = format_table([left_early, measured]).splitlines()
+    assert lines[1].split()[-3:] == ["-", "-", "-"]
+    assert lines[2].split()[-3:] == ["0%", "20%", "0%"]
 
 
 # --- with a real database ---
@@ -108,6 +127,30 @@ def test_a_trace_is_written_to_postgres(real_save: str) -> None:
 def test_a_failed_write_never_raises(real_save: str) -> None:
     trace = QueryTrace(feature="ask_notes", user_id=real_save, quote_check="maybe")  # type: ignore[arg-type]
     query_log.save(trace)  # breaks the CHECK rule: logged as a warning, not raised
+
+
+@needs_db
+def test_a_locked_table_delays_the_save_by_seconds_not_forever(real_save: str) -> None:
+    """Another session holds a lock on query_log: the save gives up after its lock timeout, without raising."""
+    locked = threading.Event()
+    release = threading.Event()
+
+    def hold_lock() -> None:
+        with connect(with_vectors=False) as conn:
+            conn.execute("LOCK TABLE query_log IN ACCESS EXCLUSIVE MODE")
+            locked.set()
+            release.wait(10)
+
+    holder = threading.Thread(target=hold_lock)
+    holder.start()
+    try:
+        assert locked.wait(5)
+        started = time.perf_counter()
+        query_log.save(QueryTrace(feature="ask_notes", user_id=real_save))
+        assert time.perf_counter() - started < 5
+    finally:
+        release.set()
+        holder.join()
 
 
 @needs_db

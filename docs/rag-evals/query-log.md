@@ -27,7 +27,7 @@ With a local model, tokens and time are the cost. With a cloud model, cost = tok
 ## Never logged
 
 - No note text, question text, quotes, answers or personal data. **IDs and numbers only.**
-- A test (`test_a_row_holds_ids_and_numbers_only`) fails if a new column could hold free text.
+- A test (`test_a_row_holds_ids_and_numbers_only`) fails if a new field is typed as text (`str`), whatever its default. Labels like `scope` and `outcome` are limited to fixed values.
 
 ## How it works
 

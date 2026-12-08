@@ -70,7 +70,7 @@ def retrieve_endpoint(request: RetrieveRequest) -> list[RetrievedChunk]:
 
 
 @router.post("/ask")
-def ask_endpoint(request: RetrieveRequest, response: Response) -> AskResult:
+def ask_endpoint(request: RetrieveRequest, response: Response, http: Request) -> AskResult:
     """Question in, an answer with checked quotes out, or a refusal if no quote can be verified.
 
     Each question gets one row in the query log (ids and numbers only). Its id goes back in the
@@ -78,6 +78,7 @@ def ask_endpoint(request: RetrieveRequest, response: Response) -> AskResult:
     """
     with query_log.tracing("ask_notes") as trace:
         response.headers["X-Request-ID"] = str(trace.request_id)
+        http.state.request_id = str(trace.request_id)  # for the error handlers, which build a new response
         return ask(request.question, require_env("EMBED_MODEL"), request.filters, request.top_k)
 
 

@@ -104,8 +104,11 @@ def test_model_down_is_logged_as_error(monkeypatch: pytest.MonkeyPatch, saved_tr
     monkeypatch.setattr("app.ask_notes.answer.retrieve", lambda q, m, f, k, u: CHUNKS)
     monkeypatch.setattr("app.ask_notes.answer.chat", down)
     monkeypatch.setenv("EMBED_MODEL", "nomic-embed-text")
-    assert client.post("/ask", json={"question": QUESTION}).status_code == 503
-    assert only_trace(saved_traces).outcome == "error"
+    response = client.post("/ask", json={"question": QUESTION})
+    assert response.status_code == 503
+    trace = only_trace(saved_traces)
+    assert trace.outcome == "error"
+    assert response.headers["X-Request-ID"] == str(trace.request_id)  # the error can be traced to its row too
 
 
 def test_streamed_answer_is_logged_once_at_the_end(replies: list[str], saved_traces: list[QueryTrace]) -> None:

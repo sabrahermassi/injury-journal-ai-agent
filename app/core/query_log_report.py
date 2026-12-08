@@ -35,9 +35,14 @@ class FeatureSummary:
     p95_ms: float | None
     max_ms: int | None
     tokens_per_request: float | None
-    refused_rate: float
-    not_found_rate: float
-    error_rate: float
+    refused_rate: float | None  # None: no request of this feature has an outcome (all left early)
+    not_found_rate: float | None
+    error_rate: float | None
+
+
+def rate(value: object) -> float | None:
+    """A rate from SQL. NULL means not measured (no outcome to count), which is not the same as 0%."""
+    return None if value is None else float(value)  # type: ignore[arg-type]
 
 
 def summarize(days: int = 7) -> list[FeatureSummary]:
@@ -51,7 +56,7 @@ def summarize(days: int = 7) -> list[FeatureSummary]:
             p95_ms=None if row[3] is None else float(row[3]),
             max_ms=row[4],
             tokens_per_request=None if row[5] is None else float(row[5]),
-            refused_rate=float(row[6] or 0), not_found_rate=float(row[7] or 0), error_rate=float(row[8] or 0),
+            refused_rate=rate(row[6]), not_found_rate=rate(row[7]), error_rate=rate(row[8]),
         )
         for row in rows
     ]
@@ -63,6 +68,9 @@ def format_table(summaries: list[FeatureSummary]) -> str:
     def num(value: float | int | None) -> str:
         return "-" if value is None else f"{value:.0f}"
 
+    def pct(value: float | None) -> str:
+        return "-" if value is None else f"{value:.0%}"
+
     lines = [
         f"{'feature':<10} {'requests':>8} {'avg ms':>8} {'p95 ms':>8} {'max ms':>8} {'tokens':>7}"
         f" {'refused':>8} {'not found':>10} {'errors':>7}"
@@ -70,7 +78,7 @@ def format_table(summaries: list[FeatureSummary]) -> str:
     for s in summaries:
         lines.append(
             f"{s.feature:<10} {s.requests:>8} {num(s.avg_ms):>8} {num(s.p95_ms):>8} {num(s.max_ms):>8}"
-            f" {num(s.tokens_per_request):>7} {s.refused_rate:>8.0%} {s.not_found_rate:>10.0%} {s.error_rate:>7.0%}"
+            f" {num(s.tokens_per_request):>7} {pct(s.refused_rate):>8} {pct(s.not_found_rate):>10} {pct(s.error_rate):>7}"
         )
     return "\n".join(lines)
 

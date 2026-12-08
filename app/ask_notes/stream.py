@@ -97,15 +97,22 @@ def ask_stream(
         raw = ""
         shown = ""
         # closing(): if the user leaves mid-answer, the model stream is closed, which stops Ollama.
-        writing_started = time.perf_counter()
         with closing(chat_stream(messages)) as pieces:
-            for piece in pieces:
+            while True:
+                # Time only the wait for the model's next piece: not the page reading our events,
+                # and a read that fails (a timeout) still counts.
+                read_started = time.perf_counter()
+                try:
+                    piece = next(pieces)
+                except StopIteration:
+                    break
+                finally:
+                    add_generation_time(read_started)
                 raw += piece
                 text = answer_so_far(raw)
                 if len(text) > len(shown):
                     yield {"type": "answer", "text": text[len(shown) :]}
                     shown = text
-        add_generation_time(writing_started)
         yield {"type": "status", "text": "Checking the quotes"}
         try:
             result = ModelAnswer.model_validate_json(raw)

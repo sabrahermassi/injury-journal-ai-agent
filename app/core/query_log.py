@@ -19,14 +19,16 @@ from dataclasses import dataclass, field
 from typing import Literal
 
 import httpx
+import psycopg
 
-from app.core.db import connect
+from app.core.env import require_env
 
 logger = logging.getLogger(__name__)
 
 Feature = Literal["search", "ask_notes", "agent", "eval"]
 QuoteCheck = Literal["passed", "retried", "failed"]
 Outcome = Literal["answered", "refused", "not_found", "error", "timeout"]
+Scope = Literal["in_scope", "out_of_scope", "urgent"]  # the same labels as the CHECK rule in query_log.sql
 TimingField = Literal["retrieval_ms", "generation_ms"]
 
 
@@ -37,7 +39,7 @@ class QueryTrace:
     feature: Feature
     user_id: str = "demo"
     request_id: uuid.UUID = field(default_factory=uuid.uuid4)
-    scope: str | None = None
+    scope: Scope | None = None
     chunk_ids: list[int] = field(default_factory=list)
     scores: list[float] = field(default_factory=list)
     dropped_by_threshold: int | None = None
@@ -136,10 +138,16 @@ def as_row(trace: QueryTrace) -> dict[str, object]:
     }
 
 
+# Short limits, so a slow, locked or unreachable database delays an answer by seconds at most.
+CONNECT_TIMEOUT_S = 2  # Postgres treats anything under 2 as 2
+WAIT_LIMITS = "-c statement_timeout=2000 -c lock_timeout=1000"  # milliseconds
+
+
 def save(trace: QueryTrace) -> None:
-    """Write the row. Never raises: if the database is down, the answer still goes out."""
+    """Write the row. Never raises: if the database is down or slow, the answer still goes out."""
     try:
-        with connect(with_vectors=False) as conn:
+        url = require_env("DATABASE_URL")
+        with psycopg.connect(url, connect_timeout=CONNECT_TIMEOUT_S, options=WAIT_LIMITS) as conn:
             conn.execute(INSERT, as_row(trace))
     except Exception as error:  # noqa: BLE001 - logging must never break an answer
         logger.warning("query log write failed (%s), request %s", type(error).__name__, trace.request_id)
