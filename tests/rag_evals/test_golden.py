@@ -4,7 +4,7 @@ from pathlib import Path
 import pytest
 from pydantic import ValidationError
 
-from app.rag_evals.golden import GoldenCase, load_golden, load_notes, problems
+from app.rag_evals.golden import GoldenCase, load_golden, load_notes, main, problems
 
 
 def test_the_golden_set_loads_and_has_80_questions() -> None:
@@ -38,3 +38,18 @@ def test_repeated_ids_are_rejected(tmp_path: Path) -> None:
     path.write_text(json.dumps([case, case]), encoding="utf-8")
     with pytest.raises(ValueError, match="repeated"):
         load_golden(path)
+
+
+def test_a_note_with_text_that_is_not_a_string_is_rejected(tmp_path: Path) -> None:
+    path = tmp_path / "notes.json"
+    path.write_text(json.dumps([{"id": "n01", "text": 17}]), encoding="utf-8")
+    with pytest.raises(ValidationError):
+        load_notes(path)
+
+
+def test_the_check_command_exits_0_for_a_good_set_and_1_for_a_broken_passage(tmp_path: Path) -> None:
+    assert main() == 0
+    bad = {"id": "g001", "question": "Where?", "kind": "keyword", "relevant": [{"note": "n01", "passage": "on the moon"}]}
+    path = tmp_path / "golden.json"
+    path.write_text(json.dumps([bad]), encoding="utf-8")
+    assert main(golden_path=path) == 1

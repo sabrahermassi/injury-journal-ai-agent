@@ -8,7 +8,6 @@ belongs to that note and contains the passage.
 Check the set: uv run python -m app.rag_evals.golden
 """
 
-import json
 from collections import Counter
 from pathlib import Path
 from typing import Literal
@@ -47,6 +46,11 @@ class GoldenCase(BaseModel):
         return self
 
 
+class NoteRecord(BaseModel):
+    id: str = Field(pattern=r"^n\d{2}$")
+    text: str = Field(min_length=1)
+
+
 def normalize(text: str) -> str:
     """Collapse spaces and line breaks, like the quote check does."""
     return " ".join(text.split())
@@ -63,7 +67,8 @@ def load_golden(path: Path = GOLDEN_PATH) -> list[GoldenCase]:
 
 def load_notes(path: Path = NOTES_PATH) -> dict[str, str]:
     """The test notes by id: {"n01": "March 3, 2026 ..."}."""
-    return {n["id"]: n["text"] for n in json.loads(path.read_text(encoding="utf-8"))}
+    notes = TypeAdapter(list[NoteRecord]).validate_json(path.read_text(encoding="utf-8"))
+    return {n.id: n.text for n in notes}
 
 
 def problems(cases: list[GoldenCase], notes: dict[str, str]) -> list[str]:
@@ -81,15 +86,20 @@ def problems(cases: list[GoldenCase], notes: dict[str, str]) -> list[str]:
     return found
 
 
-def main() -> None:
-    cases = load_golden()
-    notes = load_notes()
+def main(golden_path: Path = GOLDEN_PATH, notes_path: Path = NOTES_PATH) -> int:
+    """Print a summary and any problems. Returns 1 if a passage is broken, so CI and scripts notice."""
+    cases = load_golden(golden_path)
+    notes = load_notes(notes_path)
     kinds = Counter(c.kind for c in cases)
     print(f"{len(cases)} golden questions: " + ", ".join(f"{count} {kind}" for kind, count in sorted(kinds.items())))
     print(f"{sum(len(c.relevant) for c in cases)} relevant passages across {len({r.note for c in cases for r in c.relevant})} notes")
     found = problems(cases, notes)
-    print("All passages found in their note and inside one chunk." if not found else "\n".join(found))
+    if found:
+        print("\n".join(found))
+        return 1
+    print("All passages found in their note and inside one chunk.")
+    return 0
 
 
 if __name__ == "__main__":
-    main()
+    raise SystemExit(main())
