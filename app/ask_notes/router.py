@@ -2,6 +2,7 @@ import json
 import logging
 from collections.abc import AsyncIterator
 
+import anyio
 from fastapi import APIRouter, HTTPException, Request, Response
 from fastapi.responses import StreamingResponse
 from pydantic import BaseModel, Field, field_validator
@@ -105,7 +106,10 @@ async def ask_stream_endpoint(request: RetrieveRequest, http: Request) -> Stream
             raise
         finally:
             events.close()  # closes the model stream too
-            await run_in_threadpool(query_log.finish, trace)  # a database write: keep it off the event loop
+            # If the user left, the server cancels this code at its next await, even here in finally.
+            # The shield lets the save finish anyway, so abandoned requests still get their row.
+            with anyio.CancelScope(shield=True):
+                await run_in_threadpool(query_log.finish, trace)  # a database write: keep it off the event loop
 
     headers = {"X-Request-ID": str(trace.request_id)}
     return StreamingResponse(body(), media_type="text/event-stream", headers=headers)

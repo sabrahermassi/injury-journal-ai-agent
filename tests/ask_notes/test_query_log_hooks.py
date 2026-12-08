@@ -4,12 +4,16 @@ import json
 from collections.abc import Iterator
 from datetime import date
 
+import anyio
 import pytest
+from fastapi import Request
 from fastapi.testclient import TestClient
+from starlette.types import Message
 
 from app.api import app
 from app.ask_notes.answer import MIN_SCORE
 from app.ask_notes.retrieve import RetrievedChunk
+from app.ask_notes.router import RetrieveRequest, ask_stream_endpoint
 from app.core.query_log import QueryTrace
 
 client = TestClient(app)
@@ -121,3 +125,28 @@ def test_no_question_or_note_text_is_kept(replies: list[str], saved_traces: list
     client.post("/ask", json={"question": QUESTION})
     values = [str(value) for value in vars(only_trace(saved_traces)).values()]
     assert not any("X-ray" in value or "Lambert" in value for value in values)
+
+
+def test_stream_cancelled_mid_answer_is_still_logged(replies: list[str], saved_traces: list[QueryTrace]) -> None:
+    """The user closes the tab: the server cancels the stream at its next await. The row must still be saved."""
+    replies.append(GOOD)
+
+    async def never_disconnects() -> Message:
+        await anyio.sleep_forever()
+        raise AssertionError("unreachable")
+
+    async def run() -> None:
+        http = Request({"type": "http", "method": "POST", "path": "/ask/stream", "headers": []}, never_disconnects)
+        response = await ask_stream_endpoint(RetrieveRequest(question=QUESTION), http)
+        async with anyio.create_task_group() as group:
+
+            async def read_one_event_then_cancel() -> None:
+                async for _ in response.body_iterator:
+                    group.cancel_scope.cancel()  # what Starlette does when the client disconnects
+
+            group.start_soon(read_one_event_then_cancel)
+
+    anyio.run(run)
+    trace = only_trace(saved_traces)
+    assert trace.outcome is None  # the user left before the end: no outcome, but the row exists
+    assert trace.total_ms is not None
