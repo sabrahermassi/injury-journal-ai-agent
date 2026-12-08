@@ -1,5 +1,6 @@
 import json
 import os
+import time
 import uuid
 from collections.abc import Generator, Iterator
 from datetime import date
@@ -190,3 +191,31 @@ def test_get_note_returns_the_users_note_only() -> None:
     finally:
         with connect() as conn:
             conn.execute("DELETE FROM notes WHERE id IN (%s, %s)", (mine[0], theirs[0]))
+
+
+def test_generation_time_counts_the_model_not_the_page(monkeypatch: pytest.MonkeyPatch) -> None:
+    """The page takes 0.2 s to read each event: that is not model time."""
+    from app.core import query_log
+
+    monkeypatch.setattr("app.ask_notes.answer.retrieve", lambda q, m, f, k, u: CHUNKS)
+    monkeypatch.setattr("app.ask_notes.stream.chat_stream", lambda messages: in_pieces(GOOD, size=20))
+    with query_log.tracing("ask_notes") as trace:
+        for event in ask_stream("Did I need an X-ray?", "nomic-embed-text"):
+            if event["type"] == "answer":
+                time.sleep(0.2)  # a slow page
+    assert trace.generation_ms is not None and trace.generation_ms < 100
+
+
+def test_a_model_read_that_fails_still_counts_as_generation_time(monkeypatch: pytest.MonkeyPatch) -> None:
+    def fails_midway(messages: object) -> Iterator[str]:
+        yield GOOD[:10]
+        time.sleep(0.05)
+        raise ModelUnavailableError("The language model is not responding.")
+
+    from app.core import query_log
+
+    monkeypatch.setattr("app.ask_notes.answer.retrieve", lambda q, m, f, k, u: CHUNKS)
+    monkeypatch.setattr("app.ask_notes.stream.chat_stream", fails_midway)
+    with pytest.raises(ModelUnavailableError), query_log.tracing("ask_notes") as trace:
+        list(ask_stream("Did I need an X-ray?", "nomic-embed-text"))
+    assert trace.generation_ms is not None and trace.generation_ms >= 50

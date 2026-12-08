@@ -2,6 +2,7 @@
 
 import json
 import re
+import time
 from contextlib import closing
 from collections.abc import Generator
 from typing import Any
@@ -16,9 +17,11 @@ from app.ask_notes.answer import (
     ModelAnswer,
     build_messages,
     find_bad_quotes,
+    log_result,
     make_citations,
     scoped_chunks,
 )
+from app.core import query_log
 from app.core.llm import chat_stream
 from app.semantic_search.search import SearchFilters
 
@@ -53,6 +56,17 @@ def answer_so_far(raw: str) -> str:
     return "".join(value)
 
 
+def add_generation_time(started: float) -> None:
+    """Add the model's writing time to the query log.
+
+    Not query_log.timed(): a `with` block around code that yields would also count the time the
+    page spends reading the events, and its exit could run in another thread.
+    """
+    trace = query_log.current()
+    if trace is not None:
+        trace.generation_ms = (trace.generation_ms or 0.0) + (time.perf_counter() - started) * 1000
+
+
 def ask_stream(
     question: str,
     embed_model: str,
@@ -69,11 +83,12 @@ def ask_stream(
     yield {"type": "status", "text": "Checking the question and searching your notes"}
     scope, chunks = scoped_chunks(question, embed_model, filters, top_k, user_id)
     if scope != "in_scope":
-        refusal = AskResult(answer=scope_message(scope), citations=[], refused=True, scope=scope)
+        refusal = log_result(AskResult(answer=scope_message(scope), citations=[], refused=True, scope=scope))
         yield {"type": "done", "result": refusal.model_dump()}
         return
     if not chunks:
-        yield {"type": "done", "result": AskResult(answer=NOT_FOUND, citations=[], refused=True).model_dump()}
+        not_found = log_result(AskResult(answer=NOT_FOUND, citations=[], refused=True))
+        yield {"type": "done", "result": not_found.model_dump()}
         return
 
     messages = build_messages(question, chunks)
@@ -83,7 +98,16 @@ def ask_stream(
         shown = ""
         # closing(): if the user leaves mid-answer, the model stream is closed, which stops Ollama.
         with closing(chat_stream(messages)) as pieces:
-            for piece in pieces:
+            while True:
+                # Time only the wait for the model's next piece: not the page reading our events,
+                # and a read that fails (a timeout) still counts.
+                read_started = time.perf_counter()
+                try:
+                    piece = next(pieces)
+                except StopIteration:
+                    break
+                finally:
+                    add_generation_time(read_started)
                 raw += piece
                 text = answer_so_far(raw)
                 if len(text) > len(shown):
@@ -97,11 +121,13 @@ def ask_stream(
         else:
             if not result.found:
                 yield {"type": "reset"}
-                yield {"type": "done", "result": AskResult(answer=NOT_FOUND, citations=[], refused=True).model_dump()}
+                not_found = log_result(AskResult(answer=NOT_FOUND, citations=[], refused=True))
+                yield {"type": "done", "result": not_found.model_dump()}
                 return
             bad = find_bad_quotes(result.quotes, chunks)
             if not bad:
                 final = AskResult(answer=result.answer, citations=make_citations(result.quotes, chunks), refused=False)
+                log_result(final, "passed" if attempt == 1 else "retried")
                 yield {"type": "done", "result": final.model_dump()}
                 return
             problem = "These quotes are not word for word in their passage: " + "; ".join(
@@ -112,4 +138,5 @@ def ask_stream(
             {"role": "assistant", "content": raw},
             {"role": "user", "content": f"{problem} Fix it: copy quotes exactly from the passages. Return JSON only."},
         ]
-    yield {"type": "done", "result": AskResult(answer=REFUSAL, citations=[], refused=True).model_dump()}
+    refusal = log_result(AskResult(answer=REFUSAL, citations=[], refused=True), "failed")
+    yield {"type": "done", "result": refusal.model_dump()}

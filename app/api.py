@@ -13,5 +13,10 @@ app.include_router(ask_notes_router)
 
 @app.exception_handler(ModelUnavailableError)
 def model_unavailable(request: Request, error: ModelUnavailableError) -> JSONResponse:
-    """Any endpoint: when Ollama is down or too slow, answer 503 with a clear message, not a 500."""
-    return JSONResponse(status_code=503, content={"detail": str(error)})
+    """Any endpoint: when Ollama is down or too slow, answer 503 with a clear message, not a 500.
+
+    Keeps the X-Request-ID header the endpoint set, so a failed request can be traced to its log row.
+    """
+    request_id = getattr(request.state, "request_id", None)
+    headers = {"X-Request-ID": request_id} if request_id else None
+    return JSONResponse(status_code=503, content={"detail": str(error)}, headers=headers)

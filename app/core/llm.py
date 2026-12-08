@@ -1,8 +1,9 @@
+import itertools
 from collections.abc import Generator, Iterator
 
 from ollama import ChatResponse, Client
 
-from app.core import model_call
+from app.core import model_call, query_log
 from app.core.env import require_env
 
 
@@ -17,6 +18,7 @@ def chat(messages: list[dict[str, str]], model: str | None = None) -> str:
         ),
         "language",
     )
+    query_log.add_tokens(response.prompt_eval_count, response.eval_count)
     return response.message.content or ""
 
 
@@ -40,9 +42,9 @@ def chat_stream(messages: list[dict[str, str]], model: str | None = None) -> Gen
 
     first, stream = model_call.call_model(start, "language")
     try:
-        if first is not None:
-            yield first.message.content or ""
-        for part in stream:
+        for part in itertools.chain([first] if first is not None else [], stream):
+            if part.done:  # the last piece carries the token counts
+                query_log.add_tokens(part.prompt_eval_count, part.eval_count)
             yield part.message.content or ""
     finally:
         close = getattr(stream, "close", None)

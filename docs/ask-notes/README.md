@@ -138,6 +138,7 @@ docker compose exec db psql -U injury -d injury_ai -c "\dt" -c "\d chunks"
 ## Docs
 
 - [Postgres and pgvector](postgres-pgvector.md): the tables, keys, indexes, how HNSW search works, and the trade-offs.
+- [Streaming with a check at the end](streaming.md): why answers stream before their quotes are checked (a deliberate design).
 
 ## Status
 

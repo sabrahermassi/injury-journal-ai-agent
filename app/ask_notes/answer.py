@@ -6,6 +6,7 @@ from pydantic import BaseModel, ConfigDict, Field, ValidationError, model_valida
 
 from app.ask_notes.input_check import Scope, check_question, scope_message
 from app.ask_notes.retrieve import RetrievedChunk, retrieve
+from app.core import query_log
 from app.core.llm import chat
 from app.semantic_search.search import SearchFilters
 
@@ -100,8 +101,19 @@ def build_messages(question: str, chunks: list[RetrievedChunk]) -> list[dict[str
 def strong_chunks(
     question: str, embed_model: str, filters: SearchFilters | None, top_k: int, user_id: str
 ) -> list[RetrievedChunk]:
-    """Layer 1, the threshold: only chunks close enough in meaning. None left = not in the notes."""
-    return [c for c in retrieve(question, embed_model, filters, top_k, user_id) if c.score >= MIN_SCORE]
+    """Layer 1, the threshold: only chunks close enough in meaning. None left = not in the notes.
+
+    The query log gets every retrieved chunk id and score, and how many the threshold dropped.
+    """
+    with query_log.timed("retrieval_ms"):
+        chunks = retrieve(question, embed_model, filters, top_k, user_id)
+    strong = [c for c in chunks if c.score >= MIN_SCORE]
+    trace = query_log.current()
+    if trace is not None:
+        trace.chunk_ids = [c.chunk_id for c in chunks]
+        trace.scores = [c.score for c in chunks]
+        trace.dropped_by_threshold = len(chunks) - len(strong)
+    return strong
 
 
 def scoped_chunks(
@@ -114,12 +126,15 @@ def scoped_chunks(
     (a chunk above MIN_SCORE), the question is in scope after all.
     """
     scope = check_question(question)
-    if scope == "urgent":
-        return scope, []
-    chunks = strong_chunks(question, embed_model, filters, top_k, user_id)
-    if scope == "out_of_scope" and not chunks:
-        return scope, []
-    return "in_scope", chunks
+    chunks: list[RetrievedChunk] = []
+    if scope != "urgent":
+        chunks = strong_chunks(question, embed_model, filters, top_k, user_id)
+        if chunks:
+            scope = "in_scope"  # out of scope, but the notes clearly talk about it
+    trace = query_log.current()
+    if trace is not None:
+        trace.scope = scope
+    return scope, chunks if scope == "in_scope" else []
 
 
 def make_citations(quotes: list[Quote], chunks: list[RetrievedChunk]) -> list[Citation]:
@@ -136,6 +151,20 @@ def make_citations(quotes: list[Quote], chunks: list[RetrievedChunk]) -> list[Ci
     return citations
 
 
+def log_result(result: AskResult, quote_check: query_log.QuoteCheck | None = None) -> AskResult:
+    """Record how the question ended in the query log (if one is active), then return the result unchanged."""
+    trace = query_log.current()
+    if trace is not None:
+        trace.quote_check = quote_check
+        if not result.refused:
+            trace.outcome = "answered"
+        elif result.answer == NOT_FOUND:
+            trace.outcome = "not_found"
+        else:
+            trace.outcome = "refused"
+    return result
+
+
 def ask(
     question: str,
     embed_model: str,
@@ -146,13 +175,14 @@ def ask(
     """Check the question, retrieve passages, ask the model, check every quote. Retry once, then refuse."""
     scope, chunks = scoped_chunks(question, embed_model, filters, top_k, user_id)
     if scope != "in_scope":
-        return AskResult(answer=scope_message(scope), citations=[], refused=True, scope=scope)
+        return log_result(AskResult(answer=scope_message(scope), citations=[], refused=True, scope=scope))
     if not chunks:
-        return AskResult(answer=NOT_FOUND, citations=[], refused=True)
+        return log_result(AskResult(answer=NOT_FOUND, citations=[], refused=True))
 
     messages = build_messages(question, chunks)
     for attempt in (1, 2):
-        raw = chat(messages)
+        with query_log.timed("generation_ms"):
+            raw = chat(messages)
         try:
             result = ModelAnswer.model_validate_json(raw)
         except ValidationError as error:
@@ -160,11 +190,12 @@ def ask(
         else:
             # Layer 2, the instruction: the model is allowed to say the passages don't answer.
             if not result.found:
-                return AskResult(answer=NOT_FOUND, citations=[], refused=True)
+                return log_result(AskResult(answer=NOT_FOUND, citations=[], refused=True))
             bad = find_bad_quotes(result.quotes, chunks)
             if not bad:
                 citations = make_citations(result.quotes, chunks)
-                return AskResult(answer=result.answer, citations=citations, refused=False)
+                answered = AskResult(answer=result.answer, citations=citations, refused=False)
+                return log_result(answered, "passed" if attempt == 1 else "retried")
             problem = "These quotes are not word for word in their passage: " + "; ".join(
                 f'[{q.chunk_id}] "{q.text}"' for q in bad
             )
@@ -173,4 +204,4 @@ def ask(
             {"role": "assistant", "content": raw},
             {"role": "user", "content": f"{problem} Fix it: copy quotes exactly from the passages. Return JSON only."},
         ]
-    return AskResult(answer=REFUSAL, citations=[], refused=True)
+    return log_result(AskResult(answer=REFUSAL, citations=[], refused=True), "failed")
