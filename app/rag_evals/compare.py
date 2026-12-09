@@ -80,6 +80,11 @@ def compare(
     return Results(created=datetime.now(timezone.utc).isoformat(timespec="seconds"), k=k, filters=filters, modes=out)
 
 
+def by_kind_cell(hit_rate: float | None) -> str:
+    """'-' when no question of that kind was run, so "not measured" never looks like 0%."""
+    return "-" if hit_rate is None else f"{hit_rate:.0%}"
+
+
 def format_table(results: Results) -> str:
     k = results.k
     head = f"{'mode':<22} {'hit@' + str(k):>6} {'recall@' + str(k):>9} {'MRR':>6} {'avg ms':>7}"
@@ -87,7 +92,7 @@ def format_table(results: Results) -> str:
     lines = [head]
     for mode, r in results.modes.items():
         line = f"{mode:<22} {r.hit_rate:>6.0%} {r.recall:>9.0%} {r.mrr:>6.2f} {r.avg_ms:>7.0f}"
-        line += "".join(f" {r.hit_rate_by_kind.get(kind, 0):>10.0%}" for kind in KINDS)
+        line += "".join(f" {by_kind_cell(r.hit_rate_by_kind.get(kind)):>10}" for kind in KINDS)
         lines.append(line)
     lines.append("(the last four columns: hit rate per kind of question)")
     return "\n".join(lines)
@@ -96,7 +101,10 @@ def format_table(results: Results) -> str:
 def save(results: Results, name: str) -> Path:
     RESULTS_DIR.mkdir(parents=True, exist_ok=True)
     path = RESULTS_DIR / f"{name}.json"
-    path.write_text(json.dumps(results.model_dump(), indent=2) + "\n", encoding="utf-8")
+    # Write a temporary file next to it, then swap it in: a crash mid-write never leaves half a file.
+    tmp = path.with_name(path.name + ".tmp")
+    tmp.write_text(json.dumps(results.model_dump(), indent=2) + "\n", encoding="utf-8")
+    tmp.replace(path)
     return path
 
 
