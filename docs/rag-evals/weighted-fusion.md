@@ -33,10 +33,10 @@ The weight decides which search wins a disagreement.
 
 Fill in from your numbers (`results.md`):
 
-- **Chosen fusion method:** RRF / weighted-____
-- **Because:** ____
+- **Chosen fusion method:** weighted-0.7
+- **Because:** it is the only mode that beats vector alone (step 4) on both hit@5 and MRR: 75 of 80 questions against 72, and MRR 0.80 against 0.76. Full table in `results.md`.
 
-If weighted wins by only 1 or 2 questions, prefer RRF: no weight to tune and less risk of overfitting 80 questions.
+The rule: if weighted wins by only 1 or 2 questions, prefer the simpler option: no weight to tune and less risk of overfitting 80 questions. The simpler option is RRF only if RRF itself passed step 6. It did not (MRR 0.73, below vector's 0.76), so the fallback here is vector alone, not RRF. Weighted-0.7 beats vector by 3 questions and by 0.04 MRR, so the rule keeps weighted-0.7.
 
 ## Run it
 

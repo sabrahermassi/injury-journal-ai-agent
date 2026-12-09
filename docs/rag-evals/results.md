@@ -92,6 +92,7 @@ uv run --env-file .env python -m app.rag_evals.compare --modes hybrid weighted-0
 **Chosen fusion method:** weighted, 0.7 vector, because it is the only mode that beats vector on both hit@5 and MRR by more than the noise.
 
 - Hit@5 94% against vector's 90%: 75 of 80 questions against 72, so 3 more questions found. RRF found only 1 more (73).
+- Why not RRF under the "1 or 2 questions" rule in `weighted-fusion.md`: weighted-0.7 beats RRF by only 2 questions, but RRF already failed step 6 (MRR 0.73, below vector). So the fallback is vector alone, and weighted-0.7 beats vector by 3 questions and 0.04 MRR.
 - MRR 0.80 against vector's 0.76 and RRF's 0.73: the right passage also ranks higher. RRF lowered MRR because it gives BM25 an equal vote.
 - It wins on paraphrase (95% against 90%) and keeps all 4 filtered questions (RRF lost 1). Keyword drops from RRF's 93% to 90%, still above vector's 87%.
 - Cost: about 18 ms more than vector alone (64 against 46), from running BM25 too. No model call is added.
