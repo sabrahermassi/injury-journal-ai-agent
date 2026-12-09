@@ -102,7 +102,7 @@ uv run --env-file .env python -m app.rag_evals.compare --modes hybrid weighted-0
 ## Reranking (step 8)
 
 ```bash
-uv run --env-file .env python -m app.rag_evals.compare --modes hybrid hybrid+rerank weighted-0.7 weighted-0.7+rerank --save rerank
+uv run --env-file .env python -m app.rag_evals.compare --modes hybrid hybrid+rerank weighted-0.7 weighted-0.7+rerank weighted-0.7+minilm weighted-0.7+bge --save rerank
 ```
 
 | Mode            | Hit@5 | Recall@5 | MRR | Avg ms | Tokens per question |
@@ -110,6 +110,8 @@ uv run --env-file .env python -m app.rag_evals.compare --modes hybrid hybrid+rer
 | Hybrid          |       |          |     |        | 0                   |
 | Hybrid + rerank |       |          |     |        |                     |
 | Weighted 0.7    |       |          |     |        | 0                   |
-| Weighted 0.7 + rerank |  |        |     |        |                     |
+| Weighted 0.7 + LLM rerank |  |    |     |        |                     |
+| Weighted 0.7 + MiniLM |  |        |     |        | 0                   |
+| Weighted 0.7 + bge    |  |        |     |        | 0                   |
 
 Worth the delay: yes / no, because ____.
