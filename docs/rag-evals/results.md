@@ -10,8 +10,8 @@ uv run --env-file .env python -m app.rag_evals.compare --modes bm25 vector --sav
 
 | Mode   | Hit@5   | Recall@5 | MRR      | Avg ms | Keyword | Paraphrase | Multi | Filtered |
 | ------ | ------- | -------- | -------- | ------ | ------- | ---------- | ----- | -------- |
-| BM25   | **78%** | **77%**  | **0.63** | 12     | 93%     | 71%        | 75%   | 25%      |
-| Vector | run on your machine | | |        |         |            |       |          |
+| BM25   | 78%     | 77%      | 0.64     | 16     | 93%     | 71%        | 75%   | 25%      |
+| Vector | **90%** | **89%**  | **0.76** | 47     | 87%     | **90%**    | 100%  | 100%     |
 
 - **BM25 numbers are real**: BM25 needs no model, only the text and the chunker, so they are the same on your machine (milliseconds will differ).
 - Filtered questions are vague on purpose ("How bad was the knee pinch?"); without their date filter, BM25 finds the right note only 1 time in 4. Step 5 adds the filters.
