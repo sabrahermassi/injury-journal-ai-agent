@@ -7,6 +7,7 @@ The harness only knows that interface; adding a search method never changes the 
 from typing import Protocol
 
 from app.ask_notes.retrieve import RetrievedChunk, retrieve
+from app.rag_evals.bm25 import BM25Retriever
 from app.semantic_search.search import SearchFilters
 
 EVAL_USER = "eval"  # the test notes are saved under this user, apart from your real notes
@@ -33,11 +34,13 @@ class VectorRetriever:
         return retrieve(question, self.embed_model, filters, top_k, self.user_id)
 
 
-MODES = ["vector"]
+MODES = ["bm25", "vector"]
 
 
 def make_retriever(mode: str, embed_model: str, user_id: str = EVAL_USER) -> Retriever:
     """The retriever for a mode name used on the command line."""
+    if mode == "bm25":
+        return BM25Retriever(embed_model, user_id)
     if mode == "vector":
         return VectorRetriever(embed_model, user_id)
     raise ValueError(f"unknown mode {mode!r}, choose from {MODES}")
