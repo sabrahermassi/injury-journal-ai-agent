@@ -55,3 +55,17 @@ Chosen threshold: **0.65** (keep Project 2's value), because it is the knee of t
 - At 0.65, 6 of the 8 unanswerable questions get no chunk (2/8 kept) for a cost of 8 points of recall (89% → 81%).
 - At 0.70 all 8 are dropped, but recall falls to 58%: too many right answers are thrown away.
 - 0.60 loses only 2 points of recall but still lets 6 of the 8 unanswerable questions through, so it refuses far less.
+
+## Hybrid with RRF (step 6)
+
+```bash
+uv run --env-file .env python -m app.rag_evals.compare --modes bm25 vector hybrid --save hybrid
+```
+
+| Mode   | Hit@5 | Recall@5 | MRR  | Avg ms | Keyword | Paraphrase | Multi | Filtered |
+| ------ | ----- | -------- | ---- | ------ | ------- | ---------- | ----- | -------- |
+| BM25   | 78%   | 77%      | 0.63 | 12     | 93%     | 71%        | 75%   | 25%      |
+| Vector |       |          |      |        |         |            |       |          |
+| Hybrid |       |          |      |        |         |            |       |          |
+
+Hybrid beats BM25 on hit@5 and MRR: yes / no. Beats vector: yes / no. **Keep hybrid: yes / no.**
