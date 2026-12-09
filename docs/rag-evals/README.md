@@ -11,6 +11,9 @@ Measure how well the app finds the right passages in your notes, with numbers, t
 | `app/core/query_log_report.py`  | Per-feature summary: latency, tokens, refusal and error rates           |
 | `tests/core/test_query_log.py`  | Query log tests (the database ones need Postgres)                       |
 | `tests/ask_notes/test_query_log_hooks.py` | `/ask` and `/ask/stream` write one row each; answers unchanged |
+| `eval/rag_evals/golden.json`    | 80 golden questions, each with the exact passages that should be retrieved |
+| `app/rag_evals/golden.py`       | Loads and checks the golden set (Pydantic)                              |
+| `tests/rag_evals/`              | This project's tests                                                    |
 
 ## Commands
 
@@ -18,16 +21,18 @@ Measure how well the app finds the right passages in your notes, with numbers, t
 | --------------------------------------------------------------- | --------------------------------------------- |
 | `uv run --env-file .env python -m app.ask_notes.setup_db`       | Creates the tables, `query_log` included      |
 | `uv run --env-file .env python -m app.core.query_log_report`    | Per-feature summary of the last 7 days        |
+| `uv run python -m app.rag_evals.golden`                         | Checks the golden set against the test notes  |
 
 ## Docs
 
 - [Query log](query-log.md): what each row holds, what is never logged, and how the evals reuse it.
+- [Golden set](golden-set.md): the 80 questions, why passages and not chunk ids, and the checks.
 - [Streaming with a check at the end](../ask-notes/streaming.md): why answers stream before their quotes are checked.
 
 ## Status
 
 - [x] Step 1: Observability: query log
-- [ ] Step 2: Golden dataset
+- [x] Step 2: Golden dataset
 - [ ] Step 3: Eval harness
 - [ ] Step 4: Baselines: BM25 and vector
 - [ ] Step 5: Metadata filters and thresholds

@@ -97,7 +97,7 @@ web/src/    React app (Vite, port 5173): one folder per project
 tests/  eval/  data/  docs/   one folder per project, same names
 ```
 
-Rule: a project imports only from `app/core/`, never from another project.
+Rule: shared code lives in `app/core/`. A later project may reuse an earlier project's code (Project 3 measures Project 2's retrieval); an earlier project never imports a later one.
 
 ## Run the whole app
 
