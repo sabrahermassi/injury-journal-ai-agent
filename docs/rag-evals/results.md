@@ -98,3 +98,18 @@ uv run --env-file .env python -m app.rag_evals.compare --modes hybrid weighted-0
 - Cost: about 18 ms more than vector alone (64 against 46), from running BM25 too. No model call is added.
 - The trend rises with the vector weight (0.3, then 0.5, then 0.7). This is how much to trust each search, not a rule: BM25 is a helper, vector leads.
 - Caveat: 0.7 was picked on the same 80 questions it was scored on, so the real gain may be a little smaller. 3 questions is a small margin; re-check it when the golden set grows.
+
+## Reranking (step 8)
+
+```bash
+uv run --env-file .env python -m app.rag_evals.compare --modes hybrid hybrid+rerank weighted-0.7 weighted-0.7+rerank --save rerank
+```
+
+| Mode            | Hit@5 | Recall@5 | MRR | Avg ms | Tokens per question |
+| --------------- | ----- | -------- | --- | ------ | ------------------- |
+| Hybrid          |       |          |     |        | 0                   |
+| Hybrid + rerank |       |          |     |        |                     |
+| Weighted 0.7    |       |          |     |        | 0                   |
+| Weighted 0.7 + rerank |  |        |     |        |                     |
+
+Worth the delay: yes / no, because ____.

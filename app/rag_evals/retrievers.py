@@ -34,7 +34,7 @@ class VectorRetriever:
         return retrieve(question, self.embed_model, filters, top_k, self.user_id)
 
 
-MODES = ["bm25", "vector", "hybrid", "weighted-0.3", "weighted-0.5", "weighted-0.7"]
+MODES = ["bm25", "vector", "hybrid", "weighted-0.3", "weighted-0.5", "weighted-0.7", "hybrid+rerank", "weighted-0.7+rerank"]
 
 
 def make_retriever(mode: str, embed_model: str, user_id: str = EVAL_USER) -> Retriever:
@@ -43,12 +43,17 @@ def make_retriever(mode: str, embed_model: str, user_id: str = EVAL_USER) -> Ret
         return BM25Retriever(embed_model, user_id)
     if mode == "vector":
         return VectorRetriever(embed_model, user_id)
-    # Imported here, because fusion.py imports Retriever from this file.
+    # Imported here, because fusion.py and rerank.py import Retriever from this file.
     from app.rag_evals.fusion import HybridRetriever, WeightedRetriever
+    from app.rag_evals.rerank import RerankRetriever
 
     bm25, vector = BM25Retriever(embed_model, user_id), VectorRetriever(embed_model, user_id)
     if mode == "hybrid":
         return HybridRetriever([bm25, vector])
+    if mode == "hybrid+rerank":
+        return RerankRetriever(HybridRetriever([bm25, vector]))
+    if mode == "weighted-0.7+rerank":  # reranking on top of the fusion chosen in step 7
+        return RerankRetriever(WeightedRetriever(bm25, vector, 0.7))
     if mode.startswith("weighted-"):  # weighted-0.7 = 0.7 x vector + 0.3 x BM25
         return WeightedRetriever(bm25, vector, float(mode.removeprefix("weighted-")))
     raise ValueError(f"unknown mode {mode!r}, choose from {MODES}")

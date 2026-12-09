@@ -21,6 +21,7 @@ Measure how well the app finds the right passages in your notes, with numbers, t
 | `app/rag_evals/compare.py`      | Runs several modes, prints one table, saves the numbers to `eval/rag_evals/results/` |
 | `app/rag_evals/threshold.py`    | Threshold sweep: recall and unanswerable questions kept, per minimum score |
 | `app/rag_evals/fusion.py`       | Hybrid search: BM25 + vector merged with RRF, or with weighted scaled scores |
+| `app/rag_evals/rerank.py`       | LLM reranker: retrieve 20, score each 0 to 10, keep the best 5          |
 | `tests/rag_evals/`              | This project's tests                                                    |
 
 ## Commands
@@ -37,6 +38,7 @@ Measure how well the app finds the right passages in your notes, with numbers, t
 | `uv run --env-file .env python -m app.rag_evals.threshold --mode vector` | Threshold sweep from 0.2 to 0.8 |
 | `uv run --env-file .env python -m app.rag_evals.compare --modes bm25 vector hybrid --save hybrid` | Hybrid against both baselines |
 | `uv run --env-file .env python -m app.rag_evals.compare --modes hybrid weighted-0.3 weighted-0.5 weighted-0.7 --save fusion` | RRF vs weighted fusion |
+| `uv run --env-file .env python -m app.rag_evals.compare --modes hybrid hybrid+rerank --save rerank` | With and without reranking |
 
 ## Docs
 
@@ -47,6 +49,7 @@ Measure how well the app finds the right passages in your notes, with numbers, t
 - [Filters and thresholds](filters-and-thresholds.md): top-k vs threshold vs filter, and the sweep.
 - [Hybrid with RRF](hybrid-rrf.md): how RRF merges two lists, why ranks not scores, the keep rule.
 - [Weighted fusion vs RRF](weighted-fusion.md): scaling, the weight, when each wins, and the decision.
+- [Reranking](reranking.md): the LLM reranker, its safety rules, kinds of reranker, and the cost.
 - [Results](results.md): every number so far, step by step.
 - [Streaming with a check at the end](../ask-notes/streaming.md): why answers stream before their quotes are checked.
 
@@ -59,7 +62,7 @@ Measure how well the app finds the right passages in your notes, with numbers, t
 - [x] Step 5: Metadata filters and thresholds
 - [x] Step 6: Hybrid with RRF
 - [x] Step 7: Weighted fusion vs RRF
-- [ ] Step 8: Reranking
+- [x] Step 8: Reranking
 - [ ] Step 9: Query rewriting
 - [ ] Step 10: Faithfulness judge
 - [ ] Step 11: Comparison UI
