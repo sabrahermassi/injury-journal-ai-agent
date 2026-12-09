@@ -17,6 +17,8 @@ Measure how well the app finds the right passages in your notes, with numbers, t
 | `app/rag_evals/retrievers.py`   | The `Retriever` interface and every search mode behind it               |
 | `app/rag_evals/metrics.py`      | Hit@k, recall@k and reciprocal rank for one question; averages          |
 | `app/rag_evals/harness.py`      | Runs the golden set through one search mode, logs and prints the scores |
+| `app/rag_evals/bm25.py`         | BM25 keyword search: Postgres stems the words, Python scores them       |
+| `app/rag_evals/compare.py`      | Runs several modes, prints one table, saves the numbers to `eval/rag_evals/results/` |
 | `tests/rag_evals/`              | This project's tests                                                    |
 
 ## Commands
@@ -28,12 +30,15 @@ Measure how well the app finds the right passages in your notes, with numbers, t
 | `uv run python -m app.rag_evals.golden`                         | Checks the golden set against the test notes  |
 | `uv run --env-file .env python -m app.rag_evals.load_notes`     | Saves the test notes for the evals (once)     |
 | `uv run --env-file .env python -m app.rag_evals.harness --mode vector --k 5` | Scores one search mode           |
+| `uv run --env-file .env python -m app.rag_evals.compare --modes bm25 vector --save baselines` | Compares modes, saves the numbers |
 
 ## Docs
 
 - [Query log](query-log.md): what each row holds, what is never logged, and how the evals reuse it.
 - [Golden set](golden-set.md): the 80 questions, why passages and not chunk ids, and the checks.
 - [Eval harness](eval-harness.md): the three numbers, the `Retriever` interface, and how to run it.
+- [BM25](bm25.md): the formula in plain words, BM25 vs vector, and the trade-offs.
+- [Results](results.md): every number so far, step by step.
 - [Streaming with a check at the end](../ask-notes/streaming.md): why answers stream before their quotes are checked.
 
 ## Status
@@ -41,7 +46,7 @@ Measure how well the app finds the right passages in your notes, with numbers, t
 - [x] Step 1: Observability: query log
 - [x] Step 2: Golden dataset
 - [x] Step 3: Eval harness
-- [ ] Step 4: Baselines: BM25 and vector
+- [x] Step 4: Baselines: BM25 and vector
 - [ ] Step 5: Metadata filters and thresholds
 - [ ] Step 6: Hybrid with RRF
 - [ ] Step 7: Weighted fusion vs RRF

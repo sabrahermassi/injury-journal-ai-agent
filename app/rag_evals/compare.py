@@ -1,0 +1,132 @@
+"""Run several search modes on the golden set and compare them in one table.
+
+Each mode is one harness run (logged in query_log). The scores are also saved as JSON in
+eval/rag_evals/results/, ids and numbers only, for the comparison UI and the chart.
+
+Needs Postgres with the test notes saved (python -m app.rag_evals.load_notes) and Ollama.
+Run: uv run --env-file .env python -m app.rag_evals.compare --modes bm25 vector --k 5 --save baselines
+"""
+
+import argparse
+import json
+from datetime import datetime, timezone
+from pathlib import Path
+
+from pydantic import BaseModel
+
+from app.core.env import require_env
+from app.rag_evals.golden import GoldenCase, load_golden, load_notes
+from app.rag_evals.harness import CaseResult, new_run_id, resolve_note_ids, run_eval, summary_of
+from app.rag_evals.retrievers import MODES, make_retriever
+
+RESULTS_DIR = Path("eval/rag_evals/results")
+KINDS = ("keyword", "paraphrase", "multi", "filtered")
+
+
+class CaseNumbers(BaseModel):
+    hit: bool
+    recall: float
+    reciprocal_rank: float
+    ms: float
+
+
+class ModeResult(BaseModel):
+    run_id: str
+    hit_rate: float
+    recall: float
+    mrr: float
+    avg_ms: float
+    hit_rate_by_kind: dict[str, float]
+    cases: dict[str, CaseNumbers]  # by golden case id
+
+
+class Results(BaseModel):
+    """One comparison: every mode's scores on the same golden set. Ids and numbers only."""
+
+    created: str
+    k: int
+    filters: bool
+    modes: dict[str, ModeResult]
+
+
+def mode_result(run_id: str, results: list[CaseResult]) -> ModeResult:
+    summary = summary_of(results)
+    by_kind = {}
+    for kind in KINDS:
+        group = [r for r in results if r.case.kind == kind]
+        if group:
+            by_kind[kind] = summary_of(group).hit_rate
+    return ModeResult(
+        run_id=run_id, hit_rate=summary.hit_rate, recall=summary.recall, mrr=summary.mrr,
+        avg_ms=sum(r.ms for r in results) / len(results) if results else 0.0,
+        hit_rate_by_kind=by_kind,
+        cases={
+            r.case.id: CaseNumbers(hit=r.score.hit, recall=r.score.recall, reciprocal_rank=r.score.reciprocal_rank, ms=r.ms)
+            for r in results
+        },
+    )
+
+
+def compare(
+    modes: list[str], cases: list[GoldenCase], note_ids: dict[str, int], embed_model: str, k: int, filters: bool,
+    user_id: str | None = None,
+) -> Results:
+    """Run each mode once over all the questions."""
+    out = {}
+    for mode in modes:
+        retriever = make_retriever(mode, embed_model, user_id) if user_id else make_retriever(mode, embed_model)
+        run_id = new_run_id(mode + ("+filters" if filters else ""))
+        out[mode] = mode_result(run_id, run_eval(retriever, cases, note_ids, k, run_id, filters))
+    return Results(created=datetime.now(timezone.utc).isoformat(timespec="seconds"), k=k, filters=filters, modes=out)
+
+
+def by_kind_cell(hit_rate: float | None) -> str:
+    """'-' when no question of that kind was run, so "not measured" never looks like 0%."""
+    return "-" if hit_rate is None else f"{hit_rate:.0%}"
+
+
+def format_table(results: Results) -> str:
+    k = results.k
+    head = f"{'mode':<22} {'hit@' + str(k):>6} {'recall@' + str(k):>9} {'MRR':>6} {'avg ms':>7}"
+    head += "".join(f" {kind[:10]:>10}" for kind in KINDS)
+    lines = [head]
+    for mode, r in results.modes.items():
+        line = f"{mode:<22} {r.hit_rate:>6.0%} {r.recall:>9.0%} {r.mrr:>6.2f} {r.avg_ms:>7.0f}"
+        line += "".join(f" {by_kind_cell(r.hit_rate_by_kind.get(kind)):>10}" for kind in KINDS)
+        lines.append(line)
+    lines.append("(the last four columns: hit rate per kind of question)")
+    return "\n".join(lines)
+
+
+def save(results: Results, name: str) -> Path:
+    RESULTS_DIR.mkdir(parents=True, exist_ok=True)
+    path = RESULTS_DIR / f"{name}.json"
+    # Write a temporary file next to it, then swap it in: a crash mid-write never leaves half a file.
+    tmp = path.with_name(path.name + ".tmp")
+    tmp.write_text(json.dumps(results.model_dump(), indent=2) + "\n", encoding="utf-8")
+    tmp.replace(path)
+    return path
+
+
+def load_results(path: Path) -> Results:
+    return Results.model_validate_json(path.read_text(encoding="utf-8"))
+
+
+def main() -> None:
+    parser = argparse.ArgumentParser(description="Compare search modes on the golden set.")
+    parser.add_argument("--modes", nargs="+", default=["bm25", "vector"], choices=MODES)
+    parser.add_argument("--k", type=int, default=5)
+    parser.add_argument("--filters", action="store_true", help="use the golden filters on filtered questions")
+    parser.add_argument("--save", metavar="NAME", help="also save to eval/rag_evals/results/NAME.json")
+    args = parser.parse_args()
+
+    results = compare(
+        args.modes, load_golden(), resolve_note_ids(load_notes()), require_env("EMBED_MODEL"), args.k, args.filters
+    )
+    print(format_table(results))
+    if args.save:
+        print(f"\nSaved {save(results, args.save)}")
+
+
+if __name__ == "__main__":
+    main()

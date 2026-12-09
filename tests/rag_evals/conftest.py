@@ -4,6 +4,7 @@ import os
 import re
 import uuid
 from collections.abc import Iterator
+from datetime import date, datetime
 
 import pytest
 
@@ -29,9 +30,14 @@ def fake_embedding(text: str) -> list[float]:
     return [v / length for v in vector]
 
 
+def note_date(text: str) -> date:
+    """The date on the note's first line ("March 3, 2026"), like the extraction model would find it."""
+    return datetime.strptime(text.splitlines()[0].strip(), "%B %d, %Y").date()
+
+
 @pytest.fixture
 def eval_user(monkeypatch: pytest.MonkeyPatch) -> Iterator[str]:
-    """The 20 test notes saved for a new user, chunked by the real chunker, with fake embeddings.
+    """The 20 test notes saved for a new user, with their dates, chunked by the real chunker, with fake embeddings.
 
     The question embedding is faked the same way. Deleted afterwards. Needs Postgres.
     """
@@ -43,8 +49,8 @@ def eval_user(monkeypatch: pytest.MonkeyPatch) -> Iterator[str]:
     with connect() as conn:
         for text in load_notes().values():
             row = conn.execute(
-                "INSERT INTO notes (user_id, content_hash, text) VALUES (%s, %s, %s) RETURNING id",
-                (user_id, content_hash(text), text),
+                "INSERT INTO notes (user_id, content_hash, text, note_date) VALUES (%s, %s, %s, %s) RETURNING id",
+                (user_id, content_hash(text), text, note_date(text)),
             ).fetchone()
             assert row is not None
             for c in chunk_note(row[0], text):
