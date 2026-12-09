@@ -45,8 +45,12 @@ The 20 test notes are saved under the user **`eval`** (`python -m app.rag_evals.
 
 ```bash
 uv run --env-file .env python -m app.rag_evals.load_notes                 # once: save the test notes
-uv run --env-file .env python -m app.rag_evals.harness --mode vector --k 5
+uv run --env-file .env python -m app.rag_evals.harness --mode vector --k 5             # no date filters
+uv run --env-file .env python -m app.rag_evals.harness --mode vector --k 5 --filters   # with the golden date filters
 ```
+
+- **Without `--filters`** (the default), the 4 filtered questions are searched with no date range, so their row only shows how a vague question does on its own. It does not measure filtering.
+- **With `--filters`**, those 4 questions use their golden date range. The run id ends in `vector+filters-…`, so the two kinds of run never mix in the query log.
 
 ```
              questions   hit@5  recall@5    MRR  avg ms
@@ -58,10 +62,10 @@ vector              80     ..%       ..%   0.xx     ..
 Missed (n): g010, g027, ...
 ```
 
-The same numbers from the query log, for any run:
+The same numbers from the query log, for any run. Check that `questions` is 80: a lower count means some rows failed to save, and the averages then cover fewer questions than the printed report.
 
 ```sql
-SELECT run_id, search_mode, avg(hit::int) AS hit_rate, avg(recall) AS recall,
+SELECT run_id, search_mode, count(*) AS questions, avg(hit::int) AS hit_rate, avg(recall) AS recall,
        avg(reciprocal_rank) AS mrr, avg(retrieval_ms) AS avg_ms
 FROM query_log WHERE feature = 'eval' GROUP BY run_id, search_mode ORDER BY run_id;
 ```

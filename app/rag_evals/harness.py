@@ -8,6 +8,7 @@ Run: uv run --env-file .env python -m app.rag_evals.harness --mode vector --k 5
 """
 
 import argparse
+import uuid
 from dataclasses import dataclass
 from datetime import datetime, timezone
 
@@ -47,8 +48,11 @@ def resolve_note_ids(notes: dict[str, str], user_id: str = EVAL_USER) -> dict[st
 
 
 def new_run_id(label: str) -> str:
-    """A readable, unique-enough id: 2026-12-07T14-03-22-vector."""
-    return f"{datetime.now(timezone.utc):%Y-%m-%dT%H-%M-%S}-{label}"
+    """A readable, unique id: 2026-12-07T14-03-22-vector-3f9a1c2e.
+
+    The random ending keeps two runs started in the same second apart, so SQL never mixes their scores.
+    """
+    return f"{datetime.now(timezone.utc):%Y-%m-%dT%H-%M-%S}-{label}-{uuid.uuid4().hex[:8]}"
 
 
 def run_eval(

@@ -5,7 +5,7 @@ import pytest
 from app.ask_notes.retrieve import RetrievedChunk
 from app.core.query_log import QueryTrace
 from app.rag_evals.golden import GoldenCase, load_golden, load_notes
-from app.rag_evals.harness import format_report, resolve_note_ids, run_eval
+from app.rag_evals.harness import format_report, new_run_id, resolve_note_ids, run_eval
 from app.rag_evals.retrievers import VectorRetriever
 from app.semantic_search.search import SearchFilters
 
@@ -79,3 +79,9 @@ def test_vector_search_end_to_end(eval_user: str, saved_traces: list[QueryTrace]
     assert len(results) == len(saved_traces) == 80
     hits = sum(r.score.hit for r in results)
     assert hits >= 20  # random top 5 out of ~75 chunks would hit about 5; word matching does far better
+
+
+def test_two_runs_started_in_the_same_second_get_different_ids() -> None:
+    first, second = new_run_id("vector"), new_run_id("vector")
+    assert first != second
+    assert "-vector-" in first
