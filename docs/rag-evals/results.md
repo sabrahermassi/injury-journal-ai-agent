@@ -55,3 +55,22 @@ Chosen threshold: **0.65** (keep Project 2's value), because it is the knee of t
 - At 0.65, 6 of the 8 unanswerable questions get no chunk (2/8 kept) for a cost of 8 points of recall (89% → 81%).
 - At 0.70 all 8 are dropped, but recall falls to 58%: too many right answers are thrown away.
 - 0.60 loses only 2 points of recall but still lets 6 of the 8 unanswerable questions through, so it refuses far less.
+
+## Hybrid with RRF (step 6)
+
+```bash
+uv run --env-file .env python -m app.rag_evals.compare --modes bm25 vector hybrid --save hybrid
+```
+
+| Mode   | Hit@5 | Recall@5 | MRR  | Avg ms | Keyword | Paraphrase | Multi | Filtered |
+| ------ | ----- | -------- | ---- | ------ | ------- | ---------- | ----- | -------- |
+| BM25   | 78%   | 77%      | 0.64 | 16     | 93%     | 71%        | 75%   | 25%      |
+| Vector | 90%   | 89%      | **0.76** | 46 | 87%     | 90%        | 100%  | 100%     |
+| Hybrid | **91%** | **90%** | 0.73 | 62    | 93%     | 90%        | 100%  | 75%      |
+
+Hybrid beats BM25 on hit@5 and MRR: yes. Beats vector: no (hit@5 +1 point, MRR 0.73 vs 0.76). **Keep hybrid: no. Vector stays the default.**
+
+- Hybrid gets BM25's keyword strength (93% vs vector's 87%) and keeps vector's paraphrase score (90%), so it finds one more question in total.
+- But it ranks the right chunk lower on average (MRR 0.73 vs 0.76): BM25's top picks push vector's good first places down to 2nd or 3rd.
+- +1 point of hit@5 is 1 question out of 80: noise, not proof. Hybrid is also the slowest (62 ms: it runs both searches).
+- No filters in this run, so the filtered column is rough: hybrid finds 3/4 vague questions, vector 4/4.

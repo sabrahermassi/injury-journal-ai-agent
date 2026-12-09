@@ -34,7 +34,7 @@ class VectorRetriever:
         return retrieve(question, self.embed_model, filters, top_k, self.user_id)
 
 
-MODES = ["bm25", "vector"]
+MODES = ["bm25", "vector", "hybrid"]
 
 
 def make_retriever(mode: str, embed_model: str, user_id: str = EVAL_USER) -> Retriever:
@@ -43,4 +43,8 @@ def make_retriever(mode: str, embed_model: str, user_id: str = EVAL_USER) -> Ret
         return BM25Retriever(embed_model, user_id)
     if mode == "vector":
         return VectorRetriever(embed_model, user_id)
+    if mode == "hybrid":
+        from app.rag_evals.fusion import HybridRetriever  # here, because fusion.py imports Retriever from this file
+
+        return HybridRetriever([BM25Retriever(embed_model, user_id), VectorRetriever(embed_model, user_id)])
     raise ValueError(f"unknown mode {mode!r}, choose from {MODES}")
