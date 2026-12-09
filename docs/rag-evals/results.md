@@ -98,3 +98,27 @@ uv run --env-file .env python -m app.rag_evals.compare --modes hybrid weighted-0
 - Cost: about 18 ms more than vector alone (64 against 46), from running BM25 too. No model call is added.
 - The trend rises with the vector weight (0.3, then 0.5, then 0.7). This is how much to trust each search, not a rule: BM25 is a helper, vector leads.
 - Caveat: 0.7 was picked on the same 80 questions it was scored on, so the real gain may be a little smaller. 3 questions is a small margin; re-check it when the golden set grows.
+
+## Reranking (step 8)
+
+```bash
+uv run --env-file .env python -m app.rag_evals.compare --modes hybrid hybrid+rerank weighted-0.7 weighted-0.7+rerank weighted-0.7+minilm weighted-0.7+bge --save rerank
+```
+
+| Mode                      | Hit@5 | Recall@5 | MRR  | Avg ms | Keyword | Paraphrase | Multi | Filtered |
+| ------------------------- | ----- | -------- | ---- | ------ | ------- | ---------- | ----- | -------- |
+| Hybrid (RRF)              | 91%   | 90%      | 0.73 | 71     | 93%     | 90%        | 100%  | 75%      |
+| Hybrid + LLM rerank       | 92%   | 92%      | 0.68 | 8096   | 97%     | 93%        | 50%   | 100%     |
+| Weighted 0.7 (step 7)     | 94%   | 93%      | 0.80 | 66     | 90%     | 95%        | 100%  | 100%     |
+| Weighted 0.7 + LLM rerank | 94%   | 92%      | 0.69 | 7871   | 93%     | 93%        | 100%  | 100%     |
+| Weighted 0.7 + MiniLM     | 99%   | 98%      | 0.81 | 749    | 100%    | 98%        | 100%  | 100%     |
+| Weighted 0.7 + bge        | 94%   | 92%      | 0.75 | 785    | 100%    | 88%        | 100%  | 100%     |
+
+Worth the delay: **yes, for the MiniLM cross-encoder only**, because it is the only reranker that beats weighted 0.7 on hit@5 by more than 1 or 2 questions without lowering MRR.
+
+- **MiniLM**: 79 of 80 questions found, against 75 without reranking: 4 more, and only 1 miss left. MRR 0.81 against 0.80, so the right passage is not pushed down. Cost: about 0.7 s more per question (749 ms against 66). The first question also loads the model, so part of that average is a one-time load.
+- **LLM reranker (qwen2.5:3b)**: no gain in hit@5 (94%, same as without), and MRR drops from 0.80 to 0.69: it moves wrong passages above right ones. About 8 s per question. Dropped. A 3B chat model scoring 20 passages in one JSON reply is the wrong tool; this is why cross-encoders are the standard.
+- **bge**: no gain in hit@5 (94%) and MRR drops to 0.75, mainly on paraphrase questions (88% against 95%). Bigger is not better on these notes. Dropped.
+- **Hybrid rows**: kept for the later steps that use hybrid; reranking on top of RRF has the same problem (MRR 0.73 to 0.68).
+- **Caveat**: MiniLM was picked from 3 rerankers on the same 80 questions it was scored on, so the real gain may be a little smaller. 4 questions is a clearer margin than step 7's 3.
+- **Not changed yet**: this is the eval only. The app's `/ask` still uses vector search with the 0.65 cutoff. Using weighted 0.7 + MiniLM in the app is a separate change, and the cutoff would need re-tuning, because MiniLM scores are on a different scale.
