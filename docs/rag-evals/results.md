@@ -64,8 +64,13 @@ uv run --env-file .env python -m app.rag_evals.compare --modes bm25 vector hybri
 
 | Mode   | Hit@5 | Recall@5 | MRR  | Avg ms | Keyword | Paraphrase | Multi | Filtered |
 | ------ | ----- | -------- | ---- | ------ | ------- | ---------- | ----- | -------- |
-| BM25   | 78%   | 77%      | 0.63 | 12     | 93%     | 71%        | 75%   | 25%      |
-| Vector |       |          |      |        |         |            |       |          |
-| Hybrid |       |          |      |        |         |            |       |          |
+| BM25   | 78%   | 77%      | 0.64 | 16     | 93%     | 71%        | 75%   | 25%      |
+| Vector | 90%   | 89%      | **0.76** | 46 | 87%     | 90%        | 100%  | 100%     |
+| Hybrid | **91%** | **90%** | 0.73 | 62    | 93%     | 90%        | 100%  | 75%      |
 
-Hybrid beats BM25 on hit@5 and MRR: yes / no. Beats vector: yes / no. **Keep hybrid: yes / no.**
+Hybrid beats BM25 on hit@5 and MRR: yes. Beats vector: no (hit@5 +1 point, MRR 0.73 vs 0.76). **Keep hybrid: no. Vector stays the default.**
+
+- Hybrid gets BM25's keyword strength (93% vs vector's 87%) and keeps vector's paraphrase score (90%), so it finds one more question in total.
+- But it ranks the right chunk lower on average (MRR 0.73 vs 0.76): BM25's top picks push vector's good first places down to 2nd or 3rd.
+- +1 point of hit@5 is 1 question out of 80: noise, not proof. Hybrid is also the slowest (62 ms: it runs both searches).
+- No filters in this run, so the filtered column is rough: hybrid finds 3/4 vague questions, vector 4/4.
