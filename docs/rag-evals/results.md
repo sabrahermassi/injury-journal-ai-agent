@@ -74,3 +74,18 @@ Hybrid beats BM25 on hit@5 and MRR: yes. Beats vector: no (hit@5 +1 point, MRR 0
 - But it ranks the right chunk lower on average (MRR 0.73 vs 0.76): BM25's top picks push vector's good first places down to 2nd or 3rd.
 - +1 point of hit@5 is 1 question out of 80: noise, not proof. Hybrid is also the slowest (62 ms: it runs both searches).
 - No filters in this run, so the filtered column is rough: hybrid finds 3/4 vague questions, vector 4/4.
+
+## Weighted fusion vs RRF (step 7)
+
+```bash
+uv run --env-file .env python -m app.rag_evals.compare --modes hybrid weighted-0.3 weighted-0.5 weighted-0.7 --save fusion
+```
+
+| Mode               | Hit@5 | Recall@5 | MRR | Keyword | Paraphrase |
+| ------------------ | ----- | -------- | --- | ------- | ---------- |
+| Hybrid (RRF)       |       |          |     |         |            |
+| Weighted, 0.3 vector |     |          |     |         |            |
+| Weighted, 0.5 vector |     |          |     |         |            |
+| Weighted, 0.7 vector |     |          |     |         |            |
+
+**Chosen fusion method:** ____, because ____.
