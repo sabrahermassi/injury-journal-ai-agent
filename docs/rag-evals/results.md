@@ -74,3 +74,27 @@ Hybrid beats BM25 on hit@5 and MRR: yes. Beats vector: no (hit@5 +1 point, MRR 0
 - But it ranks the right chunk lower on average (MRR 0.73 vs 0.76): BM25's top picks push vector's good first places down to 2nd or 3rd.
 - +1 point of hit@5 is 1 question out of 80: noise, not proof. Hybrid is also the slowest (62 ms: it runs both searches).
 - No filters in this run, so the filtered column is rough: hybrid finds 3/4 vague questions, vector 4/4.
+
+## Weighted fusion vs RRF (step 7)
+
+```bash
+uv run --env-file .env python -m app.rag_evals.compare --modes hybrid weighted-0.3 weighted-0.5 weighted-0.7 --save fusion
+```
+
+| Mode                 | Hit@5 | Recall@5 | MRR  | Keyword | Paraphrase | Multi | Filtered | Avg ms |
+| -------------------- | ----- | -------- | ---- | ------- | ---------- | ----- | -------- | ------ |
+| Vector (step 4)      | 90%   | 89%      | 0.76 | 87%     | 90%        | 100%  | 100%     | 46     |
+| Hybrid (RRF)         | 91%   | 90%      | 0.73 | 93%     | 90%        | 100%  | 75%      | 69     |
+| Weighted, 0.3 vector | 90%   | 89%      | 0.72 | 97%     | 86%        | 100%  | 75%      | 61     |
+| Weighted, 0.5 vector | 91%   | 91%      | 0.75 | 93%     | 90%        | 100%  | 75%      | 62     |
+| Weighted, 0.7 vector | 94%   | 93%      | 0.80 | 90%     | 95%        | 100%  | 100%     | 64     |
+
+**Chosen fusion method:** weighted, 0.7 vector, because it is the only mode that beats vector on both hit@5 and MRR by more than the noise.
+
+- Hit@5 94% against vector's 90%: 75 of 80 questions against 72, so 3 more questions found. RRF found only 1 more (73).
+- Why not RRF under the "1 or 2 questions" rule in `weighted-fusion.md`: weighted-0.7 beats RRF by only 2 questions, but RRF already failed step 6 (MRR 0.73, below vector). So the fallback is vector alone, and weighted-0.7 beats vector by 3 questions and 0.04 MRR.
+- MRR 0.80 against vector's 0.76 and RRF's 0.73: the right passage also ranks higher. RRF lowered MRR because it gives BM25 an equal vote.
+- It wins on paraphrase (95% against 90%) and keeps all 4 filtered questions (RRF lost 1). Keyword drops from RRF's 93% to 90%, still above vector's 87%.
+- Cost: about 18 ms more than vector alone (64 against 46), from running BM25 too. No model call is added.
+- The trend rises with the vector weight (0.3, then 0.5, then 0.7). This is how much to trust each search, not a rule: BM25 is a helper, vector leads.
+- Caveat: 0.7 was picked on the same 80 questions it was scored on, so the real gain may be a little smaller. 3 questions is a small margin; re-check it when the golden set grows.

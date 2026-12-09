@@ -34,7 +34,7 @@ class VectorRetriever:
         return retrieve(question, self.embed_model, filters, top_k, self.user_id)
 
 
-MODES = ["bm25", "vector", "hybrid"]
+MODES = ["bm25", "vector", "hybrid", "weighted-0.3", "weighted-0.5", "weighted-0.7"]
 
 
 def make_retriever(mode: str, embed_model: str, user_id: str = EVAL_USER) -> Retriever:
@@ -43,8 +43,12 @@ def make_retriever(mode: str, embed_model: str, user_id: str = EVAL_USER) -> Ret
         return BM25Retriever(embed_model, user_id)
     if mode == "vector":
         return VectorRetriever(embed_model, user_id)
-    if mode == "hybrid":
-        from app.rag_evals.fusion import HybridRetriever  # here, because fusion.py imports Retriever from this file
+    # Imported here, because fusion.py imports Retriever from this file.
+    from app.rag_evals.fusion import HybridRetriever, WeightedRetriever
 
-        return HybridRetriever([BM25Retriever(embed_model, user_id), VectorRetriever(embed_model, user_id)])
+    bm25, vector = BM25Retriever(embed_model, user_id), VectorRetriever(embed_model, user_id)
+    if mode == "hybrid":
+        return HybridRetriever([bm25, vector])
+    if mode.startswith("weighted-"):  # weighted-0.7 = 0.7 x vector + 0.3 x BM25
+        return WeightedRetriever(bm25, vector, float(mode.removeprefix("weighted-")))
     raise ValueError(f"unknown mode {mode!r}, choose from {MODES}")
