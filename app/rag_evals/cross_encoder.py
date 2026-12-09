@@ -58,5 +58,7 @@ class CrossEncoderRetriever:
 
     def search(self, question: str, top_k: int, filters: SearchFilters | None = None) -> list[RetrievedChunk]:
         candidates = self.inner.search(question, max(self.candidates, top_k), filters)
+        if not candidates:  # nothing to score: don't load (or download) the model
+            return []
         scorer = self.scorer or load_scorer(self.model_id)
         return cross_rerank(question, candidates, scorer)[:top_k]
