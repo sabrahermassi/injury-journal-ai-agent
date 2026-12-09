@@ -16,3 +16,42 @@ uv run --env-file .env python -m app.rag_evals.compare --modes bm25 vector --sav
 - **BM25 numbers are real**: BM25 needs no model, only the text and the chunker, so they are the same on your machine (milliseconds will differ).
 - Filtered questions are vague on purpose ("How bad was the knee pinch?"); without their date filter, BM25 finds the right note only 1 time in 4. Step 5 adds the filters.
 - BM25 missed 18: g011, g019, g031, g032, g037, g038, g041, g048, g051, g052, g053, g059, g063, g064, g074, g078, g079, g080. Most are paraphrases ("sewn up" vs "stitches", "crash my bicycle" vs "fall on my bike").
+
+## Filters and thresholds (step 5)
+
+```bash
+uv run --env-file .env python -m app.rag_evals.compare --modes bm25 vector --filters --save filters
+uv run --env-file .env python -m app.rag_evals.threshold --mode vector
+```
+
+| Mode           | Hit@5   | Recall@5 | MRR      | Filtered questions |
+| -------------- | ------- | -------- | -------- | ------------------ |
+| BM25           | 78%     | 77%      | 0.64     | 25% (1/4)          |
+| BM25 + filters | 79%     | 78%      | 0.65     | 50% (2/4)          |
+| Vector           | 90%     | 89%      | 0.76     | 100% (4/4)         |
+| Vector + filters | 89%     | 88%      | 0.75     | 75% (3/4)          |
+
+- The filter only touches the 4 filtered questions, so the overall numbers barely move. With correct dates (the run I was given), BM25 + filters finds 3/4.
+- These BM25 numbers assume each note's date was extracted correctly. On your machine the dates come from `qwen2.5:3b`; if it got one wrong, your filtered number can be lower.
+- **On my machine, filters hurt vector (4/4 → 3/4) and helped BM25 less (1/4 → 2/4).** Cause: `qwen2.5:3b` got 3 of the 20 note dates wrong. June 12 (n12) and July 8 (n14) were saved with no date, and June 1 (n11) was saved as May 30, a date mentioned inside the note. A note with no date never matches a date filter, so g080 ("What happened to my shoulder?", June 1-15) cannot find n12.
+- **Lesson:** a filter can only remove notes, so a wrong date makes the right note invisible, which is worse than no filter. Filters are only as reliable as the extracted metadata. Possible fix: read the date from the note's first line with code instead of the LLM.
+
+Threshold sweep (vector, my run):
+
+| Min score | Recall@5 | Unanswerable kept |
+| --------- | -------- | ----------------- |
+| 0.20      | 89%      | 8/8               |
+| 0.30      | 89%      | 8/8               |
+| 0.40      | 89%      | 8/8               |
+| 0.50      | 89%      | 8/8               |
+| 0.60      | 87%      | 6/8               |
+| 0.65      | 81%      | 2/8               |
+| 0.70      | 58%      | 0/8               |
+| 0.80      | 10%      | 0/8               |
+
+Chosen threshold: **0.65** (keep Project 2's value), because it is the knee of the curve:
+
+- From 0.20 to 0.50 nothing changes: every unanswerable question still gets chunks (8/8), so the cutoff filters nothing.
+- At 0.65, 6 of the 8 unanswerable questions get no chunk (2/8 kept) for a cost of 8 points of recall (89% → 81%).
+- At 0.70 all 8 are dropped, but recall falls to 58%: too many right answers are thrown away.
+- 0.60 loses only 2 points of recall but still lets 6 of the 8 unanswerable questions through, so it refuses far less.
