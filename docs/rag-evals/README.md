@@ -13,6 +13,10 @@ Measure how well the app finds the right passages in your notes, with numbers, t
 | `tests/ask_notes/test_query_log_hooks.py` | `/ask` and `/ask/stream` write one row each; answers unchanged |
 | `eval/rag_evals/golden.json`    | 80 golden questions, each with the exact passages that should be retrieved |
 | `app/rag_evals/golden.py`       | Loads and checks the golden set (Pydantic)                              |
+| `app/rag_evals/load_notes.py`   | Saves the 20 test notes under the user `eval`, apart from your real notes |
+| `app/rag_evals/retrievers.py`   | The `Retriever` interface and every search mode behind it               |
+| `app/rag_evals/metrics.py`      | Hit@k, recall@k and reciprocal rank for one question; averages          |
+| `app/rag_evals/harness.py`      | Runs the golden set through one search mode, logs and prints the scores |
 | `tests/rag_evals/`              | This project's tests                                                    |
 
 ## Commands
@@ -22,18 +26,21 @@ Measure how well the app finds the right passages in your notes, with numbers, t
 | `uv run --env-file .env python -m app.ask_notes.setup_db`       | Creates the tables, `query_log` included      |
 | `uv run --env-file .env python -m app.core.query_log_report`    | Per-feature summary of the last 7 days        |
 | `uv run python -m app.rag_evals.golden`                         | Checks the golden set against the test notes  |
+| `uv run --env-file .env python -m app.rag_evals.load_notes`     | Saves the test notes for the evals (once)     |
+| `uv run --env-file .env python -m app.rag_evals.harness --mode vector --k 5` | Scores one search mode           |
 
 ## Docs
 
 - [Query log](query-log.md): what each row holds, what is never logged, and how the evals reuse it.
 - [Golden set](golden-set.md): the 80 questions, why passages and not chunk ids, and the checks.
+- [Eval harness](eval-harness.md): the three numbers, the `Retriever` interface, and how to run it.
 - [Streaming with a check at the end](../ask-notes/streaming.md): why answers stream before their quotes are checked.
 
 ## Status
 
 - [x] Step 1: Observability: query log
 - [x] Step 2: Golden dataset
-- [ ] Step 3: Eval harness
+- [x] Step 3: Eval harness
 - [ ] Step 4: Baselines: BM25 and vector
 - [ ] Step 5: Metadata filters and thresholds
 - [ ] Step 6: Hybrid with RRF
