@@ -10,7 +10,7 @@ import pytest
 from fastapi.testclient import TestClient
 
 from app.api import app
-from app.ask_notes.answer import MIN_SCORE, NOT_FOUND, REFUSAL
+from app.ask_notes.answer import NOT_FOUND, REFUSAL
 from app.ask_notes.retrieve import RetrievedChunk
 from app.ask_notes.setup_db import setup_db
 from app.ask_notes.stream import answer_so_far, ask_stream
@@ -39,7 +39,7 @@ def in_pieces(text: str, size: int = 3) -> Iterator[str]:
 def replies(monkeypatch: pytest.MonkeyPatch) -> list[str]:
     """Fake retrieve (always CHUNKS) and a fake streaming model; each test fills in its replies."""
     queue: list[str] = []
-    monkeypatch.setattr("app.ask_notes.answer.retrieve", lambda q, m, f, k, u: CHUNKS)
+    monkeypatch.setattr("app.ask_notes.answer.best_search", lambda q, m, f, k, u: CHUNKS)
     monkeypatch.setattr("app.ask_notes.stream.chat_stream", lambda messages: in_pieces(queue.pop(0)))
     monkeypatch.setenv("EMBED_MODEL", "nomic-embed-text")
     return queue
@@ -110,9 +110,8 @@ def test_bad_quote_twice_ends_in_refusal(replies: list[str]) -> None:
     assert events[-1]["result"] == {"answer": REFUSAL, "citations": [], "refused": True, "scope": "in_scope"}
 
 
-def test_weak_chunks_end_in_not_found_without_the_model(monkeypatch: pytest.MonkeyPatch) -> None:
-    weak = [CHUNKS[0].model_copy(update={"score": MIN_SCORE - 0.01})]
-    monkeypatch.setattr("app.ask_notes.answer.retrieve", lambda q, m, f, k, u: weak)
+def test_no_chunks_end_in_not_found_without_the_model(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setattr("app.ask_notes.answer.best_search", lambda q, m, f, k, u: [])
     monkeypatch.setattr("app.ask_notes.stream.chat_stream", lambda messages: pytest.fail("model should not be called"))
     assert events_of()[-1]["result"]["answer"] == NOT_FOUND
 
@@ -131,7 +130,7 @@ def test_stopping_early_closes_the_model_stream(monkeypatch: pytest.MonkeyPatch)
         finally:
             closed.append(True)  # what stops Ollama in the real chat_stream
 
-    monkeypatch.setattr("app.ask_notes.answer.retrieve", lambda q, m, f, k, u: CHUNKS)
+    monkeypatch.setattr("app.ask_notes.answer.best_search", lambda q, m, f, k, u: CHUNKS)
     monkeypatch.setattr("app.ask_notes.stream.chat_stream", model_stream)
     events = ask_stream("Did I need an X-ray?", "nomic-embed-text")
     for event in events:
@@ -161,7 +160,7 @@ def test_model_down_sends_an_error_event(monkeypatch: pytest.MonkeyPatch) -> Non
     def down(messages: list[dict[str, str]]) -> Iterator[str]:
         raise ModelUnavailableError("The language model is not responding. Is Ollama running?")
 
-    monkeypatch.setattr("app.ask_notes.answer.retrieve", lambda q, m, f, k, u: CHUNKS)
+    monkeypatch.setattr("app.ask_notes.answer.best_search", lambda q, m, f, k, u: CHUNKS)
     monkeypatch.setattr("app.ask_notes.stream.chat_stream", down)
     monkeypatch.setenv("EMBED_MODEL", "nomic-embed-text")
     events = sse_events(TestClient(app).post("/ask/stream", json={"question": "knee"}).text)
@@ -197,7 +196,7 @@ def test_generation_time_counts_the_model_not_the_page(monkeypatch: pytest.Monke
     """The page takes 0.2 s to read each event: that is not model time."""
     from app.core import query_log
 
-    monkeypatch.setattr("app.ask_notes.answer.retrieve", lambda q, m, f, k, u: CHUNKS)
+    monkeypatch.setattr("app.ask_notes.answer.best_search", lambda q, m, f, k, u: CHUNKS)
     monkeypatch.setattr("app.ask_notes.stream.chat_stream", lambda messages: in_pieces(GOOD, size=20))
     with query_log.tracing("ask_notes") as trace:
         for event in ask_stream("Did I need an X-ray?", "nomic-embed-text"):
@@ -214,7 +213,7 @@ def test_a_model_read_that_fails_still_counts_as_generation_time(monkeypatch: py
 
     from app.core import query_log
 
-    monkeypatch.setattr("app.ask_notes.answer.retrieve", lambda q, m, f, k, u: CHUNKS)
+    monkeypatch.setattr("app.ask_notes.answer.best_search", lambda q, m, f, k, u: CHUNKS)
     monkeypatch.setattr("app.ask_notes.stream.chat_stream", fails_midway)
     with pytest.raises(ModelUnavailableError), query_log.tracing("ask_notes") as trace:
         list(ask_stream("Did I need an X-ray?", "nomic-embed-text"))

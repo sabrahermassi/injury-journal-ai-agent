@@ -4,6 +4,7 @@ import logging
 
 from pydantic import BaseModel, ConfigDict, Field, ValidationError, model_validator
 
+from app.ask_notes.best_search import best_search
 from app.ask_notes.input_check import Scope, check_question, scope_message
 from app.ask_notes.retrieve import RetrievedChunk, retrieve
 from app.core import query_log
@@ -15,8 +16,10 @@ logger = logging.getLogger(__name__)
 REFUSAL = "I couldn't find a reliable answer in your notes."
 NOT_FOUND = "I could not find that in your notes."
 
-# Chunks scoring below this are too weak to answer from. If none is left, we say NOT_FOUND
-# without calling the LLM. Chosen with app/ask_notes/evaluation/not_found.py.
+# Cosine similarity for "the notes clearly talk about this" (vector search). It no longer filters the
+# chunks we answer from (Project 3's search does that, see best_search.py); it only overrules an
+# "out of scope" label, and the agent's searchNotes tool still lists notes above it.
+# Chosen with app/ask_notes/evaluation/not_found.py.
 MIN_SCORE = 0.65
 
 SYSTEM = """You answer questions about the user's own injury notes.
@@ -98,22 +101,27 @@ def build_messages(question: str, chunks: list[RetrievedChunk]) -> list[dict[str
     ]
 
 
-def strong_chunks(
+def search_chunks(
     question: str, embed_model: str, filters: SearchFilters | None, top_k: int, user_id: str
 ) -> list[RetrievedChunk]:
-    """Layer 1, the threshold: only chunks close enough in meaning. None left = not in the notes.
+    """The chunks to answer from: Project 3's search, top_k, no score cutoff.
 
-    The query log gets every retrieved chunk id and score, and how many the threshold dropped.
+    "Not in the notes" is now the model's call (found: false), and every quote is still checked word for
+    word, so a weak chunk can't turn into a made-up answer. The query log gets every chunk id and score.
     """
     with query_log.timed("retrieval_ms"):
-        chunks = retrieve(question, embed_model, filters, top_k, user_id)
-    strong = [c for c in chunks if c.score >= MIN_SCORE]
+        chunks = best_search(question, embed_model, filters, top_k, user_id)
     trace = query_log.current()
     if trace is not None:
         trace.chunk_ids = [c.chunk_id for c in chunks]
         trace.scores = [c.score for c in chunks]
-        trace.dropped_by_threshold = len(chunks) - len(strong)
-    return strong
+        trace.dropped_by_threshold = 0  # no cutoff since Project 4.1
+    return chunks
+
+
+def notes_talk_about(question: str, embed_model: str, filters: SearchFilters | None, user_id: str) -> bool:
+    """True if a chunk is close in meaning (cosine at least MIN_SCORE): the notes clearly talk about it."""
+    return any(c.score >= MIN_SCORE for c in retrieve(question, embed_model, filters, 1, user_id))
 
 
 def scoped_chunks(
@@ -121,20 +129,19 @@ def scoped_chunks(
 ) -> tuple[Scope, list[RetrievedChunk]]:
     """The input check, then the search. Returns the final scope and the chunks to answer from.
 
-    Urgent: stop at once, no search. Out of scope: still search, because the small model often calls
-    real note questions "out of scope" ("What was my 10 km time?"). If the notes clearly talk about it
-    (a chunk above MIN_SCORE), the question is in scope after all.
+    Urgent: stop at once, no search. Out of scope: check the notes anyway, because the small model often
+    calls real note questions "out of scope" ("What was my 10 km time?"). If the notes clearly talk about
+    it, the question is in scope after all.
     """
     scope = check_question(question)
-    chunks: list[RetrievedChunk] = []
-    if scope != "urgent":
-        chunks = strong_chunks(question, embed_model, filters, top_k, user_id)
-        if chunks:
-            scope = "in_scope"  # out of scope, but the notes clearly talk about it
+    if scope == "out_of_scope" and notes_talk_about(question, embed_model, filters, user_id):
+        scope = "in_scope"
     trace = query_log.current()
     if trace is not None:
         trace.scope = scope
-    return scope, chunks if scope == "in_scope" else []
+    if scope != "in_scope":
+        return scope, []
+    return scope, search_chunks(question, embed_model, filters, top_k, user_id)
 
 
 def make_citations(quotes: list[Quote], chunks: list[RetrievedChunk]) -> list[Citation]:

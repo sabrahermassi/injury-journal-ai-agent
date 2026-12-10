@@ -39,7 +39,7 @@ NOT_IN_NOTES = json.dumps({"found": False, "answer": "", "quotes": []})
 def replies(monkeypatch: pytest.MonkeyPatch) -> list[str]:
     """Fake retrieval (always CHUNKS) and fake models for /ask and /ask/stream; each test sets the replies."""
     queue: list[str] = []
-    monkeypatch.setattr("app.ask_notes.answer.retrieve", lambda q, m, f, k, u: CHUNKS)
+    monkeypatch.setattr("app.ask_notes.answer.best_search", lambda q, m, f, k, u: CHUNKS)
     monkeypatch.setattr("app.ask_notes.answer.chat", lambda messages: queue.pop(0))
 
     def stream(messages: object) -> Iterator[str]:
@@ -65,7 +65,7 @@ def test_answered_question_is_logged(replies: list[str], saved_traces: list[Quer
     assert response.headers["X-Request-ID"] == str(trace.request_id)
     assert (trace.feature, trace.scope, trace.outcome, trace.quote_check) == ("ask_notes", "in_scope", "answered", "passed")
     assert trace.chunk_ids == [7, 8] and trace.scores == [0.9, MIN_SCORE - 0.01]
-    assert trace.dropped_by_threshold == 1
+    assert trace.dropped_by_threshold == 0  # Project 3's search has no cutoff: every chunk goes to the model
     assert trace.retrieval_ms is not None and trace.generation_ms is not None and trace.total_ms is not None
 
 
@@ -101,7 +101,7 @@ def test_model_down_is_logged_as_error(monkeypatch: pytest.MonkeyPatch, saved_tr
     def down(messages: object) -> str:
         raise ModelUnavailableError("The language model is not responding.")
 
-    monkeypatch.setattr("app.ask_notes.answer.retrieve", lambda q, m, f, k, u: CHUNKS)
+    monkeypatch.setattr("app.ask_notes.answer.best_search", lambda q, m, f, k, u: CHUNKS)
     monkeypatch.setattr("app.ask_notes.answer.chat", down)
     monkeypatch.setenv("EMBED_MODEL", "nomic-embed-text")
     response = client.post("/ask", json={"question": QUESTION})
@@ -119,7 +119,7 @@ def test_streamed_answer_is_logged_once_at_the_end(replies: list[str], saved_tra
     assert '"type": "done"' in body
     trace = only_trace(saved_traces)
     assert str(trace.request_id) == request_id
-    assert (trace.outcome, trace.quote_check, trace.dropped_by_threshold) == ("answered", "retried", 1)
+    assert (trace.outcome, trace.quote_check, trace.dropped_by_threshold) == ("answered", "retried", 0)
     assert trace.generation_ms is not None
 
 

@@ -103,7 +103,7 @@ Each project's README explains how it works, its files, and its own commands.
 
 Hit rate@5 and MRR: 80 golden questions over 20 test notes, top 5. Faithfulness and answer relevance: the first 20 questions, judged by qwen2.5:3b.
 
-**Chosen pipeline: weighted 0.7 + MiniLM** (weighted fusion of BM25 and vector, then a MiniLM cross-encoder reranks the top 20 down to 5). It finds the right note for 99% of questions against 91% for hybrid, and broke none. Better search did not clearly give better answers on the judged sample: the 3B answer model is now the limit. Every step's numbers: [results.md](docs/rag-evals/results.md).
+**Chosen pipeline: weighted 0.7 + MiniLM** (weighted fusion of BM25 and vector, then a MiniLM cross-encoder reranks the top 20 down to 5). It finds the right note for 99% of questions against 91% for hybrid, and broke none. Better search did not clearly give better answers on the judged sample: the 3B answer model is now the limit. Every step's numbers: [results.md](docs/rag-evals/results.md). It was measured but not connected to the app until Project 4.1, which made it the search behind `/ask` and the agent's askNotes tool ([best_search.py](app/ask_notes/best_search.py)).
 
 **Run it:**
 

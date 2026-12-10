@@ -6,8 +6,16 @@ import pytest
 from fastapi.testclient import TestClient
 
 from app.api import app
-from app.ask_notes.answer import MIN_SCORE, NOT_FOUND, REFUSAL, Quote, ask, build_messages, find_bad_quotes
+from app.ask_notes.answer import (
+    NOT_FOUND,
+    REFUSAL,
+    Quote,
+    ask,
+    build_messages,
+    find_bad_quotes,
+)
 from app.ask_notes.retrieve import RetrievedChunk
+from app.semantic_search.search import SearchFilters
 
 
 def chunk(chunk_id: int, text: str) -> RetrievedChunk:
@@ -41,7 +49,7 @@ INVENTED = reply("She ordered an MRI.", (1, "She ordered an MRI for the ankle"))
 def model(monkeypatch: pytest.MonkeyPatch) -> Prompts:
     """Fake retrieve (always CHUNKS); each test sets the fake model's replies. Records every prompt."""
     prompts: Prompts = []
-    monkeypatch.setattr("app.ask_notes.answer.retrieve", lambda q, m, f, k, u: CHUNKS)
+    monkeypatch.setattr("app.ask_notes.answer.best_search", lambda q, m, f, k, u: CHUNKS)
     monkeypatch.setenv("EMBED_MODEL", "nomic-embed-text")
     return prompts
 
@@ -134,7 +142,7 @@ def test_answer_without_quotes_is_rejected(model: Prompts, monkeypatch: pytest.M
 
 
 def test_no_passages_means_refusal_without_calling_the_model(monkeypatch: pytest.MonkeyPatch) -> None:
-    monkeypatch.setattr("app.ask_notes.answer.retrieve", lambda q, m, f, k, u: [])
+    monkeypatch.setattr("app.ask_notes.answer.best_search", lambda q, m, f, k, u: [])
     monkeypatch.setattr("app.ask_notes.answer.chat", lambda messages: pytest.fail("model should not be called"))
     assert ask("Did I need an X-ray?", "nomic-embed-text").refused
 
@@ -151,20 +159,27 @@ def test_ask_endpoint(model: Prompts, monkeypatch: pytest.MonkeyPatch) -> None:
 # --- not-found behavior ---
 
 
-def test_weak_chunks_mean_not_found_without_calling_the_model(monkeypatch: pytest.MonkeyPatch) -> None:
-    weak = [c.model_copy(update={"score": MIN_SCORE - 0.01}) for c in CHUNKS]
-    monkeypatch.setattr("app.ask_notes.answer.retrieve", lambda q, m, f, k, u: weak)
-    monkeypatch.setattr("app.ask_notes.answer.chat", lambda messages: pytest.fail("model should not be called"))
-    result = ask("What did I eat for breakfast?", "nomic-embed-text")
-    assert result.refused and result.answer == NOT_FOUND
-
-
-def test_weak_chunks_are_left_out_of_the_prompt(model: Prompts, monkeypatch: pytest.MonkeyPatch) -> None:
-    mixed = [CHUNKS[0], CHUNKS[1].model_copy(update={"score": MIN_SCORE - 0.01})]
-    monkeypatch.setattr("app.ask_notes.answer.retrieve", lambda q, m, f, k, u: mixed)
+def test_low_scoring_chunks_still_go_to_the_model(model: Prompts, monkeypatch: pytest.MonkeyPatch) -> None:
+    """Project 3's search has no cutoff: MiniLM scores are not cosine, and a low one can still answer."""
+    low = [c.model_copy(update={"score": -5.0}) for c in CHUNKS]
+    monkeypatch.setattr("app.ask_notes.answer.best_search", lambda q, m, f, k, u: low)
     fake_replies(monkeypatch, model, GOOD)
-    ask("Did I need an X-ray?", "nomic-embed-text")
-    assert "The swelling" not in model[0][1]["content"]
+    assert not ask("Did I need an X-ray?", "nomic-embed-text").refused
+    assert "The swelling" in model[0][1]["content"]
+
+
+def test_answers_come_from_project_3_search_with_the_same_arguments(model: Prompts, monkeypatch: pytest.MonkeyPatch) -> None:
+    calls: list[tuple[object, ...]] = []
+
+    def search(*args: object) -> list[RetrievedChunk]:
+        calls.append(args)
+        return CHUNKS
+
+    monkeypatch.setattr("app.ask_notes.answer.best_search", search)
+    fake_replies(monkeypatch, model, GOOD)
+    filters = SearchFilters(body_part="ankle")
+    ask("Did I need an X-ray?", "nomic-embed-text", filters, 3, "someone")
+    assert calls == [("Did I need an X-ray?", "nomic-embed-text", filters, 3, "someone")]
 
 
 def test_model_saying_not_found_gives_not_found(model: Prompts, monkeypatch: pytest.MonkeyPatch) -> None:
