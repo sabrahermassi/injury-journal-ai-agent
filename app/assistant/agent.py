@@ -1,0 +1,168 @@
+"""Project 4 step 3: the agent loop.
+
+An agent is a loop around an LLM call. Each round, the LLM chooses the next action (a tool or the
+final answer), our code runs the tool and feeds the result back, and our code enforces the limits
+that guarantee it ends:
+
+- MAX_STEPS: at most this many model calls.
+- TIME_BUDGET_SECONDS: no new model call starts after this much time.
+- TOOL_TIMEOUT_SECONDS: a tool that takes longer is cut off; the model is told and can carry on.
+- Repeated calls: the same tool with the same arguments is not run again; the model gets the
+  earlier result back with a note.
+
+Other tool errors (bad arguments, unknown tool, divide by zero) still raise: that is step 5.
+"""
+
+import json
+import sys
+import time
+from collections.abc import Callable, Mapping, Sequence
+from concurrent.futures import ThreadPoolExecutor
+from concurrent.futures import TimeoutError as ToolTimeoutError
+from dataclasses import dataclass, field
+from typing import Any, Literal
+
+from ollama import Message
+
+from app.assistant.tools import ToolRegistry, default_registry
+from app.core import llm
+
+MAX_STEPS = 6
+TIME_BUDGET_SECONDS = 60.0
+TOOL_TIMEOUT_SECONDS = 15.0
+
+SYSTEM_PROMPT = (
+    "You are a helpful assistant for an injury journal. "
+    "Use the calculator tool for any arithmetic, even simple sums. Never do the arithmetic yourself. "
+    "You may call tools several times, one after another, until you have what you need. "
+    "Then answer in one or two full sentences."
+)
+GAVE_UP = "I couldn't finish this within my limits. Try a simpler or more specific question."
+
+ChatFn = Callable[[Sequence[Mapping[str, Any]], Sequence[Mapping[str, Any]] | None], Message]
+StopReason = Literal["answered", "max_steps", "time_budget"]
+
+
+@dataclass
+class ToolStep:
+    """One tool call the model asked for, and what our code did with it."""
+
+    tool: str
+    arguments: dict[str, Any]
+    result: str
+    status: Literal["ran", "repeated", "timed_out"]
+    seconds: float
+
+
+@dataclass
+class AgentResult:
+    answer: str
+    stop_reason: StopReason
+    model_calls: int
+    steps: list[ToolStep] = field(default_factory=list)
+    messages: list[dict[str, Any]] = field(default_factory=list)  # every message, as sent and received
+
+
+def as_dict(message: Message) -> dict[str, Any]:
+    """The model's reply as a plain dict, without empty fields, so it can be sent back and printed."""
+    return message.model_dump(exclude_none=True)
+
+
+def call_key(name: str, arguments: Mapping[str, Any]) -> str:
+    """Same tool and same arguments give the same key, whatever order the arguments come in."""
+    return name + json.dumps(arguments, sort_keys=True, default=str)
+
+
+def run_with_timeout(run: Callable[[], str], seconds: float) -> str:
+    """Run a tool in a worker thread and stop waiting after `seconds`.
+
+    Python cannot kill a thread, so a timed-out tool keeps running in the background and its
+    result is thrown away. Real tools (database, HTTP) should also set their own timeouts.
+    """
+    pool = ThreadPoolExecutor(max_workers=1)
+    try:
+        return pool.submit(run).result(timeout=seconds)
+    finally:
+        pool.shutdown(wait=False, cancel_futures=True)
+
+
+def run_agent(
+    question: str,
+    registry: ToolRegistry | None = None,
+    chat: ChatFn | None = None,
+    *,
+    max_steps: int = MAX_STEPS,
+    time_budget: float = TIME_BUDGET_SECONDS,
+    tool_timeout: float = TOOL_TIMEOUT_SECONDS,
+    clock: Callable[[], float] = time.monotonic,
+) -> AgentResult:
+    registry = registry or default_registry()
+    chat = chat or llm.chat_with_tools
+    tools = registry.schemas()
+    result = AgentResult(
+        answer=GAVE_UP,
+        stop_reason="max_steps",
+        model_calls=0,
+        messages=[{"role": "system", "content": SYSTEM_PROMPT}, {"role": "user", "content": question}],
+    )
+    earlier: dict[str, str] = {}  # call key -> result, to catch repeated calls
+    started = clock()
+
+    while result.model_calls < max_steps:
+        if clock() - started > time_budget:
+            result.stop_reason = "time_budget"
+            return result
+
+        reply = chat(result.messages, tools)
+        result.model_calls += 1
+        result.messages.append(as_dict(reply))
+
+        calls = reply.tool_calls or []
+        if not calls:  # no tool asked: the model is done
+            result.answer = reply.content or ""
+            result.stop_reason = "answered"
+            return result
+
+        for call in calls:
+            name, arguments = call.function.name, dict(call.function.arguments)
+            key = call_key(name, arguments)
+            tool_started = clock()
+            if key in earlier:
+                content = f"You already called {name} with these arguments. The result was: {earlier[key]}"
+                status: Literal["ran", "repeated", "timed_out"] = "repeated"
+            else:
+                try:
+                    content = run_with_timeout(lambda: registry.run(name, arguments), tool_timeout)
+                    earlier[key] = content
+                    status = "ran"
+                except ToolTimeoutError:
+                    content = f"The {name} tool timed out after {tool_timeout:g} seconds. No result."
+                    status = "timed_out"
+            result.steps.append(ToolStep(name, arguments, content, status, round(clock() - tool_started, 3)))
+            result.messages.append({"role": "tool", "tool_name": name, "content": content})
+
+    return result  # max_steps reached: answer stays GAVE_UP
+
+
+def main() -> None:
+    """Prints every step and raw message to your terminal only (no log file):
+    uv run --env-file .env python -m app.assistant.agent "What is (12 + 30) * 2?"
+    """
+    if len(sys.argv) != 2:
+        sys.exit('Usage: python -m app.assistant.agent "your question"')
+    started = time.monotonic()
+    result = run_agent(sys.argv[1])
+    for number, message in enumerate(result.messages, start=1):
+        print(f"--- message {number}: {message['role']} ---")
+        print(json.dumps(message, indent=2, default=str))
+    print()
+    for number, step in enumerate(result.steps, start=1):
+        print(f"Step {number}: {step.tool}({step.arguments}) -> {step.result!r} [{step.status}, {step.seconds}s]")
+    print(f"Model calls: {result.model_calls}")
+    print(f"Stop reason: {result.stop_reason}")
+    print(f"Seconds: {time.monotonic() - started:.1f}")
+    print(f"Answer: {result.answer}")
+
+
+if __name__ == "__main__":
+    main()
