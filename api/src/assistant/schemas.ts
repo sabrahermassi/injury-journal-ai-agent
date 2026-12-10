@@ -39,6 +39,13 @@ export const AssistantEvent = z.discriminatedUnion("type", [
     status: z.enum(["ran", "repeated", "timed_out", "error"]),
     seconds,
   }),
+  // Step 14: the hybrid router's choice, before anything else runs.
+  z.object({
+    type: z.literal("route"),
+    route: z.enum(["searchNotes", "askNotes", "agent"]),
+    reason: z.string(),
+    seconds,
+  }),
   // Step 11: the validator's verdict on a final answer. No problems = passed.
   z.object({ type: z.literal("check"), round: z.number().int().min(1), problems: z.array(z.string()) }),
   z.object({

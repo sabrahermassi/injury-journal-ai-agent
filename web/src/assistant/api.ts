@@ -11,6 +11,9 @@ export type ToolEvent = {
   seconds: number;
 };
 
+// Step 14: where the hybrid router sent the question, and why (a rule, or the closest example's score).
+export type RouteEvent = { type: "route"; route: "searchNotes" | "askNotes" | "agent"; reason: string; seconds: number };
+
 // Step 11: the validator checked a final answer. No problems = passed.
 export type CheckEvent = { type: "check"; round: number; problems: string[] };
 
@@ -34,7 +37,7 @@ export type DoneEvent = {
   pending: Pending | null;
 };
 
-export type TraceEvent = ModelCallEvent | ToolEvent | CheckEvent | DoneEvent | { type: "error"; message: string };
+export type TraceEvent = ModelCallEvent | ToolEvent | CheckEvent | RouteEvent | DoneEvent | { type: "error"; message: string };
 
 export type ConfirmResult = {
   message: string;

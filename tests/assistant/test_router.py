@@ -310,3 +310,31 @@ def test_an_older_run_does_not_overwrite_a_newer_question(monkeypatch: pytest.Mo
     monkeypatch.setattr(assistant_router, "run_agent", a_finishes_after_b)
     answer("How bad?", conversation, lambda event: None)
     assert conversation.paused is newer
+
+
+# ---------- step 14: the hybrid router in front of the agent ----------
+
+def fake_hybrid(question: str, *, history: Sequence[Mapping[str, Any]], on_event: EventFn) -> Any:
+    from app.assistant.hybrid import Decision, HybridResult
+
+    on_event({"type": "route", "route": "searchNotes", "reason": "searchNotes 0.91", "seconds": 0.02})
+    step = ToolStep("searchNotes", {"query": question}, "Found 1 notes, best first:", "ran", 0.1)
+    on_event({"type": "tool", "tool": step.tool, "arguments": step.arguments, "result": step.result,
+              "status": step.status, "seconds": step.seconds})
+    return HybridResult(AgentResult(step.result, "answered", 0, [step]), Decision("searchNotes", "searchNotes 0.91"))
+
+
+def test_the_agent_alone_by_default(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.delenv("ASSISTANT_ROUTER", raising=False)
+    monkeypatch.setattr(assistant_router, "run_hybrid", lambda *args, **kwargs: pytest.fail("router not enabled"))
+    use(monkeypatch, FakeAgent())
+    assert [event["type"] for event in ask("40 + 2", str(uuid.uuid4()))] == ["model_call", "tool", "done"]
+
+
+def test_hybrid_setting_puts_the_router_first(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setenv("ASSISTANT_ROUTER", "Hybrid")
+    monkeypatch.setattr(assistant_router, "run_hybrid", fake_hybrid)
+    use(monkeypatch, FakeAgent())
+    events = ask("Show my knee notes", str(uuid.uuid4()))
+    assert [event["type"] for event in events] == ["route", "tool", "done"]
+    assert events[0]["route"] == "searchNotes" and events[-1]["model_calls"] == 0

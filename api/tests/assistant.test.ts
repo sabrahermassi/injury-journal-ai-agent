@@ -95,6 +95,20 @@ describe("Assistant API", () => {
     expect(eventsIn(response.text)).toEqual([{ type: "error", message: "The AI service sent something unexpected." }]);
   });
 
+  it("passes the router's route through, and rejects an unknown route (step 14)", async () => {
+    const route = { type: "route", route: "searchNotes", reason: "searchNotes 0.91", seconds: 0.02 };
+    const done = { type: "done", answer: "Found 1 notes", stop_reason: "answered", model_calls: 0, seconds: 0.2, pending: null };
+    const response = await request(app(fakePython([route, done])))
+      .post("/api/assistant/stream")
+      .send({ conversation_id: CONVERSATION, question: "Show my knee notes" });
+    expect(eventsIn(response.text)).toEqual([route, done]);
+
+    const bad = await request(app(fakePython([{ ...route, route: "addNote" }])))
+      .post("/api/assistant/stream")
+      .send({ conversation_id: CONVERSATION, question: "Show my knee notes" });
+    expect(eventsIn(bad.text)).toEqual([{ type: "error", message: "The AI service sent something unexpected." }]);
+  });
+
   it("rejects bad questions with 400 and never calls Python", async () => {
     const python = fakePython(STEPS);
     for (const body of [
