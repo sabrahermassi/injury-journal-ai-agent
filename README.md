@@ -72,7 +72,7 @@ flowchart TB
 - **P4 Assistant** is what you talk to: a router sends clear questions straight to search or ask; the tool loop handles the rest. Its tools are P1 search, P2 ask, read-only SQL, a calculator, and saves that need your Confirm. Every answer the model writes is checked in code; a direct route returns the tool's output as is.
 - **MCP server**: Claude Desktop can use the three read tools on your Mac. It can't save anything. Its results, note quotes included, go to Anthropic's model; the web app stays local.
 - **P2 Ask Notes** answers questions from your notes with citations, using P1's filters. Every `/ask` question is written to P3's query log (ids and numbers only). The assistant's askNotes tool isn't logged there yet, and a failed log write drops the row, never the answer.
-- **P3 RAG Evals** measures P2's retrieval on 80 golden questions. Its best pipeline (weighted fusion + MiniLM rerank: 99% hit rate vs 90% for vector) runs in the evals only so far; `/ask` still uses vector search.
+- **P3 RAG Evals** measures P2's retrieval on 80 golden questions. Its best pipeline (weighted fusion + MiniLM rerank: 99% hit rate vs 90% for vector) is the search behind `/ask` and the assistant's askNotes tool since Project 4.1 ([best_search.py](app/ask_notes/best_search.py)).
 - **Ollama** runs the models locally; **Postgres + pgvector** stores notes, chunks and vectors.
 
 ## The projects
@@ -83,7 +83,7 @@ flowchart TB
 | 2. Ask my notes    | Chunk long notes in Postgres + pgvector, answer questions with checked citations | ✅ done ([tag](https://github.com/sabrahermassi/injury-journal-ai-agent/tree/p2-ask-notes))       | [docs/ask-notes](docs/ask-notes/README.md)             |
 | 3. RAG evals       | Keyword + vector search, fusion, reranking, measured with hit rate and MRR       | ✅ done ([tag](https://github.com/sabrahermassi/injury-journal-ai-agent/tree/p3-rag-evals))       | [docs/rag-evals](docs/rag-evals/README.md)             |
 | 4. Assistant       | Tool loop with memory, confirmed writes, read-only text-to-SQL, answer checks, injection defenses, MCP server, hybrid router | ✅ done ([tag](https://github.com/sabrahermassi/injury-journal-ai-agent/tree/p4-assistant)) | [docs/assistant](docs/assistant/README.md)             |
-| 4.1 Re-architecture | Measure RAG against SQL and summaries on one person's journal, move the agent to the winner, new UI, live demo on fake notes | planned |  |
+| 4.1 Re-architecture | Measure RAG against CAG, SQL and summaries on one person's journal, move the agent to the winner, new UI, live demo on fake notes | in progress: RAG with P3's search won and is connected | [docs/redesign](docs/redesign/benchmark.md) |
 | 4.2 Real-world testing | Load test, simulated users, red team and chaos tests on the live app | planned |  |
 
 Each project's README explains how it works, its files, and its own commands.
