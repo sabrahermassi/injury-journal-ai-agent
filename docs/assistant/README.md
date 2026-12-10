@@ -179,6 +179,21 @@ model writes is blocked by the check, but a direct searchNotes route shows a not
 - **The tool-choice eval scores tools, not answer text.** Hybrid and agent alone chose the same tools;
   some runs ended differently (askDatabase asked for Confirm in one mode and not the other).
 
+Found by testing in the real app (agent mode, hybrid mode and Claude Desktop). None of these gave a wrong
+answer or saved anything; each one fails safely:
+
+- **Two requests in one message**: the model does one of them (usually the search) and skips the other.
+- **askNotes sometimes refuses** a question it could answer. Rephrasing or a search works.
+- **The model can ignore what you tell it** ("My name is Sam") and keep going on the earlier topic.
+- **It can skip the tool or pass wrong values**: no askDatabase for "Which injury hurt the most?", or
+  80 × 1 instead of 80 × 0.15. The answer check rejects the reply each round and the run ends with
+  "I couldn't give an answer that passed my checks."
+- **A thank-you can start a query** about the earlier topic. The query only reads, and the card says
+  it may not answer the question, so press Cancel.
+- **Many notes have no severity or body part**, and body parts are written in different ways
+  ('Right knee', 'shoulder'). Queries match with ILIKE and sort empty values last (added in code), but
+  counts by body part can still miss notes. Project 4.1 cleans this data.
+
 ## Trade-offs
 
 | Choice                                          | Instead of                             | Why                                                                                                         |
