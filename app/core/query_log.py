@@ -58,6 +58,8 @@ class QueryTrace:
     hit: bool | None = None
     recall: float | None = None
     reciprocal_rank: float | None = None
+    faithful: bool | None = None  # the judge's verdict (step 10)
+    answer_relevant: bool | None = None
     started: float = field(default_factory=time.perf_counter, repr=False)
 
 
@@ -111,11 +113,12 @@ INSERT = """
 INSERT INTO query_log (
     request_id, feature, user_id, scope, chunk_ids, scores, dropped_by_threshold, quote_check, outcome,
     input_tokens, output_tokens, retrieval_ms, generation_ms, total_ms,
-    run_id, case_id, search_mode, k, hit, recall, reciprocal_rank
+    run_id, case_id, search_mode, k, hit, recall, reciprocal_rank, faithful, answer_relevant
 ) VALUES (
     %(request_id)s, %(feature)s, %(user_id)s, %(scope)s, %(chunk_ids)s, %(scores)s, %(dropped_by_threshold)s,
     %(quote_check)s, %(outcome)s, %(input_tokens)s, %(output_tokens)s, %(retrieval_ms)s, %(generation_ms)s,
-    %(total_ms)s, %(run_id)s, %(case_id)s, %(search_mode)s, %(k)s, %(hit)s, %(recall)s, %(reciprocal_rank)s
+    %(total_ms)s, %(run_id)s, %(case_id)s, %(search_mode)s, %(k)s, %(hit)s, %(recall)s, %(reciprocal_rank)s,
+    %(faithful)s, %(answer_relevant)s
 )
 """
 
@@ -134,7 +137,8 @@ def as_row(trace: QueryTrace) -> dict[str, object]:
         "retrieval_ms": ms(trace.retrieval_ms), "generation_ms": ms(trace.generation_ms),
         "total_ms": ms(trace.total_ms), "run_id": trace.run_id, "case_id": trace.case_id,
         "search_mode": trace.search_mode, "k": trace.k, "hit": trace.hit, "recall": trace.recall,
-        "reciprocal_rank": trace.reciprocal_rank,
+        "reciprocal_rank": trace.reciprocal_rank, "faithful": trace.faithful,
+        "answer_relevant": trace.answer_relevant,
     }
 
 

@@ -21,6 +21,7 @@
 | `input_tokens`, `output_tokens` | `912`, `64`              | Ollama's `prompt_eval_count` and `eval_count`, summed over the request |
 | `retrieval_ms`, `generation_ms`, `total_ms` | `40`, `2300`, `3100` | Time spent searching, time the model spent writing, and the whole request |
 | `run_id`, `case_id`, `search_mode`, `k`, `hit`, `recall`, `reciprocal_rank` | | Eval rows only (from step 3). Empty for real questions |
+| `faithful`, `answer_relevant` | `true`, `false` | The judge's verdict on a generated answer (from step 10). Eval rows only |
 
 With a local model, tokens and time are the cost. With a cloud model, cost = tokens × the price per token.
 

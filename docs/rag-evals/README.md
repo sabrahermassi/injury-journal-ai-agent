@@ -23,6 +23,7 @@ Measure how well the app finds the right passages in your notes, with numbers, t
 | `app/rag_evals/fusion.py`       | Hybrid search: BM25 + vector merged with RRF, or with weighted scaled scores |
 | `app/rag_evals/rerank.py`       | LLM reranker: retrieve 20, score each 0 to 10, keep the best 5          |
 | `app/rag_evals/rewrite.py`      | Query rewriting: rewrite, multi-query and HyDE                          |
+| `app/rag_evals/judge.py`        | LLM judge: faithfulness and answer relevance, plus a hand check         |
 | `tests/rag_evals/`              | This project's tests                                                    |
 
 ## Commands
@@ -41,6 +42,8 @@ Measure how well the app finds the right passages in your notes, with numbers, t
 | `uv run --env-file .env python -m app.rag_evals.compare --modes hybrid weighted-0.3 weighted-0.5 weighted-0.7 --save fusion` | RRF vs weighted fusion |
 | `uv run --env-file .env python -m app.rag_evals.compare --modes hybrid hybrid+rerank --save rerank` | With and without reranking |
 | `uv run --env-file .env python -m app.rag_evals.compare --modes hybrid hybrid+rewrite hybrid+multi-query hybrid+hyde --save rewriting` | The three rewriting techniques (add `--cases g031 ...` for a few questions) |
+| `uv run --env-file .env python -m app.rag_evals.judge --mode hybrid --limit 20 --hand-check 5` | Judges 20 answers, writes 5 for you to grade |
+| `uv run python -m app.rag_evals.judge --agreement` | How often you and the judge agree |
 
 ## Docs
 
@@ -53,6 +56,7 @@ Measure how well the app finds the right passages in your notes, with numbers, t
 - [Weighted fusion vs RRF](weighted-fusion.md): scaling, the weight, when each wins, and the decision.
 - [Reranking](reranking.md): the LLM reranker, its safety rules, kinds of reranker, and the cost.
 - [Query rewriting](query-rewriting.md): rewrite, multi-query and HyDE, with an example of each.
+- [Faithfulness judge](judge.md): why a judge when quotes are checked, the two rates, the hand check.
 - [Results](results.md): every number so far, step by step.
 - [Streaming with a check at the end](../ask-notes/streaming.md): why answers stream before their quotes are checked.
 
@@ -67,7 +71,7 @@ Measure how well the app finds the right passages in your notes, with numbers, t
 - [x] Step 7: Weighted fusion vs RRF
 - [x] Step 8: Reranking
 - [x] Step 9: Query rewriting
-- [ ] Step 10: Faithfulness judge
+- [x] Step 10: Faithfulness judge
 - [ ] Step 11: Comparison UI
 - [ ] Step 12: Results chart
 - [ ] Step 13: Deploy and README
