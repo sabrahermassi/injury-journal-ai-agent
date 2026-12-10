@@ -125,17 +125,21 @@ def test_check_validates_without_running() -> None:
 
 
 @pytest.mark.parametrize(
-    ("created", "expected"),
-    [(True, "Saved as note 42 (3 chunks)."), (False, "This note was already saved as note 42.")],
+    ("created", "chunks", "expected"),
+    [
+        (True, 3, "Saved as note 42 (3 chunks)."),
+        (True, 1, "Saved as note 42 (1 chunk)."),
+        (False, 3, "This note was already saved as note 42."),
+    ],
 )
 def test_add_note_saves_with_ingest_after_confirmation(
-    monkeypatch: pytest.MonkeyPatch, created: bool, expected: str
+    monkeypatch: pytest.MonkeyPatch, created: bool, chunks: int, expected: str
 ) -> None:
     calls: list[tuple[str, str]] = []
 
     def fake_ingest(text: str, embed_model: str) -> IngestResult:
         calls.append((text, embed_model))
-        return IngestResult(note_id=42, chunks=3, created=created)
+        return IngestResult(note_id=42, chunks=chunks, created=created)
 
     monkeypatch.setattr(tools, "ingest_note", fake_ingest)
     monkeypatch.setenv("EMBED_MODEL", "nomic-embed-text")

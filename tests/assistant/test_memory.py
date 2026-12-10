@@ -235,3 +235,11 @@ def test_main_shows_the_proposed_write(capsys: pytest.CaptureFixture[str]) -> No
     assert "Assistant: I can save this note." in out
     assert "Assistant: Saved as note 42 (3 chunks)." in out
     assert "[needs_confirmation, tools: addNote (proposed)," in out
+
+
+@pytest.mark.parametrize("error", [KeyboardInterrupt, EOFError])
+def test_ctrl_c_and_ctrl_d_quit_quietly(error: type[BaseException]) -> None:
+    def read(prompt: str) -> str:
+        raise error
+
+    chat.main(read=read, ask_fn=fake_ask)  # no traceback, no exception

@@ -247,7 +247,7 @@ def add_note(args: AddNoteArgs) -> str:
     result = ingest_note(args.text, require_env("EMBED_MODEL"))
     if not result.created:
         return f"This note was already saved as note {result.note_id}."
-    return f"Saved as note {result.note_id} ({result.chunks} chunks)."
+    return f"Saved as note {result.note_id} ({result.chunks} chunk{'' if result.chunks == 1 else 's'})."
 
 
 ADD_NOTE = Tool(

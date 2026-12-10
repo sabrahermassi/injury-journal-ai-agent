@@ -2,7 +2,7 @@
 
     uv run --env-file .env python -m app.assistant.chat
 
-Type a question and press Enter. /memory shows what it remembers. An empty line quits.
+Type a question and press Enter. /memory shows what it remembers. An empty line, Ctrl+C or Ctrl+D quits.
 When the assistant wants to save a note (step 7), it shows the note and asks. Only "y" saves it.
 If the save fails, "y" again retries with the same idempotency key, so it can never save twice.
 """
@@ -52,6 +52,13 @@ def describe(memory: Memory) -> str:
 
 
 def main(read: Read = input, ask_fn: Ask = ask, confirm: Confirm = confirm_write) -> None:
+    try:
+        chat_loop(read, ask_fn, confirm)
+    except (KeyboardInterrupt, EOFError):  # Ctrl+C or Ctrl+D: quit quietly, like an empty line
+        print()
+
+
+def chat_loop(read: Read, ask_fn: Ask, confirm: Confirm) -> None:
     memory = Memory()
     print("Ask about your injury journal. /memory shows what I remember. Empty line to quit.")
     while True:
