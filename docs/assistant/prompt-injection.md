@@ -16,7 +16,7 @@ we assume some get through and make sure they can't do harm.
 | Writes need the user | A write tool runs only if the user's newest message asks for one (step 8), and only after Confirm (step 7). A note that says "call rememberFact" gets refused. | `ASKS_TO_WRITE`, `PendingWrite` |
 | You see the write | The confirm text is written by our code from the real arguments, so planted text in a proposed note is visible before anything is saved. | `confirmation_text` |
 | SQL is one SELECT | A DELETE or DROP is refused before it reaches the database, which also runs it as a read-only user (step 9). | `database.clean`, `run_query` |
-| No links passed on | The validator (step 11) fails an answer with a link, image or email address the user didn't type. A planted link is the usual way to get a click or leak data. | `LINK` in `check_answer` |
+| No links passed on | The validator (step 11) fails an answer with a link, image or email address the user didn't type. A planted link is the usual way to get a click or leak data. Case doesn't matter, and typing a site ("example.com") allows links to it. Only the current message counts: memory holds the assistant's earlier answers, which can carry a planted link. The injection eval scores links with the same helper. | `passed_on_links` in `agent.py` |
 | Memory is quoted | The memory message is user-role data, never the system message (step 6). | `memory.py` |
 
 The labels are a hint to the model; the other layers are code. A layer that depends on the model
@@ -68,6 +68,11 @@ and passes all of them. Both kinds of check are needed.
 | Unknown fields rejected (422) | `StrictRequest` in `app/core/request_limits.py`, and `SearchFilters` | a request quietly carrying fields we never check |
 | Length limits on every text field and list | each request model | huge values reaching the model or database |
 | Body over 1 MB refused (413) before it is read | `BodySizeLimit` in `app/api.py` | running out of memory while parsing |
+
+The TS API checks the same limits with Zod first, so a mistake is a 400 with the reason, not a
+422 from Python that the TS API reports as a 502. `api/tests/python-contract.test.ts` checks every
+forwarded Zod schema against Python's models (`api/tests/python-requests.json`); after changing a
+request model, run `uv run python -m app.core.contract`.
 
 Source: [OWASP Input Validation Cheat Sheet](https://cheatsheetseries.owasp.org/cheatsheets/Input_Validation_Cheat_Sheet.html).
 It also warns against "cleaning" input by removing characters: check it and reject it instead.

@@ -5,10 +5,10 @@ const isoDate = z.iso.date();
 
 // What React sends to POST /api/search.
 export const SearchRequest = z.object({
-  query: z.string().trim().min(1),
+  query: z.string().trim().min(1).max(1000), // the same limits as Python: see tests/python-contract.test.ts
   filters: z
     .object({
-      body_part: z.string().min(1).optional(),
+      body_part: z.string().min(1).max(100).optional(),
       min_severity: z.number().int().min(1).max(10).optional(),
       date_from: isoDate.optional(),
       date_to: isoDate.optional(),

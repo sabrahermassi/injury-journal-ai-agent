@@ -55,9 +55,15 @@ describe("Ask notes API", () => {
     expect(python.received).toEqual([{ question: "X-ray?" }]);
   });
 
-  it("rejects an empty question or a NUL character with 400 and never calls Python", async () => {
+  it("rejects an empty question, a NUL character or a body part over Python's limit with 400", async () => {
     const python = fakePython([DONE]);
-    for (const body of [{ question: "  " }, { question: "knee\u0000" }, { question: "knee", filters: { body_part: "a\u0000" } }]) {
+    const bodies = [
+      { question: "  " },
+      { question: "knee\u0000" },
+      { question: "knee", filters: { body_part: "a\u0000" } },
+      { question: "knee", filters: { body_part: "x".repeat(101) } },
+    ];
+    for (const body of bodies) {
       expect((await request(app(python)).post("/api/ask/stream").send(body)).status).toBe(400);
     }
     expect(python.received).toEqual([]);

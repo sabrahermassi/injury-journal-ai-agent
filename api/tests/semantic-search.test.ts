@@ -57,6 +57,18 @@ describe("TS API", () => {
     expect(python.received).toEqual([]);
   });
 
+  it.each([
+    { query: "x".repeat(1001) },
+    { query: "knee", filters: { body_part: "x".repeat(101) } },
+  ])("rejects input over Python's limits with 400, not a 502 later", async (body) => {
+    const python = fakePython();
+    const response = await request(createApp({ semanticSearch: python }))
+      .post("/api/search")
+      .send(body);
+    expect(response.status).toBe(400);
+    expect(python.received).toEqual([]);
+  });
+
   it("rejects a badly formatted date", async () => {
     const response = await request(createApp({ semanticSearch: fakePython() }))
       .post("/api/search")
