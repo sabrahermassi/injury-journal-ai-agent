@@ -337,6 +337,8 @@ ASK_DATABASE = Tool(
         # (WHERE body_part = 'knee') word for word, and got 0: body parts are stored like 'right knee'.
         "Count all notes: SELECT count(*) FROM journal. Filter only on what the question names. "
         "A body part may have a side ('right knee'): match it with ILIKE, for example body_part ILIKE '%ankle%'. "
+        # UI retest: "most painful" returned null, because DESC puts empty values first in Postgres
+        "Some notes have no severity or body part: sort with ORDER BY severity DESC NULLS LAST. "
         "Returns the SQL and the rows. Not for finding or reading notes: use searchNotes or askNotes."
     ),
     args_model=AskDatabaseArgs,

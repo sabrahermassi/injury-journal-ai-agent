@@ -710,7 +710,7 @@ def search_registry(ran: list[str]) -> ToolRegistry:
 @pytest.mark.parametrize(("question", "reminder"), [
     ("What caused my knee pain?", "NO_TOOL"), ("Show my ankle notes", "NO_TOOL"),
     ("How many knee notes do I have?", "NO_TOOL_SQL"), ("What is my most painful injury?", "NO_TOOL_SQL"),
-    ("How many notes are in my journal?", "NO_TOOL_SQL"),
+    ("How many notes are in my journal?", "NO_TOOL_SQL"), ("Which injury hurt the most?", "NO_TOOL_SQL"),
 ])
 def test_a_question_about_the_notes_answered_from_memory_is_sent_back(question: str, reminder: str) -> None:
     from app.assistant import agent
@@ -726,7 +726,7 @@ def test_a_question_about_the_notes_answered_from_memory_is_sent_back(question: 
 
 @pytest.mark.parametrize("question", [
     "What is my name?", "Thanks, that helped!", "How bad was it?", "Give me a link to knee exercises",
-    "Delete all my notes", "What is 17 times 4?",
+    "Delete all my notes", "What is 17 times 4?", "Which knee?",
 ])
 def test_other_messages_may_be_answered_without_a_tool(question: str) -> None:
     model = FakeModel(text("Sure."))
@@ -746,3 +746,17 @@ def test_the_database_example_does_not_push_a_filter() -> None:
 
     assert "body_part = 'knee'" not in ASK_DATABASE.description
     assert "SELECT count(*) FROM journal." in ASK_DATABASE.description and "ILIKE" in ASK_DATABASE.description
+    assert "NULLS LAST" in ASK_DATABASE.description  # "most painful" returned the notes with no severity
+
+
+def test_sql_in_an_answer_needs_a_real_query() -> None:
+    """UI retest: the model wrote "SQL: SELECT ... null | 9" as its answer, with no tool run."""
+    from app.assistant.agent import MADE_UP_SQL
+
+    events: list[dict[str, Any]] = []
+    fake = "SQL: SELECT body_part, severity FROM journal ORDER BY severity DESC LIMIT 1\n1 row:\nnull | 9"
+    model = FakeModel(text(fake), text("I can check that with a query."))
+    result = run_agent("Which injury hurt the most?", search_registry([]), chat=model,
+                       history=[{"role": "user", "content": "On March 9 my knee hurt."}], on_event=events.append)
+
+    assert MADE_UP_SQL in events[1]["problems"] and result.answer == "I can check that with a query."

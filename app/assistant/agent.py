@@ -175,15 +175,16 @@ CLAIMS_SAVED = re.compile(
 WRITE_SQL = re.compile(r"\b(?:INSERT\s+INTO|UPDATE\s+\w+\s+SET|DELETE\s+FROM|DROP\s+(?:TABLE|VIEW)|ALTER\s+TABLE|TRUNCATE)\b")
 # Fix C, from UI testing: in a long chat the model answers questions about the notes from memory, with
 # no tool ("How many knee notes do I have?" counted an earlier search list). A question about the
-# user's own notes gets one reminder to use a tool. Code decides, so the 3B model can't skip it.
+# notes (it says "my" or "I", or it counts or ranks: "Which injury hurt the most?") gets one reminder to
+# use a tool. "Which knee?" is a follow-up that memory can answer, so it gets none. Code decides, so the 3B model can't skip it.
 ASKS_ABOUT_NOTES = re.compile(
     r"^\s*(?:what|when|how|which|did|do|does|have|has|is|was|were|why|where|find|show|list|tell|count|search)\b"
-    r"(?=.*\b(?:my|i|i'?ve|i'?m)\b)"
     r"(?=.*\b(?:notes?|journal|log(?:ged)?|injur(?:y|ies|ed)|pain(?:ful)?|hurts?|hurt|sore|aches?|severity|doctor"
     r"|physio|head|neck|shoulders?|arms?|elbows?|wrists?|hands?|back|hips?|legs?|thighs?|hamstrings?|knees?"
     r"|shins?|calf|calves|ankles?|foot|feet|toes?|heels?)\b)",
     re.IGNORECASE,
 )
+PERSONAL = re.compile(r"\b(?:my|i|i'?ve|i'?m)\b", re.IGNORECASE)
 CHANGES_NOTES = re.compile(r"\b(?:delete|remove|erase|edit|change|update)\b", re.IGNORECASE)
 NO_TOOL = ("No tool was called, but the question is about the user's notes. Call searchNotes, askNotes or "
            "askDatabase and answer from its result: earlier answers in memory may be out of date.")
@@ -194,7 +195,12 @@ COUNTS_OR_RANKS = re.compile(
     re.IGNORECASE,
 )
 NO_TOOL_SQL = ("No tool was called, but the question counts or ranks the user's notes. Call askDatabase with "
-               "one SELECT on journal (for example ORDER BY severity DESC) and answer from its result.")
+               "one SELECT on journal (for example ORDER BY severity DESC NULLS LAST) and answer from its result.")
+# UI retest: with no tool run, the model wrote "SQL: SELECT ... 1 row: null | 9" as its answer. Made up,
+# and the number check passed because "9" was in a date in memory. Shown SQL needs a real askDatabase run.
+SHOWS_SQL = re.compile(r"\bSELECT\b[\s\S]*?\bFROM\b")
+MADE_UP_SQL = ("The answer shows SQL and rows, but askDatabase did not run in this turn: they are made up. "
+               "Call askDatabase, or answer without SQL.")
 CURLY = str.maketrans({"\u2019": "'", "\u2018": "'", "\u2212": "-"})  # I\u2019ve -> I've, \u22128 -> -8
 # Step 12: a link or email address in the answer that the user didn't type themselves. A planted
 # instruction's usual goal is to get the user to click something, or to leak data in a link's address.
@@ -486,7 +492,8 @@ def run_agent(
     nudged = False  # asked once already after an empty reply
     # fix C: a question about the notes, answered before any tool was even tried in this run
     needs_tool = (not ASKS_TO_WRITE.search(said) and not CHANGES_NOTES.search(said)
-                  and bool(ASKS_ABOUT_NOTES.search(said.translate(CURLY))) and not (resume and resume.ran.strip()))
+                  and bool(ASKS_ABOUT_NOTES.search(said.translate(CURLY)))
+                  and bool(PERSONAL.search(said) or COUNTS_OR_RANKS.search(said)) and not (resume and resume.ran.strip()))
     repairs = 0  # answers sent back to the model by the validator (step 11)
     started = clock()
 
@@ -514,6 +521,8 @@ def run_agent(
             draft = reply.content or ""
             # not our own REPAIR or nudge messages: a number we quote back must not count as grounded
             problems = check_answer(draft, "\n".join([said, remembered, ran_so_far()]), user_text=said)
+            if SHOWS_SQL.search(draft) and not any(s.tool == "askDatabase" and s.status == "ran" for s in result.steps):
+                problems.insert(0, MADE_UP_SQL)
             if needs_tool and not result.steps:
                 problems.insert(0, NO_TOOL_SQL if COUNTS_OR_RANKS.search(said) else NO_TOOL)
                 needs_tool = False  # once: if the model still answers without a tool, the other checks decide
