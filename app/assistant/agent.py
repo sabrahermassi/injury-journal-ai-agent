@@ -26,6 +26,7 @@ import json
 import logging
 import sys
 import time
+import unicodedata
 import uuid
 from collections.abc import Callable, Mapping, Sequence
 from concurrent.futures import ThreadPoolExecutor
@@ -101,12 +102,27 @@ class AgentResult:
     pending: PendingWrite | None = None  # set when stop_reason is "needs_confirmation"
 
 
+HIDDEN_CATEGORIES = ("Cc", "Cf", "Zl", "Zp")  # control, format (bidi overrides), line and paragraph separators
+
+
+def shown(text: str) -> str:
+    """Model text made safe to print: a carriage return, escape code or bidi override is shown as a code
+    like \\r or \\x1b, so it can't hide part of what the user is about to confirm. Newlines and tabs stay."""
+    return "".join(
+        char.encode("unicode_escape").decode("ascii")
+        if char not in "\n\t" and unicodedata.category(char) in HIDDEN_CATEGORIES
+        else char
+        for char in text
+    )
+
+
 def confirmation_text(pending: PendingWrite) -> str:
     """What the user is asked, written by our code, not the model, so it always shows the real arguments."""
     if pending.tool == "addNote":
-        return f'I can save this note:\n"{pending.arguments["text"]}"\nNothing is saved until you confirm.'
+        return f'I can save this note:\n"{shown(pending.arguments["text"])}"\nNothing is saved until you confirm.'
     if pending.tool == "rememberFact":
-        return f'I can remember this for future chats:\n"{pending.arguments["fact"]}"\nNothing is saved until you confirm.'
+        fact = shown(pending.arguments["fact"])
+        return f'I can remember this for future chats:\n"{fact}"\nNothing is saved until you confirm.'
     return f"I can run {pending.tool} with {json.dumps(pending.arguments)}. Nothing changes until you confirm."
 
 

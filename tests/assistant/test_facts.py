@@ -60,6 +60,15 @@ def test_the_same_fact_is_saved_once(embeds: list[str], user: str) -> None:
     assert facts.list_facts(user) == [facts.Fact(first[0], "I am right-handed.")]
 
 
+def test_a_new_embedding_model_refreshes_the_fact_and_keeps_its_id(embeds: list[str], user: str) -> None:
+    fact_id, _ = facts.save_fact("I am right-handed.", MODEL, user)
+    assert facts.save_fact("I am right-handed.", "new-model", user) == (fact_id, False)
+
+    assert facts.recall_facts("Which hand?", "new-model", user) == [facts.Fact(fact_id, "I am right-handed.")]
+    assert facts.recall_facts("Which hand?", MODEL, user) == []  # the old vector is gone
+    assert facts.save_fact("I am right-handed.", "new-model", user) == (fact_id, False)  # same model: no change
+
+
 def test_recall_returns_the_closest_facts_first(embeds: list[str], user: str) -> None:
     hand, _ = facts.save_fact("I am right-handed.", MODEL, user)
     physio, _ = facts.save_fact("My physio is on Tuesdays.", MODEL, user)

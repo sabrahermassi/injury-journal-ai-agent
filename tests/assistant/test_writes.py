@@ -16,6 +16,7 @@ from pydantic import BaseModel
 from app.ask_notes.setup_db import setup_db
 from app.assistant.agent import PendingWrite
 from app.assistant.tools import Tool, ToolRegistry
+from app.assistant import writes
 from app.assistant.writes import STILL_RUNNING, KeyReusedError, WriteResult, confirm_write
 from app.core.db import connect
 
@@ -98,7 +99,8 @@ def test_two_requests_at_the_same_moment_run_once(user: str) -> None:
         thread.join()
 
     assert write.runs == 1
-    assert sorted(result.outcome for result in results) == ["ran", "still_running"]
+    # The second sender sees the claim while it runs ("still_running"), or, if it was slow, the stored result.
+    assert sorted(result.outcome for result in results) in (["ran", "still_running"], ["ran", "replayed"])
     assert stored(user) == [("done", "Saved thing 1.")]
     assert confirm_write(request, registry_with(write), user).outcome == "replayed"  # and after it finished
 
@@ -146,3 +148,60 @@ def test_a_tool_that_only_reads_is_not_confirmed(user: str) -> None:
     with pytest.raises(ValueError, match="does not write"):
         confirm_write(PendingWrite("readThing", {"text": "x"}, str(uuid.uuid4())), registry_with(CountingWrite()), user)
     assert stored(user) == []
+
+
+def make_stale(user_id: str) -> None:
+    with connect(with_vectors=False) as conn:
+        conn.execute("UPDATE write_requests SET started_at = now() - interval '10 minutes' WHERE user_id = %s", (user_id,))
+
+
+def test_a_slow_owner_cannot_overwrite_the_claim_that_took_over(user: str) -> None:
+    request, runs = pending(), []
+
+    def slow_write(args: ThingArgs) -> str:
+        runs.append(1)
+        if len(runs) == 1:  # while A is still running past the stale limit, B takes the key over and finishes
+            make_stale(user)
+            assert confirm_write(request, registry, user) == WriteResult("Saved thing 2.", "ran")
+        return f"Saved thing {len(runs)}."
+
+    registry = ToolRegistry()
+    registry.register(Tool("saveThing", "Save a thing.", ThingArgs, slow_write, writes=True))
+
+    assert confirm_write(request, registry, user).outcome == "ran"  # A's write did happen
+    assert stored(user) == [("done", "Saved thing 2.")]  # but B's recorded result is kept
+
+
+def test_a_slow_owner_that_fails_cannot_release_the_new_claim(user: str) -> None:
+    request, runs = pending(), []
+
+    def slow_write(args: ThingArgs) -> str:
+        runs.append(1)
+        if len(runs) == 1:
+            make_stale(user)
+            confirm_write(request, registry, user)
+            raise ConnectionError("database down")
+        return "Saved thing 2."
+
+    registry = ToolRegistry()
+    registry.register(Tool("saveThing", "Save a thing.", ThingArgs, slow_write, writes=True))
+
+    with pytest.raises(ConnectionError):
+        confirm_write(request, registry, user)
+    assert stored(user) == [("done", "Saved thing 2.")]  # A's failure did not delete B's row
+
+
+def test_a_write_whose_result_was_not_recorded_still_reports_saved(user: str, monkeypatch: pytest.MonkeyPatch) -> None:
+    write, request, calls = CountingWrite(), pending(), []
+
+    def flaky_connect(**kwargs: bool):  # type: ignore[no-untyped-def]
+        calls.append(1)
+        if len(calls) == 2:  # 1: claim, 2: record the result
+            raise ConnectionError("database down")
+        return connect(**kwargs)
+
+    monkeypatch.setattr(writes, "connect", flaky_connect)
+    assert confirm_write(request, registry_with(write), user) == WriteResult("Saved thing 1.", "ran")
+    assert stored(user) == [("running", None)]  # kept, not released: the same key can't run it again now
+    assert confirm_write(request, registry_with(write), user).outcome == "still_running"
+    assert write.runs == 1

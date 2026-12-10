@@ -9,6 +9,7 @@ If the save fails, "y" again retries with the same idempotency key, so it can ne
 """
 
 import logging
+import re
 import time
 from collections.abc import Callable
 
@@ -24,6 +25,8 @@ Ask = Callable[[str, Memory], AgentResult]
 Read = Callable[[str], str]
 Confirm = Callable[[PendingWrite], WriteResult]
 NOT_SAVED = "Not saved."
+LEFT_PENDING = "Not confirmed yet: the earlier save may still finish. It will not be saved twice."
+FACT_ID = re.compile(r"[0-9]{1,18}")  # ASCII digits only, small enough for a BIGINT id
 
 
 def recall(question: str) -> list[str]:
@@ -45,7 +48,7 @@ def show_facts() -> None:
 
 
 def forget(argument: str) -> None:
-    if not argument.isdigit():
+    if not FACT_ID.fullmatch(argument):  # "²" passes isdigit() but int() rejects it
         print("Usage: /forget <id>, with an id from /facts")
     elif facts.forget_fact(int(argument)):
         print(f"Forgot fact {argument}.")
@@ -53,14 +56,28 @@ def forget(argument: str) -> None:
         print(f"No fact {argument}.")
 
 
+def run_command(command: Callable[[], None]) -> None:
+    """/facts and /forget: if the database is down, say so and keep the chat (and its memory) going."""
+    try:
+        command()
+    except Exception as error:
+        print(f"That didn't work ({type(error).__name__}). Is the database running?")
+
+
 def decide(pending: PendingWrite, read: Read, confirm: Confirm) -> str:
     """Ask the user about a proposed write. Every retry reuses the pending write's key."""
+    waiting = False  # an earlier save with this key is still running
     while read("Save it? (y/n): ").strip().lower() in ("y", "yes"):
         try:
-            return confirm(pending).message
+            result = confirm(pending)
         except Exception as error:  # the database or Ollama was down: nothing was saved
             print(f"Saving failed ({type(error).__name__}). Type y to try again, n to cancel.")
-    return NOT_SAVED
+            continue
+        if result.outcome != "still_running":
+            return result.message
+        waiting = True
+        print(f"{result.message} Type y to check again.")  # keep the key: checking again can't save twice
+    return LEFT_PENDING if waiting else NOT_SAVED
 
 
 def chat_once(question: str, memory: Memory, ask_fn: Ask = ask, read: Read = input,
@@ -101,10 +118,10 @@ def chat_loop(read: Read, ask_fn: Ask, confirm: Confirm) -> None:
             print(f"Recent messages: {len(memory.recent)}")
             continue
         if question == "/facts":
-            show_facts()
+            run_command(show_facts)
             continue
         if question.startswith("/forget"):
-            forget(question.removeprefix("/forget").strip())
+            run_command(lambda: forget(question.removeprefix("/forget").strip()))
             continue
         started = time.monotonic()
         result, answer = chat_once(question, memory, ask_fn, read, confirm)

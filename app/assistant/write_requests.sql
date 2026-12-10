@@ -9,5 +9,9 @@ CREATE TABLE IF NOT EXISTS write_requests (
     result          TEXT,  -- the short result, like "Saved as note 42 (3 chunks)."
     started_at      TIMESTAMPTZ NOT NULL DEFAULT now(),
     finished_at     TIMESTAMPTZ,
+    claim_id        UUID,  -- who owns the claim now: only the owner may finish or release it
     PRIMARY KEY (user_id, idempotency_key)  -- the database, not our code, makes a key run once
 );
+
+-- Tables made before claim_id existed get the column too.
+ALTER TABLE write_requests ADD COLUMN IF NOT EXISTS claim_id UUID;

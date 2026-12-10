@@ -10,12 +10,14 @@ timeout, two requests at the same moment) never runs the tool a second time:
 3. Any other request with that key gets the stored result back, or "still running".
 
 If the tool fails, the claim is deleted, so trying again with the same key really tries again.
-A claim left "running" by a crashed process is taken over after STALE_AFTER_SECONDS.
+A claim left "running" by a crashed process is taken over after STALE_AFTER_SECONDS. Each claim has
+its own claim_id, so a slow first owner that finishes late can't overwrite or delete the new owner's row.
 """
 
 import hashlib
 import json
 import logging
+import uuid
 from dataclasses import dataclass
 from typing import Literal
 
@@ -47,19 +49,20 @@ def fingerprint(pending: PendingWrite) -> str:
     return hashlib.sha256(payload.encode("utf-8")).hexdigest()
 
 
-def claim(pending: PendingWrite, user_id: str, args_hash: str) -> bool:
-    """True if this request now owns the key: it inserted the row, or took over a stale one."""
+def claim(pending: PendingWrite, user_id: str, args_hash: str) -> str | None:
+    """A new claim_id if this request now owns the key (it inserted the row, or took over a stale one)."""
+    claim_id = str(uuid.uuid4())
     with connect(with_vectors=False) as conn:  # commits on exit, so other requests see the claim
         row = conn.execute(
-            "INSERT INTO write_requests (user_id, idempotency_key, tool, args_hash, status)"
-            " VALUES (%s, %s, %s, %s, 'running')"
-            " ON CONFLICT (user_id, idempotency_key) DO UPDATE SET started_at = now()"
+            "INSERT INTO write_requests (user_id, idempotency_key, tool, args_hash, status, claim_id)"
+            " VALUES (%s, %s, %s, %s, 'running', %s)"
+            " ON CONFLICT (user_id, idempotency_key) DO UPDATE SET started_at = now(), claim_id = EXCLUDED.claim_id"
             " WHERE write_requests.status = 'running' AND write_requests.args_hash = EXCLUDED.args_hash"
             " AND write_requests.started_at < now() - make_interval(secs => %s)"
             " RETURNING 1",
-            (user_id, pending.key, pending.tool, args_hash, STALE_AFTER_SECONDS),
+            (user_id, pending.key, pending.tool, args_hash, claim_id, STALE_AFTER_SECONDS),
         ).fetchone()
-    return row is not None
+    return claim_id if row is not None else None
 
 
 def earlier_result(pending: PendingWrite, user_id: str, args_hash: str) -> WriteResult:
@@ -85,23 +88,39 @@ def confirm_write(pending: PendingWrite, registry: ToolRegistry | None = None, u
     if not registry.get(pending.tool).writes:
         raise ValueError(f"{pending.tool} does not write; it needs no confirmation")
     args_hash = fingerprint(pending)
-    if not claim(pending, user_id, args_hash):
+    claim_id = claim(pending, user_id, args_hash)
+    if claim_id is None:
         return earlier_result(pending, user_id, args_hash)
     try:
         message = registry.run_confirmed(pending.tool, pending.arguments)
     except Exception as error:
-        with connect(with_vectors=False) as conn:  # release the key, so a retry runs the write again
+        with connect(with_vectors=False) as conn:  # release our claim only, so a retry runs the write again
             conn.execute(
-                "DELETE FROM write_requests WHERE user_id = %s AND idempotency_key = %s AND status = 'running'",
-                (user_id, pending.key),
+                "DELETE FROM write_requests WHERE user_id = %s AND idempotency_key = %s"
+                " AND status = 'running' AND claim_id = %s",
+                (user_id, pending.key, claim_id),
             )
         logger.warning("write %s failed (%s), key released", pending.tool, type(error).__name__)
         raise
-    with connect(with_vectors=False) as conn:
-        conn.execute(
-            "UPDATE write_requests SET status = 'done', result = %s, finished_at = now()"
-            " WHERE user_id = %s AND idempotency_key = %s",
-            (message, user_id, pending.key),
-        )
-    logger.info("write %s done", pending.tool)
-    return WriteResult(message, "ran")
+    record_done(pending, user_id, claim_id, message)
+    return WriteResult(message, "ran")  # the write happened, so say so even if recording it failed
+
+
+def record_done(pending: PendingWrite, user_id: str, claim_id: str, message: str) -> None:
+    """Store the result for replays. The write already happened: a failure here is logged, never raised,
+    so the user is told it was saved, not "Not saved". The row stays "running" (never released), so the
+    same key gets "still running", not a second run, until it is stale."""
+    try:
+        with connect(with_vectors=False) as conn:
+            updated = conn.execute(
+                "UPDATE write_requests SET status = 'done', result = %s, finished_at = now()"
+                " WHERE user_id = %s AND idempotency_key = %s AND status = 'running' AND claim_id = %s",
+                (message, user_id, pending.key, claim_id),
+            ).rowcount
+    except Exception as error:
+        logger.warning("write %s done, but recording it failed (%s)", pending.tool, type(error).__name__)
+        return
+    if updated == 1:
+        logger.info("write %s done", pending.tool)
+    else:  # we ran past STALE_AFTER_SECONDS and another request took the key over: its row stays as it is
+        logger.warning("write %s done, but its claim was taken over; the newer claim's result is kept", pending.tool)

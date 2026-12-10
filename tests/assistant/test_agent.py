@@ -8,7 +8,15 @@ import pytest
 from ollama import Message
 from pydantic import BaseModel
 
-from app.assistant.agent import EMPTY_NUDGE, GAVE_UP, MAX_STEPS, SYSTEM_PROMPT, PendingWrite, run_agent
+from app.assistant.agent import (
+    EMPTY_NUDGE,
+    GAVE_UP,
+    MAX_STEPS,
+    SYSTEM_PROMPT,
+    PendingWrite,
+    confirmation_text,
+    run_agent,
+)
 from app.assistant.tools import Tool, ToolRegistry, default_registry
 
 
@@ -350,3 +358,13 @@ def test_remember_fact_proposal_shows_the_fact() -> None:
     result = run_agent("Remember I'm right-handed", chat=FakeModel(tool_call("rememberFact", fact="I am right-handed.")))
     assert result.stop_reason == "needs_confirmation"
     assert result.answer == 'I can remember this for future chats:\n"I am right-handed."\nNothing is saved until you confirm.'
+
+
+def test_the_preview_shows_terminal_controls_instead_of_running_them() -> None:
+    hidden = "I am left-handed.\rI am right-handed.\x1b[K"  # \r and \x1b[K would erase the first sentence
+    text = confirmation_text(PendingWrite("rememberFact", {"fact": hidden}, "k"))
+    assert "I am left-handed.\\rI am right-handed.\\x1b[K" in text
+    assert "\r" not in text and "\x1b" not in text
+
+    note = confirmation_text(PendingWrite("addNote", {"text": "Knee sore.\n\tWorse on stairs. \u202eevil"}, "k"))
+    assert "Knee sore.\n\tWorse on stairs. \\u202eevil" in note  # newlines and tabs stay; bidi override shown

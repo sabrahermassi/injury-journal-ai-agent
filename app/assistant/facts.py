@@ -33,18 +33,22 @@ def fact_hash(text: str) -> str:
 
 
 def save_fact(text: str, embed_model: str, user_id: str = "demo") -> tuple[int, bool]:
-    """Save one fact. Returns (id, created). Saving the same fact again changes nothing."""
+    """Save one fact. Returns (id, created). Saving the same fact again changes nothing, unless the
+    embedding model changed: then its vector is refreshed (same id), so recall with the new model finds it."""
     text = text.strip()
     vector = embed_documents([text], embed_model)[0]
     with connect() as conn:
         row = conn.execute(
             "INSERT INTO memory_facts (user_id, fact, content_hash, embedding, embed_model)"
             " VALUES (%s, %s, %s, %s::vector, %s)"
-            " ON CONFLICT (user_id, content_hash) DO NOTHING RETURNING id",
+            " ON CONFLICT (user_id, content_hash) DO UPDATE"
+            " SET embedding = EXCLUDED.embedding, embed_model = EXCLUDED.embed_model"
+            " WHERE memory_facts.embed_model <> EXCLUDED.embed_model"
+            " RETURNING id, (xmax = 0)",  # xmax = 0: the row was inserted, not updated
             (user_id, text, fact_hash(text), str(vector), embed_model),
         ).fetchone()
         if row is not None:
-            return int(row[0]), True
+            return int(row[0]), bool(row[1])
         existing = conn.execute(
             "SELECT id FROM memory_facts WHERE user_id = %s AND content_hash = %s", (user_id, fact_hash(text))
         ).fetchone()
