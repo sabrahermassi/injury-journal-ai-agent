@@ -124,7 +124,10 @@ def run_agent(
     time_budget: float = TIME_BUDGET_SECONDS,
     tool_timeout: float = TOOL_TIMEOUT_SECONDS,
     clock: Callable[[], float] = time.monotonic,
+    history: Sequence[Mapping[str, Any]] = (),
 ) -> AgentResult:
+    """history: earlier messages of this conversation (step 6, memory), placed between the rules
+    and the new question. Only questions, final answers and the summary: never tool chatter."""
     registry = registry or default_registry()
     chat = chat or llm.chat_with_tools
     tools = registry.schemas()
@@ -132,7 +135,11 @@ def run_agent(
         answer=GAVE_UP,
         stop_reason="max_steps",
         model_calls=0,
-        messages=[{"role": "system", "content": SYSTEM_PROMPT}, {"role": "user", "content": question}],
+        messages=[
+            {"role": "system", "content": SYSTEM_PROMPT},
+            *(dict(message) for message in history),
+            {"role": "user", "content": question},
+        ],
     )
     earlier: dict[str, str] = {}  # call key -> result, to catch repeated calls
     nudged = False  # asked once already after an empty reply

@@ -269,3 +269,14 @@ def test_an_error_is_not_cached_as_a_result() -> None:
     model = FakeModel(tool_call("calculator", a=1, b=2), tool_call("calculator", a=1, b=2), text("Sorry."))
     result = run_agent("1 2", chat=model)
     assert [s.status for s in result.steps] == ["error", "error"]
+
+
+def test_history_goes_between_the_rules_and_the_new_question() -> None:
+    model = FakeModel(text("Your left knee."))
+    history = [{"role": "user", "content": "My left knee hurts."}, {"role": "assistant", "content": "Noted."}]
+    run_agent("Which knee?", chat=model, history=history)
+
+    sent = model.calls[0][0]
+    assert sent[0]["role"] == "system"
+    assert sent[1:3] == history
+    assert sent[3] == {"role": "user", "content": "Which knee?"}
