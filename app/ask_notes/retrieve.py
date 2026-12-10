@@ -76,7 +76,7 @@ def retrieve(
         "date_to": filters.date_to,
         "top_k": top_k,
     }
-    with connect() as conn:
+    with connect(read_limits=True) as conn:  # a locked or slow table fails in seconds, never hangs
         rows = conn.execute(SQL, params).fetchall()
     return [
         RetrievedChunk(
