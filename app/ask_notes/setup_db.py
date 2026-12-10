@@ -49,7 +49,27 @@ def setup_reader(conn: psycopg.Connection) -> str | None:
     conn.execute(sql.SQL("ALTER ROLE {} SET statement_timeout = '5s'").format(name))
     conn.execute(sql.SQL("REVOKE ALL ON ALL TABLES IN SCHEMA public FROM {}").format(name))
     conn.execute(sql.SQL("GRANT SELECT ON journal TO {}").format(name))
+    check_reader_isolated(conn, str(user))
     return str(user)
+
+
+def check_reader_isolated(conn: psycopg.Connection, user: str) -> None:
+    """The REVOKE above only removes grants made to the reader itself. Access it gets from a role it
+    belongs to, or from PUBLIC, would remain: check what it can really reach, and refuse to go on."""
+    reachable = conn.execute(
+        "SELECT c.relname FROM pg_class c JOIN pg_namespace n ON n.oid = c.relnamespace"
+        " WHERE n.nspname = 'public' AND c.relkind IN ('r', 'v', 'm', 'p', 'f')"
+        " AND (has_table_privilege(%(user)s, c.oid, 'INSERT, UPDATE, DELETE, TRUNCATE')"
+        "      OR (c.relname <> 'journal' AND has_table_privilege(%(user)s, c.oid, 'SELECT')))"
+        " ORDER BY 1",
+        {"user": user},
+    ).fetchall()
+    if reachable:
+        names = ", ".join(row[0] for row in reachable)
+        raise ValueError(
+            f"{user} can still reach {names}. It must only read the journal view: remove its other grants, "
+            "its role memberships and any grant to PUBLIC, then run setup_db again."
+        )
 
 
 def main() -> None:

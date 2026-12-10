@@ -56,7 +56,7 @@ class ConfirmRequest(BaseModel):
 
 class ConfirmResult(BaseModel):
     message: str
-    outcome: Literal["ran", "replayed", "still_running", "cancelled", "left_pending"]
+    outcome: Literal["ran", "replayed", "still_running", "cancelled", "left_pending", "refused"]
 
 
 def for_trace(event: Event) -> Event:
@@ -155,7 +155,7 @@ def confirm_endpoint(request: ConfirmRequest) -> ConfirmResult:
 
 
 def finish(conversation: Conversation, key: str, proposal: Proposal, message: str,
-           outcome: Literal["ran", "replayed", "cancelled", "left_pending"]) -> ConfirmResult:
+           outcome: Literal["ran", "replayed", "cancelled", "left_pending", "refused"]) -> ConfirmResult:
     """The user decided: forget the proposal and remember the real outcome, like the terminal chat."""
     if conversation.proposals.pop(key, None) is not None:  # a double click only remembers it once
         with conversation.lock:

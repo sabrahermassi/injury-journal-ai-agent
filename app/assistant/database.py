@@ -9,10 +9,12 @@ The model only writes text. Before anything runs:
 3. Parse: Postgres itself parses and plans it (EXPLAIN, nothing runs): the same parser that would run
    it, not a guess with regular expressions. "SELECT 1; DROP TABLE notes" can't even be wrapped. The plan
    must read only the notes table, through the journal view, and change nothing.
-4. Run as a read-only user (READER_DATABASE_URL) that can read the journal view and nothing else,
+4. Bound the result: Postgres cuts every value to 201 characters before sending it, at most 20 columns.
+5. Run as a read-only user (READER_DATABASE_URL) that can read the journal view and nothing else,
    in a read-only transaction, with a time limit. If 1 to 3 ever miss something, Postgres still refuses.
 
-The result returns the SQL with the rows, so the user can check what was counted.
+The result returns the SQL with the rows, so the user can check what was counted. A database error
+goes back as a fixed reason (safe_reason), never as Postgres's message, which can quote note text.
 """
 
 import json
@@ -22,6 +24,7 @@ from dataclasses import dataclass
 from typing import Any
 
 import psycopg
+from psycopg import sql
 
 from app.core.env import require_env
 
@@ -30,6 +33,21 @@ ALLOWED_TABLES = {"notes"}  # what the journal view reads; anything else in the 
 ROW_LIMIT = 100
 STATEMENT_TIMEOUT_MS = 5_000
 MAX_CELL_CHARS = 200  # a long note text is cut in the result; the model needs the gist
+MAX_COLUMNS = 20
+CONNECT_TIMEOUT_SECONDS = 3  # psycopg waits 130 s by default; the statement timeout doesn't cover connecting
+# Errors whose message quotes only the query's own words: safe to show, and the model can fix them.
+SAFE_MESSAGES = {"42703": "unknown column", "42P01": "unknown table", "42601": "syntax error"}
+# Every other error: a fixed reason only, by SQLSTATE (the first match wins).
+REASONS = [
+    ("42501", "not allowed: only the journal table can be read"),
+    ("57014", "the query took too long"),
+    ("0A000", "only reading is allowed"),
+    ("25006", "only reading is allowed"),
+    ("22", "a value could not be converted (type error)"),
+    ("42883", "unknown function, or wrong argument types"),
+    ("42804", "wrong type (type error)"),
+    ("42", "the query is not valid"),
+]
 SCHEMA = (
     f"{VIEW}(id integer, note_date date, body_part text in lowercase like 'knee', injury text, "
     "cause text, severity integer from 1 to 10, text text)"
@@ -80,12 +98,12 @@ def check_plan(plan: dict[str, Any]) -> None:
 
 def connect_reader() -> psycopg.Connection:
     """The read-only user: it can read the journal view and nothing else."""
-    return psycopg.connect(require_env("READER_DATABASE_URL"))
+    return psycopg.connect(require_env("READER_DATABASE_URL"), connect_timeout=CONNECT_TIMEOUT_SECONDS)
 
 
-def run_query(sql: str) -> QueryResult:
-    sql = clean(sql)
-    wrapped = f"SELECT * FROM ({sql}) AS q LIMIT {ROW_LIMIT + 1}"
+def run_query(model_sql: str) -> QueryResult:
+    model_sql = clean(model_sql)
+    wrapped = f"SELECT * FROM ({model_sql}) AS q LIMIT {ROW_LIMIT + 1}"
     with connect_reader() as conn:
         conn.read_only = True  # every transaction on this connection is read-only
         try:
@@ -94,16 +112,51 @@ def run_query(sql: str) -> QueryResult:
             assert explained is not None
             plan = explained[0] if isinstance(explained[0], list) else json.loads(explained[0])
             check_plan(plan[0]["Plan"])
-            cursor = conn.execute(wrapped)
-            rows = cursor.fetchall()
-        except psycopg.Error as error:  # a typo, a wrong column, a timeout: the model can fix it
-            raise UnsafeQueryError(f"the database refused the query: {first_line(error)}") from None
-        columns = [column.name for column in cursor.description or []]
-    return QueryResult(sql, columns, rows[:ROW_LIMIT], len(rows) > ROW_LIMIT)
+            probe = conn.execute(f"SELECT * FROM ({model_sql}) AS q LIMIT 0")  # only the column names
+            columns = [column.name for column in probe.description or []]
+            check_columns(columns)
+            rows = conn.execute(bounded(model_sql, columns)).fetchall()
+        except psycopg.Error as error:
+            raise UnsafeQueryError(f"the database refused the query: {safe_reason(error)}") from None
+    return QueryResult(model_sql, columns, rows[:ROW_LIMIT], len(rows) > ROW_LIMIT)
 
 
-def first_line(error: psycopg.Error) -> str:
-    return (str(error).strip().splitlines() or [type(error).__name__])[0]
+def check_columns(columns: list[str]) -> None:
+    if len(columns) > MAX_COLUMNS:
+        raise UnsafeQueryError(f"at most {MAX_COLUMNS} columns")
+    if len(set(columns)) != len(columns):
+        raise UnsafeQueryError("give every column its own name, for example count(*) AS notes")
+
+
+def bounded(model_sql: str, columns: list[str]) -> sql.Composed:
+    """The same query, with every value cut to MAX_CELL_CHARS + 1 characters by Postgres before it is sent.
+    A query like SELECT repeat('x', 10000000) can't fill the service's memory: at most 101 rows of
+    MAX_COLUMNS short values ever reach Python."""
+    cut = sql.SQL(", ").join(
+        sql.SQL("left(q.{name}::text, {size}) AS {name}").format(name=sql.Identifier(name), size=MAX_CELL_CHARS + 1)
+        for name in columns
+    )
+    return sql.SQL("SELECT {cut} FROM ({query}) AS q LIMIT {limit}").format(
+        cut=cut, query=sql.SQL(model_sql), limit=ROW_LIMIT + 1  # already through clean() and EXPLAIN
+    )
+
+
+def safe_reason(error: psycopg.Error) -> str:
+    """A fixed reason for the model and the trace, never Postgres's own message for a data error.
+
+    Postgres often quotes the value that failed: SELECT text::int FROM journal fails with
+    'invalid input syntax for type integer: "<the note's text>"'. A prompt injection could use that to
+    pull note text out through an error. Only errors about the query's own words (a misspelled column or
+    table, a syntax error) keep their message, since it quotes the SQL, not the data.
+    """
+    code = error.sqlstate or ""
+    if code in SAFE_MESSAGES:
+        message = error.diag.message_primary or ""
+        return f"{SAFE_MESSAGES[code]}: {message}"[:MAX_CELL_CHARS]
+    for prefix, reason in REASONS:
+        if code.startswith(prefix):
+            return reason
+    return f"error code {code or 'unknown'}"
 
 
 def known_body_parts() -> list[str]:

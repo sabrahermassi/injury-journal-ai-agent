@@ -31,6 +31,12 @@ askDatabase {"sql": "SELECT count(*) FROM journal WHERE body_part = 'knee'", "co
 | 4 | **Read-only user**: it can read the `journal` view and nothing else; read-only transactions; 5 s limit | `SELECT * FROM notes`, `set_config('role', 'injury', …)`, `pg_sleep(…)`, and any write even with layers 1–3 gone |
 | 5 | **Confirm when unsure**: with `confidence: low` the agent stops and shows the SQL; **Confirm** runs it, **Cancel** says "Not run." | a guessed query on a vague question |
 | 6 | **Show the SQL** with the rows | a wrong filter you can see (`'knees'` instead of `'knee'`) |
+| 7 | **Bounded result**: Postgres cuts every value to 201 characters before sending it; at most 20 columns, 100 rows | `SELECT repeat('x', 10000000) …` filling the service's memory |
+| 8 | **Safe errors**: a database error goes back as a fixed reason (`type error`, `took too long`, `not allowed`), never Postgres's message. Only a misspelled column or table, or a syntax error, keeps its message, since it quotes the SQL, not the data | `SELECT text::int FROM journal`, whose Postgres error would quote a note |
+
+`setup_db` also checks what the reader can really reach, including access through a role it belongs to
+or through PUBLIC, and stops if it can read anything but the journal view. A confirmed query that is
+refused says why ("Not run: unknown column …") instead of "Saving failed", and isn't retried.
 
 Layer 3 uses Postgres's own parser, the one that would run the query, instead of a Python SQL parser:
 no new dependency, and nothing differs between what is checked and what runs.

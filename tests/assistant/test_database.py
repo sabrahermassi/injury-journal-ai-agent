@@ -9,10 +9,20 @@ from typing import Any
 
 import psycopg
 import pytest
+from psycopg import sql
+from psycopg.conninfo import conninfo_to_dict
 
-from app.ask_notes.setup_db import setup_db
+from app.ask_notes.setup_db import setup_db, setup_reader
 from app.assistant import database
-from app.assistant.database import QueryResult, UnsafeQueryError, check_plan, clean, format_result, run_query
+from app.assistant.database import (
+    QueryResult,
+    UnsafeQueryError,
+    check_plan,
+    clean,
+    format_result,
+    run_query,
+    safe_reason,
+)
 from app.core.db import connect
 
 
@@ -65,6 +75,14 @@ def test_a_long_cell_is_cut() -> None:
     assert "x" * 200 + "..." in text and "x" * 201 not in text
 
 
+def test_a_data_error_gives_a_fixed_reason_never_the_value() -> None:
+    error = psycopg.errors.InvalidTextRepresentation('invalid input syntax for type integer: "my knee note"')
+    assert safe_reason(error) == "a value could not be converted (type error)"
+    assert safe_reason(psycopg.errors.InsufficientPrivilege("permission denied for table notes")) == (
+        "not allowed: only the journal table can be read")
+    assert safe_reason(psycopg.errors.QueryCanceled("canceling statement")) == "the query took too long"
+
+
 # ---------- the read-only user, against a real Postgres ----------
 
 needs_db = pytest.mark.skipif(
@@ -88,7 +106,7 @@ def notes_count() -> Iterator[int]:
 @needs_db
 def test_a_count_runs_and_returns_the_sql_with_the_rows(notes_count: int) -> None:
     result = run_query("SELECT count(*) AS n FROM journal")
-    assert result.columns == ["n"] and len(result.rows) == 1 and isinstance(result.rows[0][0], int)
+    assert result.columns == ["n"] and len(result.rows) == 1 and result.rows[0][0].isdigit()  # values come as text
 
 
 @needs_db
@@ -127,3 +145,46 @@ def test_even_without_our_checks_the_reader_cannot_write(notes_count: int) -> No
     for statement in ("DELETE FROM journal", "UPDATE notes SET severity = 1", "CREATE TABLE stolen (x int)"):
         with database.connect_reader() as conn, pytest.raises(psycopg.Error):
             conn.execute(statement)
+
+
+@needs_db
+def test_a_cast_error_does_not_echo_the_value(notes_count: int) -> None:
+    """Reviewer's P1: SELECT text::int FROM journal would quote a note in Postgres's error message."""
+    with pytest.raises(UnsafeQueryError) as refused:
+        run_query("SELECT 'secret note text'::int AS n")
+    assert "secret" not in str(refused.value)
+    assert str(refused.value) == "the database refused the query: a value could not be converted (type error)"
+
+
+@needs_db
+def test_a_typo_keeps_its_message_so_the_model_can_fix_it(notes_count: int) -> None:
+    with pytest.raises(UnsafeQueryError, match='unknown column: column "bodypart" does not exist'):
+        run_query("SELECT bodypart FROM journal")
+
+
+@needs_db
+def test_huge_values_are_cut_by_postgres_before_they_are_sent(notes_count: int) -> None:
+    result = run_query("SELECT repeat('x', 1000000) AS big FROM generate_series(1, 100)")
+    assert len(result.rows) == 100 and all(len(row[0]) == 201 for row in result.rows)
+
+
+@needs_db
+def test_columns_need_their_own_names(notes_count: int) -> None:
+    with pytest.raises(UnsafeQueryError, match="its own name"):
+        run_query("SELECT 1, 2")
+
+
+@needs_db
+def test_setup_refuses_a_reader_that_inherits_access(notes_count: int) -> None:
+    """A role the reader belongs to can read memory_facts: setup must stop, not report success.
+    All in one transaction that is rolled back, so the database is left as it was."""
+    with connect(with_vectors=False) as conn:
+        try:
+            conn.execute("CREATE ROLE leaky_test_role NOLOGIN")
+            conn.execute("GRANT SELECT ON memory_facts TO leaky_test_role")
+            reader = conninfo_to_dict(os.environ["READER_DATABASE_URL"])["user"]
+            conn.execute(sql.SQL("GRANT leaky_test_role TO {}").format(sql.Identifier(str(reader))))
+            with pytest.raises(ValueError, match="can still reach memory_facts"):
+                setup_reader(conn)
+        finally:
+            conn.rollback()
