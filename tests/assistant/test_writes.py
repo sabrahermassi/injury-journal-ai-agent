@@ -17,6 +17,7 @@ from app.ask_notes.setup_db import setup_db
 from app.assistant.agent import PendingWrite
 from app.assistant.tools import Tool, ToolRegistry
 from app.assistant import writes
+from app.assistant.database import UnsafeQueryError
 from app.assistant.writes import STILL_RUNNING, KeyReusedError, WriteResult, confirm_write
 from app.core.db import connect
 
@@ -205,3 +206,24 @@ def test_a_write_whose_result_was_not_recorded_still_reports_saved(user: str, mo
     assert stored(user) == [("running", None)]  # kept, not released: the same key can't run it again now
     assert confirm_write(request, registry_with(write), user).outcome == "still_running"
     assert write.runs == 1
+
+
+def test_a_confirmed_read_runs_without_a_key_row(user: str) -> None:
+    """askDatabase with low confidence: the user said yes, it runs. Reading twice changes nothing."""
+    registry = ToolRegistry()
+    registry.register(Tool("countThings", "Count.", ThingArgs, lambda args: "23", confirm_if=lambda args: True))
+    request = PendingWrite("countThings", {"text": "x"}, str(uuid.uuid4()), writes=False)
+    assert confirm_write(request, registry, user) == WriteResult("23", "ran")
+    assert stored(user) == []
+
+
+
+def test_a_refused_confirmed_query_says_why_and_is_not_retried(user: str) -> None:
+    def refuse(args: ThingArgs) -> str:
+        raise UnsafeQueryError('the database refused the query: unknown column: column "bodypart" does not exist')
+
+    registry = ToolRegistry()
+    registry.register(Tool("countThings", "Count.", ThingArgs, refuse, confirm_if=lambda args: True))
+    request = PendingWrite("countThings", {"text": "x"}, str(uuid.uuid4()), writes=False)
+    result = confirm_write(request, registry, user)
+    assert result.outcome == "refused" and 'column "bodypart" does not exist' in result.message

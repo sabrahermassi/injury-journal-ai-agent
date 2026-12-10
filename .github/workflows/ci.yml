@@ -26,6 +26,7 @@ jobs:
           --health-retries 10
     env:
       DATABASE_URL: postgresql://injury:injury@localhost:5432/injury_ai
+      READER_DATABASE_URL: postgresql://injury_reader:reader-ci@localhost:5432/injury_ai  # step 9, made by setup_db
     steps:
       - uses: actions/checkout@v4
       - uses: astral-sh/setup-uv@v6

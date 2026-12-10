@@ -18,6 +18,7 @@ from pydantic import BaseModel, ConfigDict, Field, field_validator
 
 from app.ask_notes.answer import MIN_SCORE, ask
 from app.ask_notes.ingest import ingest_note
+from app.assistant.database import SCHEMA, format_result, run_query
 from app.assistant.facts import MAX_FACT_CHARS, save_fact
 from app.ask_notes.retrieve import retrieve
 from app.core.env import require_env
@@ -39,6 +40,8 @@ class Tool:
     args_model: type[BaseModel]
     run: Callable[[Any], str]  # gets the checked arguments, returns a short text result
     writes: bool = False  # True for tools that change data: they run only after the user confirms (step 7)
+    # A read that sometimes needs the user's OK first (step 9): given the checked arguments, True = ask.
+    confirm_if: Callable[[Any], bool] | None = None
 
 
 class ToolRegistry:
@@ -301,14 +304,45 @@ REMEMBER_FACT = Tool(
 )
 
 
+# ---------- tool 6: askDatabase, text to SQL (step 9) ----------
+# The model writes one SELECT on the journal view; database.py checks it and runs it as a read-only user.
+
+
+class AskDatabaseArgs(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    sql: str = Field(min_length=1, max_length=2_000, description=f"One PostgreSQL SELECT query on {SCHEMA}")
+    confidence: Literal["high", "low"] = Field(
+        description="high if the query surely answers the question, low if you are unsure what the user means"
+    )
+
+
+def ask_database(args: AskDatabaseArgs) -> str:
+    return format_result(run_query(args.sql))
+
+
+ASK_DATABASE = Tool(
+    name="askDatabase",
+    description=(
+        "Answer questions that need counting, totals, averages, earliest or latest dates, or ranking across "
+        f"all of the user's notes, by writing one PostgreSQL SELECT query. The only table is {SCHEMA}. "
+        "Example: SELECT count(*) FROM journal WHERE body_part = 'knee'. "
+        "Returns the SQL and the rows. Not for finding or reading notes: use searchNotes or askNotes."
+    ),
+    args_model=AskDatabaseArgs,
+    run=ask_database,
+    confirm_if=lambda args: args.confidence == "low",  # unsure: show the SQL and let the user decide
+)
+
+
 def default_registry() -> ToolRegistry:
-    """The registry the assistant uses. Later steps add the database tool here."""
+    """The registry the assistant uses."""
     registry = ToolRegistry()
     registry.register(CALCULATOR)
     registry.register(SEARCH_NOTES)
     registry.register(ASK_NOTES)
     registry.register(ADD_NOTE)
     registry.register(REMEMBER_FACT)
+    registry.register(ASK_DATABASE)
     return registry
 
 

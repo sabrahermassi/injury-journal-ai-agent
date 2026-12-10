@@ -28,7 +28,7 @@ export type TraceEvent = ModelCallEvent | ToolEvent | DoneEvent | { type: "error
 
 export type ConfirmResult = {
   message: string;
-  outcome: "ran" | "replayed" | "still_running" | "cancelled" | "left_pending";
+  outcome: "ran" | "replayed" | "still_running" | "cancelled" | "left_pending" | "refused";
 };
 
 export const MAX_QUESTION_LENGTH = 2000; // the API rejects longer questions

@@ -21,7 +21,7 @@ export type ConfirmRequest = z.infer<typeof ConfirmRequest>;
 
 export const ConfirmResult = z.object({
   message: z.string(),
-  outcome: z.enum(["ran", "replayed", "still_running", "cancelled", "left_pending"]),
+  outcome: z.enum(["ran", "replayed", "still_running", "cancelled", "left_pending", "refused"]),
 });
 export type ConfirmResult = z.infer<typeof ConfirmResult>;
 

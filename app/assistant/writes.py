@@ -22,6 +22,7 @@ from dataclasses import dataclass
 from typing import Literal
 
 from app.assistant.agent import PendingWrite
+from app.assistant.database import UnsafeQueryError
 from app.assistant.tools import ToolRegistry, default_registry
 from app.core.db import connect
 
@@ -30,7 +31,7 @@ logger = logging.getLogger(__name__)
 STALE_AFTER_SECONDS = 300  # longer than any write takes (addNote: extraction plus embedding)
 STILL_RUNNING = "This save is still running. Try again in a moment; it will not be saved twice."
 
-Outcome = Literal["ran", "replayed", "still_running"]
+Outcome = Literal["ran", "replayed", "still_running", "refused"]
 
 
 class KeyReusedError(ValueError):
@@ -85,8 +86,15 @@ def earlier_result(pending: PendingWrite, user_id: str, args_hash: str) -> Write
 def confirm_write(pending: PendingWrite, registry: ToolRegistry | None = None, user_id: str = "demo") -> WriteResult:
     """Run the confirmed write once per key. Raises the tool's error if the write fails."""
     registry = registry or default_registry()
-    if not registry.get(pending.tool).writes:
-        raise ValueError(f"{pending.tool} does not write; it needs no confirmation")
+    tool = registry.get(pending.tool)
+    if not tool.writes:
+        if tool.confirm_if is None:
+            raise ValueError(f"{pending.tool} does not write; it needs no confirmation")
+        # A read the user OKed (askDatabase, step 9): running it twice changes nothing, so no key is needed.
+        try:
+            return WriteResult(registry.run_confirmed(pending.tool, pending.arguments), "ran")
+        except UnsafeQueryError as error:  # refused for good (bad column, not allowed): retrying won't help
+            return WriteResult(f"Not run: {error}.", "refused")
     args_hash = fingerprint(pending)
     claim_id = claim(pending, user_id, args_hash)
     if claim_id is None:

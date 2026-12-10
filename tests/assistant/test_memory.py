@@ -326,3 +326,19 @@ def test_fact_commands_survive_a_database_failure(monkeypatch: pytest.MonkeyPatc
     assert out.count("That didn't work (ConnectionError).") == 2
     assert "database down" not in out
     assert "Recent messages: 0" in out
+
+
+def test_a_cancelled_query_says_not_run() -> None:
+    query = PendingWrite("askDatabase", {"sql": "SELECT 1", "confidence": "low"}, PENDING.key, writes=False)
+
+    def propose_query(question: str, memory: Memory) -> AgentResult:
+        return AgentResult("I'm not sure.", "needs_confirmation", 1, pending=query)
+
+    prompts: list[str] = []
+
+    def read(prompt: str) -> str:
+        prompts.append(prompt)
+        return "n"
+
+    _, answer = chat.chat_once("count", Memory(), propose_query, read=read, confirm=FakeConfirm())
+    assert answer == chat.NOT_RUN and prompts == ["Run it? (y/n): "]

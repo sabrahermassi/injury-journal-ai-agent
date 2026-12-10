@@ -1,5 +1,6 @@
-"""The tool-choice test set: 34 questions, each labeled with the tools it needs.
+"""The tool-choice test set: 38 questions, each labeled with the tools it needs.
 
+The 4 db cases (step 9) check askDatabase is used to count and rank.
 The 4 write cases (step 8) check the model proposes addNote or rememberFact only when asked.
 A proposed write counts as a used tool; nothing is saved, the run stops at "needs_confirmation".
 
@@ -98,7 +99,7 @@ def summarize(rows: list[Row]) -> Summary:
     )
 
 
-GROUPS = ("none", "calc", "search", "ask", "multi", "write")
+GROUPS = ("none", "calc", "search", "ask", "multi", "write", "db")
 
 
 def results(rows: list[Row], summary: Summary) -> dict[str, object]:
@@ -123,7 +124,7 @@ def results(rows: list[Row], summary: Summary) -> dict[str, object]:
 
 
 def main(argv: list[str] | None = None) -> None:
-    parser = argparse.ArgumentParser(description="Run the 34 tool-choice cases through the agent.")
+    parser = argparse.ArgumentParser(description="Run the 38 tool-choice cases through the agent.")
     parser.add_argument("--save", type=Path, help="also write the results to this JSON file")
     args = parser.parse_args(argv)
     rows = []
