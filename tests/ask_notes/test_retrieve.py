@@ -1,8 +1,10 @@
 import os
+import time
 import uuid
 from collections.abc import Iterator
 from datetime import date
 
+import psycopg
 import pytest
 from fastapi.testclient import TestClient
 
@@ -138,3 +140,20 @@ def test_filters_still_return_top_k_when_nearer_chunks_are_excluded(user: str, m
     finally:
         with connect() as conn:
             conn.execute("DELETE FROM notes WHERE user_id = %s", (other_user,))
+
+
+def test_a_locked_table_fails_fast_instead_of_hanging(user: str) -> None:
+    """A tool call that times out leaves its thread running: the query must end on its own, not wait for the lock."""
+    with connect() as locker:
+        locker.execute("LOCK TABLE chunks IN ACCESS EXCLUSIVE MODE")  # held until this transaction ends
+        started = time.monotonic()
+        with pytest.raises(psycopg.errors.LockNotAvailable):
+            retrieve("knee", MODEL, None, 5, user_id=user)
+        assert time.monotonic() - started < 3  # lock_timeout is 1 s
+        locker.rollback()
+
+
+def test_retrieval_connection_sets_the_wait_limits(user: str) -> None:
+    with connect(read_limits=True) as conn:
+        assert conn.execute("SHOW statement_timeout").fetchone() == ("5s",)
+        assert conn.execute("SHOW lock_timeout").fetchone() == ("1s",)
