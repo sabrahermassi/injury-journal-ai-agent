@@ -1,0 +1,87 @@
+# Trace UI and baseline (Project 4, step 8)
+
+|                  |                                                                                          |
+| ---------------- | ---------------------------------------------------------------------------------------- |
+| **Page**         | http://localhost:5173 → **Assistant** (`web/src/assistant/`)                            |
+| **TS API**       | `POST /api/assistant/stream`, `POST /api/assistant/confirm` (`api/src/assistant/`)      |
+| **Python**       | `POST /assistant/stream`, `POST /assistant/confirm` (`app/assistant/router.py`)         |
+| **What it does** | Chat with the agent and watch every step live: each LLM call, each tool, its arguments, result and time |
+| **Why**          | When the agent picks the wrong tool, you see why instead of only seeing a wrong answer |
+
+## How a question flows
+
+1. The page sends `{conversation_id, question}`. The conversation id is made in the browser, once per page.
+2. The TS API checks it with zod and forwards it to Python.
+3. Python runs the agent in a worker thread. `run_agent(..., on_event=...)` reports each step as it
+   happens, and each one goes out as a Server-Sent Event:
+
+| Event        | Example                                                                                          |
+| ------------ | ------------------------------------------------------------------------------------------------ |
+| `model_call` | `{"n": 1, "seconds": 3.46, "tools": ["calculator"]}`: LLM call 1 took 3.46 s and picked calculator |
+| `tool`       | `{"tool": "calculator", "arguments": {"a": 17, "b": 4}, "result": "Error: … op: Field required", "status": "error"}` |
+| `done`       | `{"answer": "…", "stop_reason": "answered", "model_calls": 2, "seconds": 4.25, "pending": null}` |
+| `error`      | `{"message": "The language model is not responding. Is Ollama running?"}`                        |
+
+4. The TS API checks every event against its schema before passing it on; anything unexpected becomes an `error` event.
+
+## Memory and saves stay on the server
+
+- Each conversation's memory (step 6) lives in the Python process (`app/assistant/conversations.py`),
+  keyed by the conversation id. The browser never sends history, so it can't plant fake earlier
+  messages. The newest 50 conversations are kept; a restart forgets them, like quitting the terminal chat.
+- A proposed write (step 7) also stays on the server. The page shows the preview with **Confirm** and
+  **Cancel**; clicking sends only the key. The server saves exactly what it showed, and extra fields
+  sent by the browser are ignored.
+- Confirm is disabled after one click. A double click or a retry sends the same key, and
+  `confirm_write` runs it once. A failed save answers 503 and keeps the key, so Confirm again retries it.
+- Tool results can hold note text. They go to your own page, never to the logs.
+
+## Baseline: the 30 tool-choice questions
+
+Run on a Mac with `qwen2.5:3b`:
+
+```
+uv run --env-file .env python -m app.assistant.tool_choice --save eval/assistant/results/baseline.json
+```
+
+| Metric                        | Baseline      |
+| ----------------------------- | ------------- |
+| Right tools                   | 25/30 (83%)   |
+| Seconds per question          | 3.7           |
+| LLM calls per question        | 2.1           |
+| Crashed runs                  | 0             |
+
+| Group  | Right |
+| ------ | ----- |
+| none   | 4/5   |
+| calc   | 6/6   |
+| search | 7/7   |
+| ask    | 6/7   |
+| multi  | 2/5   |
+
+### The 5 misses
+
+| Case      | Question                                                                     | Expected                   | Got           | Why it matters                          |
+| --------- | ---------------------------------------------------------------------------- | -------------------------- | ------------- | --------------------------------------- |
+| `none-4`  | Thanks, that helped!                                                         | no tool                    | `searchNotes` | 7.4 s spent searching for a thank-you   |
+| `ask-2`   | What caused my knee pain?                                                    | `askNotes`                 | `searchNotes` | a list of notes instead of an answer    |
+| `multi-1` | Find my ankle notes and tell me if the doctor mentioned rest                 | `searchNotes`, `askNotes`  | `searchNotes` | stopped after the first half            |
+| `multi-2` | Show my shoulder notes and tell me what caused the injury                    | `searchNotes`, `askNotes`  | `searchNotes` | stopped after the first half            |
+| `multi-4` | Find my most severe knee note and tell me how many points above 5 it is      | `searchNotes`, `calculator`| `searchNotes` | did the subtraction in its head         |
+
+Multi-tool questions are the weak spot (2/5): the 3B model tends to call one tool and answer.
+
+Bad arguments are the other cost. In 4 of the 30 runs the model sent invalid arguments and got the
+error back (step 5):
+
+- `calc-6` fixed them and called again (3 LLM calls).
+- `multi-3` needed 4 tries and 6 LLM calls (13.4 s).
+- `search-3` used only 2 LLM calls, so after the failed `searchNotes` call the model answered without a
+  search result. `multi-5` (3 calls) may be the same for `calculator`.
+
+So 25/30 is slightly generous: the score counts a tool as used even when its call failed. If both are
+counted as misses, it is 23/30 (77%). The run file doesn't keep each step's status; the Trace UI shows
+it as a red `error` step.
+
+The full run, one row per case, is in `eval/assistant/results/baseline.json` (ids, tool names and
+numbers only). The hybrid router step is measured against these numbers.

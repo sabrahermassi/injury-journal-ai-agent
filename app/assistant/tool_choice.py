@@ -8,10 +8,17 @@ and ended with an answer.
 Prints ids, tool names and numbers only: never answers or note text.
 
     uv run --env-file .env python -m app.assistant.tool_choice
+    uv run --env-file .env python -m app.assistant.tool_choice --save eval/assistant/results/baseline.json
+
+--save also writes the run to a JSON file (step 8, the baseline): ids, tools and numbers only, like
+the printout, so later steps (the hybrid router) can be compared against it.
 """
 
+import argparse
 import json
+import os
 import time
+from datetime import date
 from dataclasses import dataclass
 from pathlib import Path
 
@@ -85,7 +92,34 @@ def summarize(rows: list[Row]) -> Summary:
     )
 
 
-def main() -> None:
+GROUPS = ("none", "calc", "search", "ask", "multi")
+
+
+def results(rows: list[Row], summary: Summary) -> dict[str, object]:
+    """The run as JSON: no question text, no answers, nothing from the notes."""
+    return {
+        "date": date.today().isoformat(),
+        "model": os.environ.get("LLM_MODEL"),
+        "right": summary.right,
+        "total": summary.total,
+        "right_percent": round(100 * summary.right / summary.total, 1),
+        "average_seconds": round(summary.average_seconds, 2),
+        "average_model_calls": None if summary.average_model_calls is None else round(summary.average_model_calls, 2),
+        "crashed_runs": summary.errors,
+        "groups": {kind: [sum(r.right for r in group), len(group)]
+                   for kind in GROUPS if (group := [r for r in rows if r.case.id.startswith(kind + "-")])},
+        "cases": [
+            {"id": row.case.id, "expected": sorted(row.case.expected), "used": sorted(row.used), "right": row.right,
+             "seconds": round(row.seconds, 2), "model_calls": row.model_calls, "stop_reason": row.stop_reason}
+            for row in rows
+        ],
+    }
+
+
+def main(argv: list[str] | None = None) -> None:
+    parser = argparse.ArgumentParser(description="Run the 30 tool-choice cases through the agent.")
+    parser.add_argument("--save", type=Path, help="also write the results to this JSON file")
+    args = parser.parse_args(argv)
     rows = []
     for case in load_cases():
         row = run_case(case)
@@ -103,10 +137,14 @@ def main() -> None:
     print(f"Average seconds: {summary.average_seconds:.1f}")
     calls = "n/a" if summary.average_model_calls is None else f"{summary.average_model_calls:.1f}"
     print(f"Average model calls (finished runs only): {calls}")
-    for kind in ("none", "calc", "search", "ask", "multi"):
+    for kind in GROUPS:
         group = [row for row in rows if row.case.id.startswith(kind + "-")]
         print(f"  {kind:7} {sum(row.right for row in group)}/{len(group)}")
     print("\n" + json.dumps({"right": right, "total": len(rows)}))
+    if args.save:
+        args.save.parent.mkdir(parents=True, exist_ok=True)
+        args.save.write_text(json.dumps(results(rows, summary), indent=2) + "\n", encoding="utf-8")
+        print(f"Saved to {args.save}")
 
 
 if __name__ == "__main__":

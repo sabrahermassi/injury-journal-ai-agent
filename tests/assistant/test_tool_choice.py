@@ -1,6 +1,8 @@
 """The tool-choice test set is well formed, and the scoring is right. The real run needs Ollama."""
 
+import json
 from collections import Counter
+from pathlib import Path
 
 import pytest
 
@@ -103,9 +105,27 @@ def test_main_prints_the_totals(monkeypatch: pytest.MonkeyPatch, capsys: pytest.
     ]
     monkeypatch.setattr(tool_choice, "run_agent", fake_agent)
     monkeypatch.setattr(tool_choice, "load_cases", lambda: cases)
-    tool_choice.main()
+    tool_choice.main([])
     out = capsys.readouterr().out
     assert "Right tools: 2/3 (67%)" in out
     assert "Crashed runs (model calls unknown): 1" in out
     assert "Average model calls (finished runs only): 1.5" in out
     assert "MISS calc-1" in out and "? calls error" in out
+
+
+def test_save_writes_ids_tools_and_numbers_only(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> None:
+    cases = [
+        Case(id="search-1", question="show my knee notes", expected=["searchNotes"]),
+        Case(id="none-1", question="hi", expected=[]),
+    ]
+    monkeypatch.setattr(tool_choice, "run_agent", fake_agent)
+    monkeypatch.setattr(tool_choice, "load_cases", lambda: cases)
+    monkeypatch.setenv("LLM_MODEL", "qwen2.5:3b")
+    saved = tmp_path / "results" / "baseline.json"
+    tool_choice.main(["--save", str(saved)])
+
+    data = json.loads(saved.read_text(encoding="utf-8"))
+    assert (data["model"], data["right"], data["total"], data["right_percent"]) == ("qwen2.5:3b", 2, 2, 100.0)
+    assert data["groups"] == {"none": [1, 1], "search": [1, 1]}
+    assert [case["id"] for case in data["cases"]] == ["search-1", "none-1"]
+    assert "knee" not in saved.read_text(encoding="utf-8")  # no question text

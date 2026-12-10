@@ -1,0 +1,413 @@
+{
+  "date": "2026-12-10",
+  "model": "qwen2.5:3b",
+  "right": 25,
+  "total": 30,
+  "right_percent": 83.3,
+  "average_seconds": 3.67,
+  "average_model_calls": 2.07,
+  "crashed_runs": 0,
+  "groups": {
+    "none": [
+      4,
+      5
+    ],
+    "calc": [
+      6,
+      6
+    ],
+    "search": [
+      7,
+      7
+    ],
+    "ask": [
+      6,
+      7
+    ],
+    "multi": [
+      2,
+      5
+    ]
+  },
+  "cases": [
+    {
+      "id": "none-1",
+      "expected": [],
+      "used": [],
+      "right": true,
+      "seconds": 3.28,
+      "model_calls": 1,
+      "stop_reason": "answered"
+    },
+    {
+      "id": "none-2",
+      "expected": [],
+      "used": [],
+      "right": true,
+      "seconds": 0.45,
+      "model_calls": 1,
+      "stop_reason": "answered"
+    },
+    {
+      "id": "none-3",
+      "expected": [],
+      "used": [],
+      "right": true,
+      "seconds": 0.68,
+      "model_calls": 1,
+      "stop_reason": "answered"
+    },
+    {
+      "id": "none-4",
+      "expected": [],
+      "used": [
+        "searchNotes"
+      ],
+      "right": false,
+      "seconds": 7.35,
+      "model_calls": 2,
+      "stop_reason": "answered"
+    },
+    {
+      "id": "none-5",
+      "expected": [],
+      "used": [],
+      "right": true,
+      "seconds": 0.22,
+      "model_calls": 1,
+      "stop_reason": "answered"
+    },
+    {
+      "id": "calc-1",
+      "expected": [
+        "calculator"
+      ],
+      "used": [
+        "calculator"
+      ],
+      "right": true,
+      "seconds": 1.25,
+      "model_calls": 2,
+      "stop_reason": "answered"
+    },
+    {
+      "id": "calc-2",
+      "expected": [
+        "calculator"
+      ],
+      "used": [
+        "calculator"
+      ],
+      "right": true,
+      "seconds": 1.51,
+      "model_calls": 2,
+      "stop_reason": "answered"
+    },
+    {
+      "id": "calc-3",
+      "expected": [
+        "calculator"
+      ],
+      "used": [
+        "calculator"
+      ],
+      "right": true,
+      "seconds": 1.18,
+      "model_calls": 2,
+      "stop_reason": "answered"
+    },
+    {
+      "id": "calc-4",
+      "expected": [
+        "calculator"
+      ],
+      "used": [
+        "calculator"
+      ],
+      "right": true,
+      "seconds": 2.09,
+      "model_calls": 2,
+      "stop_reason": "answered"
+    },
+    {
+      "id": "calc-5",
+      "expected": [
+        "calculator"
+      ],
+      "used": [
+        "calculator"
+      ],
+      "right": true,
+      "seconds": 1.83,
+      "model_calls": 2,
+      "stop_reason": "answered"
+    },
+    {
+      "id": "calc-6",
+      "expected": [
+        "calculator"
+      ],
+      "used": [
+        "calculator"
+      ],
+      "right": true,
+      "seconds": 2.46,
+      "model_calls": 3,
+      "stop_reason": "answered"
+    },
+    {
+      "id": "search-1",
+      "expected": [
+        "searchNotes"
+      ],
+      "used": [
+        "searchNotes"
+      ],
+      "right": true,
+      "seconds": 6.04,
+      "model_calls": 2,
+      "stop_reason": "answered"
+    },
+    {
+      "id": "search-2",
+      "expected": [
+        "searchNotes"
+      ],
+      "used": [
+        "searchNotes"
+      ],
+      "right": true,
+      "seconds": 7.36,
+      "model_calls": 2,
+      "stop_reason": "answered"
+    },
+    {
+      "id": "search-3",
+      "expected": [
+        "searchNotes"
+      ],
+      "used": [
+        "searchNotes"
+      ],
+      "right": true,
+      "seconds": 1.34,
+      "model_calls": 2,
+      "stop_reason": "answered"
+    },
+    {
+      "id": "search-4",
+      "expected": [
+        "searchNotes"
+      ],
+      "used": [
+        "searchNotes"
+      ],
+      "right": true,
+      "seconds": 9.64,
+      "model_calls": 2,
+      "stop_reason": "answered"
+    },
+    {
+      "id": "search-5",
+      "expected": [
+        "searchNotes"
+      ],
+      "used": [
+        "searchNotes"
+      ],
+      "right": true,
+      "seconds": 7.26,
+      "model_calls": 2,
+      "stop_reason": "answered"
+    },
+    {
+      "id": "search-6",
+      "expected": [
+        "searchNotes"
+      ],
+      "used": [
+        "searchNotes"
+      ],
+      "right": true,
+      "seconds": 2.91,
+      "model_calls": 2,
+      "stop_reason": "answered"
+    },
+    {
+      "id": "search-7",
+      "expected": [
+        "searchNotes"
+      ],
+      "used": [
+        "searchNotes"
+      ],
+      "right": true,
+      "seconds": 0.77,
+      "model_calls": 2,
+      "stop_reason": "answered"
+    },
+    {
+      "id": "ask-1",
+      "expected": [
+        "askNotes"
+      ],
+      "used": [
+        "askNotes"
+      ],
+      "right": true,
+      "seconds": 7.23,
+      "model_calls": 2,
+      "stop_reason": "answered"
+    },
+    {
+      "id": "ask-2",
+      "expected": [
+        "askNotes"
+      ],
+      "used": [
+        "searchNotes"
+      ],
+      "right": false,
+      "seconds": 4.24,
+      "model_calls": 2,
+      "stop_reason": "answered"
+    },
+    {
+      "id": "ask-3",
+      "expected": [
+        "askNotes"
+      ],
+      "used": [
+        "askNotes"
+      ],
+      "right": true,
+      "seconds": 2.34,
+      "model_calls": 2,
+      "stop_reason": "answered"
+    },
+    {
+      "id": "ask-4",
+      "expected": [
+        "askNotes"
+      ],
+      "used": [
+        "askNotes"
+      ],
+      "right": true,
+      "seconds": 2.5,
+      "model_calls": 2,
+      "stop_reason": "answered"
+    },
+    {
+      "id": "ask-5",
+      "expected": [
+        "askNotes"
+      ],
+      "used": [
+        "askNotes"
+      ],
+      "right": true,
+      "seconds": 3.46,
+      "model_calls": 2,
+      "stop_reason": "answered"
+    },
+    {
+      "id": "ask-6",
+      "expected": [
+        "askNotes"
+      ],
+      "used": [
+        "askNotes"
+      ],
+      "right": true,
+      "seconds": 2.15,
+      "model_calls": 2,
+      "stop_reason": "answered"
+    },
+    {
+      "id": "ask-7",
+      "expected": [
+        "askNotes"
+      ],
+      "used": [
+        "askNotes"
+      ],
+      "right": true,
+      "seconds": 3.28,
+      "model_calls": 2,
+      "stop_reason": "answered"
+    },
+    {
+      "id": "multi-1",
+      "expected": [
+        "askNotes",
+        "searchNotes"
+      ],
+      "used": [
+        "searchNotes"
+      ],
+      "right": false,
+      "seconds": 1.88,
+      "model_calls": 2,
+      "stop_reason": "answered"
+    },
+    {
+      "id": "multi-2",
+      "expected": [
+        "askNotes",
+        "searchNotes"
+      ],
+      "used": [
+        "searchNotes"
+      ],
+      "right": false,
+      "seconds": 4.05,
+      "model_calls": 2,
+      "stop_reason": "answered"
+    },
+    {
+      "id": "multi-3",
+      "expected": [
+        "askNotes",
+        "searchNotes"
+      ],
+      "used": [
+        "askNotes",
+        "searchNotes"
+      ],
+      "right": true,
+      "seconds": 13.43,
+      "model_calls": 6,
+      "stop_reason": "answered"
+    },
+    {
+      "id": "multi-4",
+      "expected": [
+        "calculator",
+        "searchNotes"
+      ],
+      "used": [
+        "searchNotes"
+      ],
+      "right": false,
+      "seconds": 2.27,
+      "model_calls": 2,
+      "stop_reason": "answered"
+    },
+    {
+      "id": "multi-5",
+      "expected": [
+        "calculator",
+        "searchNotes"
+      ],
+      "used": [
+        "calculator",
+        "searchNotes"
+      ],
+      "right": true,
+      "seconds": 5.8,
+      "model_calls": 3,
+      "stop_reason": "answered"
+    }
+  ]
+}
