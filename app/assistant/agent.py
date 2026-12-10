@@ -139,6 +139,8 @@ StopReason = Literal["answered", "max_steps", "time_budget", "empty_reply", "nee
 
 # Step 11: the validator. Plain code checks the final answer; the model repairs what failed.
 MAX_REPAIRS = 2  # repair rounds per run: after that the user gets FAILED_CHECK, not the unchecked answer
+# Repairs have their own limit and don't use up MAX_STEPS: in the baseline, calc-4 needed 5 calls for
+# its tools, one repair took the 6th, and the run stopped at max_steps instead of answering.
 NUMBER = re.compile(r"\d+(?:\.\d+)?")
 LIST_MARKER = re.compile(r"^\s*\d+[.)]\s", re.MULTILINE)  # "1. " in a numbered list is not a claim
 CLAIMS_SAVED = re.compile(
@@ -149,7 +151,7 @@ CLAIMS_SAVED = re.compile(
 RAW_CALL = re.compile(r'^\s*(?:```(?:json)?\s*)?\{\s*"(?:name|function|tool)"\s*:|<tool_call>', re.IGNORECASE)
 REPAIR = (
     "Your answer failed these checks:\n{problems}\n"
-    "Write the answer again and fix only these. If you need a number, get it with a tool."
+    "Write the answer again and fix only these. Use only numbers from the tool results and messages above."
 )
 FAILED_CHECK = (
     "I couldn't give an answer that passed my checks, so I won't guess. "
@@ -175,7 +177,7 @@ def check_answer(answer: str, grounding: str) -> list[str]:
     if missing:
         shown_numbers = ", ".join(f"{n:g}" for n in missing)
         problems.append(f"These numbers are not in the user's messages or any tool result: {shown_numbers}. "
-                        "Remove them, or get them with a tool.")
+                        "Remove them, or use a number from the tool results.")
     return problems
 Event = dict[str, Any]
 EventFn = Callable[[Event], None]
@@ -378,7 +380,7 @@ def run_agent(
     repairs = 0  # answers sent back to the model by the validator (step 11)
     started = clock()
 
-    while result.model_calls < max_steps:
+    while result.model_calls - repairs < max_steps:  # at most max_steps + MAX_REPAIRS model calls
         if clock() - started > time_budget:
             result.stop_reason = "time_budget"
             return result

@@ -646,3 +646,20 @@ def test_numbers_from_before_a_pause_count_as_grounded() -> None:
     assert paused is not None
     result = run_agent("push-ups", chat=FakeModel(text("That is 8 push-ups.")), resume=paused)
     assert result.stop_reason == "answered"
+
+
+def test_repairs_do_not_use_up_the_step_limit() -> None:
+    """Baseline calc-4: the tools used every step, then the repair round hit max_steps instead of answering."""
+    from app.assistant.agent import MAX_REPAIRS
+
+    tools = [tool_call("calculator", a=i, op="+", b=1) for i in range(MAX_STEPS - 1)]
+    answers = [text("The answer is 99.") for _ in range(MAX_REPAIRS)] + [text(f"The answer is {MAX_STEPS - 1}.")]
+    result = run_agent("Add them up", chat=FakeModel(*tools, *answers))
+    assert result.stop_reason == "answered" and result.model_calls == MAX_STEPS - 1 + MAX_REPAIRS + 1
+
+
+def test_the_repair_message_does_not_invite_new_tool_calls() -> None:
+    """Baseline multi-5: "get it with a tool" sent the model into 18 failed askDatabase calls."""
+    from app.assistant.agent import REPAIR
+
+    assert "tool results and messages above" in REPAIR and "with a tool" not in REPAIR

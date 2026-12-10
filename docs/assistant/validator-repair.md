@@ -24,15 +24,18 @@ The model writes the answer. Plain code checks it (`check_answer` in `app/assist
 1. The model gives a final answer. The validator runs.
 2. Passed: the user gets the answer.
 3. Failed: the model gets the exact problems as a message ("These numbers are not in the user's
-   messages or any tool result: 7, 10. Remove them, or get them with a tool.") and writes the answer
-   again. The validator runs again.
+   messages or any tool result: 7, 10. Remove them, or use a number from the tool results.") and writes the answer
+   again, using only numbers from the tool results and messages it already has. The validator runs
+   again. The message does not invite new tool calls: an earlier wording ("get it with a tool") sent
+   the model into 18 failed askDatabase calls in the baseline (multi-5).
 4. At most `MAX_REPAIRS = 2` repairs. Still failing: `stop_reason = "failed_check"` and the fixed
    answer "I couldn't give an answer that passed my checks, so I won't guess." The unchecked text is
    never shown.
 
 Our own repair message quotes the bad numbers, so it is not counted as grounding. Otherwise the second
-round would pass by reading its own error. Repair rounds are model calls: MAX_STEPS and the time
-budget still bound the whole run.
+round would pass by reading its own error. Repair rounds have their own limit and don't use up
+MAX_STEPS (calc-4 needed all 6 steps for its tools, then hit the limit on its repair). A run makes at
+most MAX_STEPS + MAX_REPAIRS model calls, and the time budget still bounds it.
 
 ## Where it shows
 
@@ -47,5 +50,5 @@ budget still bound the whole run.
 - Only digits are checked: "three notes" is not.
 - A number that appears anywhere in the grounding passes, even if the model attached it to the wrong
   thing ("6/10" from one note said about another).
-- Counting is still the model's weak spot. A failed count is sent back with "get it with a tool", which
-  points it at askDatabase.
+- Counting is still the model's weak spot. A made-up count fails the check and, after the repairs,
+  ends in the fixed answer: ask "how many ..." questions so the model picks askDatabase from the start.
