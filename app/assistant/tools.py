@@ -42,6 +42,9 @@ class Tool:
     writes: bool = False  # True for tools that change data: they run only after the user confirms (step 7)
     # A read that sometimes needs the user's OK first (step 9): given the checked arguments, True = ask.
     confirm_if: Callable[[Any], bool] | None = None
+    # Step 12: the result holds text someone else wrote (note text, rows from the journal). Anyone who
+    # can get text into a note can hide instructions in it, so the agent labels these results as data.
+    untrusted: bool = False
 
 
 class ToolRegistry:
@@ -162,7 +165,7 @@ class SearchNotesArgs(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
     query: str = Field(min_length=1, max_length=1_000, description="What to look for, in plain words")
-    body_part: str | None = Field(default=None, description="Only notes about this body part, for example knee")
+    body_part: str | None = Field(default=None, max_length=100, description="Only notes about this body part, for example knee")
     min_severity: int | None = Field(default=None, ge=1, le=10, description="Only notes with at least this severity, 1 to 10")
 
 
@@ -197,6 +200,7 @@ SEARCH_NOTES = Tool(
     ),
     args_model=SearchNotesArgs,
     run=search_notes,
+    untrusted=True,
 )
 
 
@@ -224,6 +228,7 @@ ASK_NOTES = Tool(
     ),
     args_model=AskNotesArgs,
     run=ask_notes,
+    untrusted=True,
 )
 
 
@@ -311,8 +316,11 @@ REMEMBER_FACT = Tool(
 class AskDatabaseArgs(BaseModel):
     model_config = ConfigDict(extra="forbid")
     sql: str = Field(min_length=1, max_length=2_000, description=f"One PostgreSQL SELECT query on {SCHEMA}")
+    # Optional: qwen2.5:3b often leaves it out and retries the same call until the step limit. Left out
+    # means unsure, so the user sees the SQL and decides: the safe side, never a silent guess of "high".
     confidence: Literal["high", "low"] = Field(
-        description="high if the query surely answers the question, low if you are unsure what the user means"
+        default="low",
+        description="high if the query surely answers the question, low if you are unsure what the user means",
     )
 
 
@@ -330,6 +338,7 @@ ASK_DATABASE = Tool(
     ),
     args_model=AskDatabaseArgs,
     run=ask_database,
+    untrusted=True,
     confirm_if=lambda args: args.confidence == "low",  # unsure: show the SQL and let the user decide
 )
 

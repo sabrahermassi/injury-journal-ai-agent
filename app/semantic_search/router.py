@@ -1,7 +1,10 @@
+from typing import Annotated
+
 from fastapi import APIRouter, HTTPException
-from pydantic import BaseModel, Field, ValidationError
+from pydantic import Field, ValidationError
 
 from app.core.env import require_env
+from app.core.request_limits import StrictRequest
 from app.semantic_search.extraction.extract import extract
 from app.semantic_search.extraction.schema import Injury
 from app.semantic_search.index import IndexSummary, index_and_save
@@ -12,16 +15,19 @@ from app.semantic_search.store import load
 router = APIRouter(tags=["semantic search"])
 
 
-class ExtractRequest(BaseModel):
-    note: str = Field(min_length=1)
+Note = Annotated[str, Field(min_length=1, max_length=20_000)]  # the same limit as POST /notes
 
 
-class IndexRequest(BaseModel):
-    notes: list[str] = Field(min_length=1)
+class ExtractRequest(StrictRequest):
+    note: Note
 
 
-class SearchRequest(BaseModel):
-    query: str = Field(min_length=1)
+class IndexRequest(StrictRequest):
+    notes: list[Note] = Field(min_length=1, max_length=100)
+
+
+class SearchRequest(StrictRequest):
+    query: str = Field(min_length=1, max_length=1_000)
     filters: SearchFilters | None = None
     top_k: int = Field(default=5, ge=1, le=50)
     min_score: float = Field(default=MIN_SCORE, ge=-1, le=1)

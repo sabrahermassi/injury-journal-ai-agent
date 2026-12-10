@@ -446,6 +446,16 @@ def test_an_unsure_query_waits_for_the_user_and_shows_the_sql() -> None:
                              "It only reads. Confirm to run it.")
 
 
+def test_a_query_without_a_confidence_is_treated_as_unsure() -> None:
+    """qwen2.5:3b often leaves confidence out. That is no longer an error loop: it waits for the user."""
+    ran: list[str] = []
+    model = FakeModel(tool_call("askDatabase", sql="SELECT count(*) FROM journal WHERE body_part = 'knee'"))
+    result = run_agent("How many knee notes do I have?", database_registry(ran), chat=model)
+
+    assert ran == [] and result.stop_reason == "needs_confirmation" and result.model_calls == 1
+    assert result.pending is not None and result.pending.arguments["confidence"] == "low"
+
+
 def test_ask_user_pauses_and_the_reply_resumes_the_same_run() -> None:
     """Step 10: a missing detail is asked, not guessed. The reply goes on from where the run stopped."""
     model = FakeModel(tool_call("askUser", question="Which injury do you mean?"))

@@ -1,6 +1,6 @@
 from datetime import date
 
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, ConfigDict, Field
 
 from app.core.embed import embed_query
 from app.core.similarity import cosine_similarity
@@ -13,7 +13,9 @@ MIN_SCORE = 0.54
 
 
 class SearchFilters(BaseModel):
-    body_part: str | None = None
+    model_config = ConfigDict(extra="forbid")  # a misspelled filter is an error, not silently no filter
+
+    body_part: str | None = Field(default=None, max_length=100)
     min_severity: int | None = Field(default=None, ge=1, le=10)
     date_from: date | None = None
     date_to: date | None = None

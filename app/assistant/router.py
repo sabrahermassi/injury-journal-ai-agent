@@ -28,6 +28,7 @@ from app.assistant.chat import LEFT_PENDING, NOT_RUN, NOT_SAVED, recall
 from app.assistant.conversations import Conversation, Conversations, Proposal
 from app.assistant.writes import confirm_write
 from app.core.model_call import ModelUnavailableError
+from app.core.request_limits import StrictRequest
 
 logger = logging.getLogger(__name__)
 
@@ -38,7 +39,7 @@ MAX_TRACE_CHARS = 2000  # a tool result longer than this is cut in the trace (th
 FAILED = "The assistant failed. Try again."
 
 
-class AssistantRequest(BaseModel):
+class AssistantRequest(StrictRequest):
     conversation_id: UUID
     question: str = Field(min_length=1, max_length=2000, pattern=r"\S")
 
@@ -48,7 +49,7 @@ class AssistantRequest(BaseModel):
         return reject_nul(question)
 
 
-class ConfirmRequest(BaseModel):
+class ConfirmRequest(StrictRequest):
     conversation_id: UUID
     key: UUID
     decision: Literal["confirm", "cancel"]

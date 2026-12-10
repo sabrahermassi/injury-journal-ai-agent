@@ -1,0 +1,255 @@
+{
+  "AskRequest": {
+    "$defs": {
+      "SearchFilters": {
+        "additionalProperties": false,
+        "properties": {
+          "body_part": {
+            "anyOf": [
+              {
+                "maxLength": 100,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Body Part"
+          },
+          "date_from": {
+            "anyOf": [
+              {
+                "format": "date",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Date From"
+          },
+          "date_to": {
+            "anyOf": [
+              {
+                "format": "date",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Date To"
+          },
+          "min_severity": {
+            "anyOf": [
+              {
+                "maximum": 10,
+                "minimum": 1,
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Min Severity"
+          }
+        },
+        "title": "SearchFilters",
+        "type": "object"
+      }
+    },
+    "additionalProperties": false,
+    "properties": {
+      "filters": {
+        "anyOf": [
+          {
+            "$ref": "#/$defs/SearchFilters"
+          },
+          {
+            "type": "null"
+          }
+        ],
+        "default": null
+      },
+      "question": {
+        "maxLength": 1000,
+        "minLength": 1,
+        "pattern": "\\S",
+        "title": "Question",
+        "type": "string"
+      },
+      "top_k": {
+        "default": 5,
+        "maximum": 20,
+        "minimum": 1,
+        "title": "Top K",
+        "type": "integer"
+      }
+    },
+    "required": [
+      "question"
+    ],
+    "title": "RetrieveRequest",
+    "type": "object"
+  },
+  "AssistantRequest": {
+    "additionalProperties": false,
+    "properties": {
+      "conversation_id": {
+        "format": "uuid",
+        "title": "Conversation Id",
+        "type": "string"
+      },
+      "question": {
+        "maxLength": 2000,
+        "minLength": 1,
+        "pattern": "\\S",
+        "title": "Question",
+        "type": "string"
+      }
+    },
+    "required": [
+      "conversation_id",
+      "question"
+    ],
+    "title": "AssistantRequest",
+    "type": "object"
+  },
+  "ConfirmRequest": {
+    "additionalProperties": false,
+    "properties": {
+      "conversation_id": {
+        "format": "uuid",
+        "title": "Conversation Id",
+        "type": "string"
+      },
+      "decision": {
+        "enum": [
+          "confirm",
+          "cancel"
+        ],
+        "title": "Decision",
+        "type": "string"
+      },
+      "key": {
+        "format": "uuid",
+        "title": "Key",
+        "type": "string"
+      }
+    },
+    "required": [
+      "conversation_id",
+      "key",
+      "decision"
+    ],
+    "title": "ConfirmRequest",
+    "type": "object"
+  },
+  "SearchRequest": {
+    "$defs": {
+      "SearchFilters": {
+        "additionalProperties": false,
+        "properties": {
+          "body_part": {
+            "anyOf": [
+              {
+                "maxLength": 100,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Body Part"
+          },
+          "date_from": {
+            "anyOf": [
+              {
+                "format": "date",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Date From"
+          },
+          "date_to": {
+            "anyOf": [
+              {
+                "format": "date",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Date To"
+          },
+          "min_severity": {
+            "anyOf": [
+              {
+                "maximum": 10,
+                "minimum": 1,
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Min Severity"
+          }
+        },
+        "title": "SearchFilters",
+        "type": "object"
+      }
+    },
+    "additionalProperties": false,
+    "properties": {
+      "filters": {
+        "anyOf": [
+          {
+            "$ref": "#/$defs/SearchFilters"
+          },
+          {
+            "type": "null"
+          }
+        ],
+        "default": null
+      },
+      "min_score": {
+        "default": 0.54,
+        "maximum": 1,
+        "minimum": -1,
+        "title": "Min Score",
+        "type": "number"
+      },
+      "query": {
+        "maxLength": 1000,
+        "minLength": 1,
+        "title": "Query",
+        "type": "string"
+      },
+      "top_k": {
+        "default": 5,
+        "maximum": 50,
+        "minimum": 1,
+        "title": "Top K",
+        "type": "integer"
+      }
+    },
+    "required": [
+      "query"
+    ],
+    "title": "SearchRequest",
+    "type": "object"
+  }
+}
