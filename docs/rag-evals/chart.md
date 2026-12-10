@@ -29,15 +29,17 @@ The point of the chart: **hybrid only stays if it beats both baselines.**
 
 ```bash
 uv run --env-file .env python -m app.rag_evals.compare --modes bm25 vector hybrid weighted-0.7+minilm --save final
-uv run --env-file .env python -m app.rag_evals.judge --mode bm25 --limit 20
-uv run --env-file .env python -m app.rag_evals.judge --mode vector --limit 20
-uv run --env-file .env python -m app.rag_evals.judge --mode hybrid --limit 20
-uv run --env-file .env python -m app.rag_evals.judge --mode weighted-0.7+minilm --limit 20   # already done in step 10
+uv run --env-file .env python -m app.rag_evals.judge --mode bm25 --judge-model qwen2.5:3b --limit 20
+uv run --env-file .env python -m app.rag_evals.judge --mode vector --judge-model qwen2.5:3b --limit 20
+uv run --env-file .env python -m app.rag_evals.judge --mode hybrid --judge-model qwen2.5:3b --limit 20
+uv run --env-file .env python -m app.rag_evals.judge --mode weighted-0.7+minilm --judge-model qwen2.5:3b --limit 20   # already done in step 10
 uv run python -m app.rag_evals.chart --results final
 ```
 
 The last command saves `docs/rag-evals/results.png` and prints the table. Paste the table into [results.md](results.md).
 
 - `--limit 20` judges the first 20 questions per mode, the same 20 as step 10, so all four modes are judged on the same questions. The footnote says "20 questions judged".
-- Each `judge` run overwrites `eval/rag_evals/results/judge-<mode>-<judge model>.json`, so the chart uses the latest run for each mode. It reads the qwen2.5:3b judge's files; `--judge-model` picks another judge.
+- Each `judge` run overwrites `eval/rag_evals/results/judge-<mode>-<judge model>.json`, so the chart uses the latest run for each mode. It reads the qwen2.5:3b judge's files; pass the same `--judge-model` to `judge` and `chart` to use another judge.
+- The chart refuses a results file saved with a `--k` other than 5, because its labels say "top 5".
+- A mode whose answers got no valid verdict from the judge has no faithfulness bar (not a 0% bar).
 - The chart only reads saved files: no database, no model.

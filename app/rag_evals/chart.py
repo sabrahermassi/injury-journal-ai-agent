@@ -60,6 +60,11 @@ def collect(
 ) -> list[ModeScores]:
     """The four scores per mode. A score that hasn't been measured yet is None (no bar)."""
     results = load_results(results_dir / f"{results_name}.json")
+    if results.k != 5:
+        raise ValueError(
+            f"{results_name}.json was saved with k={results.k}, but the chart shows top-5 scores. "
+            "Save it again without --k (the default is 5)."
+        )
     rows = []
     for mode in MODES:
         retrieval = results.modes.get(mode)
@@ -71,11 +76,18 @@ def collect(
             mode=mode,
             hit_rate=retrieval.hit_rate if retrieval else None,
             mrr=retrieval.mrr if retrieval else None,
-            faithfulness=judged.faithfulness if judged else None,
+            faithfulness=measured_faithfulness(judged),
             answer_relevance=judged.answer_relevance if judged else None,
             judged=judged.questions if judged else None,
         ))
     return rows
+
+
+def measured_faithfulness(judged: JudgeSummary | None) -> float | None:
+    """The judge saves 0.0 when no answer got a valid verdict; that is "not measured", not 0%."""
+    if judged is None or not any(c.answered and c.faithful is not None for c in judged.cases):
+        return None
+    return judged.faithfulness
 
 
 def draw(rows: list[ModeScores]) -> Figure:
@@ -137,7 +149,10 @@ def main() -> None:
     parser.add_argument("--judge-model", default=DEFAULT_JUDGE_MODEL, help="whose judge files to read")
     parser.add_argument("--out", type=Path, default=CHART_PATH)
     args = parser.parse_args()
-    rows = collect(args.results, judge_model=args.judge_model)
+    try:
+        rows = collect(args.results, judge_model=args.judge_model)
+    except ValueError as error:
+        parser.error(str(error))
     draw(rows).savefig(args.out)
     print(f"Saved {args.out}\n")
     print(format_table(rows))

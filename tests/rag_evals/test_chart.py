@@ -1,5 +1,6 @@
 from pathlib import Path
 
+import pytest
 from matplotlib.figure import Figure
 
 from app.rag_evals.chart import (
@@ -11,7 +12,9 @@ from app.rag_evals.chart import (
     judge_path,
 )
 from app.rag_evals.compare import ModeResult, Results
-from app.rag_evals.judge import JudgeSummary
+from app.rag_evals.judge import JudgedCase, JudgeSummary
+
+VALID = JudgedCase(case_id="g001", answered=True, faithful=True, relevant=True)
 
 
 def mode(hit_rate: float, mrr: float) -> ModeResult:
@@ -25,7 +28,7 @@ def write_inputs(directory: Path) -> None:
     )
     (directory / "final.json").write_text(results.model_dump_json(), encoding="utf-8")
     judged = JudgeSummary(mode="hybrid", judge_model="qwen2.5:3b", run_id="j", questions=80, answered=60,
-                          faithfulness=0.9, answer_relevance=0.7, cases=[])
+                          faithfulness=0.9, answer_relevance=0.7, cases=[VALID])
     (directory / "judge-hybrid-qwen2.5-3b.json").write_text(judged.model_dump_json(), encoding="utf-8")
 
 
@@ -70,3 +73,29 @@ def test_footnote_says_how_many_were_judged_and_what_is_missing() -> None:
     assert footnote(rows) == (
         "Faithfulness and answer relevance: 20 questions judged.  No bar = not measured yet: BM25."
     )
+
+
+def test_collect_rejects_results_saved_with_another_k(tmp_path: Path) -> None:
+    results = Results(created="2026-12-07T00:00:00+00:00", k=10, filters=False, modes={"bm25": mode(0.9, 0.7)})
+    (tmp_path / "ten.json").write_text(results.model_dump_json(), encoding="utf-8")
+    with pytest.raises(ValueError, match="k=10"):
+        collect("ten", tmp_path)
+
+
+@pytest.mark.parametrize(
+    ("cases", "expected"),
+    [
+        ([JudgedCase(case_id="g001", answered=True, faithful=None, relevant=True)], None),  # no valid verdict
+        ([JudgedCase(case_id="g001", answered=False, faithful=None, relevant=False)], None),  # all refused
+        ([JudgedCase(case_id="g001", answered=True, faithful=False, relevant=True)], 0.0),  # measured 0%: kept
+    ],
+)
+def test_faithfulness_is_missing_unless_some_answer_was_judged(
+    tmp_path: Path, cases: list[JudgedCase], expected: float | None
+) -> None:
+    write_inputs(tmp_path)
+    judged = JudgeSummary(mode="hybrid", judge_model="qwen2.5:3b", run_id="j", questions=1, answered=1,
+                          faithfulness=0.0, answer_relevance=1.0, cases=cases)
+    (tmp_path / "judge-hybrid-qwen2.5-3b.json").write_text(judged.model_dump_json(), encoding="utf-8")
+    hybrid = next(r for r in collect("final", tmp_path) if r.mode == "hybrid")
+    assert hybrid.faithfulness == expected

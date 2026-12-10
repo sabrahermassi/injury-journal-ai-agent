@@ -197,7 +197,9 @@ From A to B: **4 fixed · 0 broke** · 7 ranked higher · 12 ranked lower · 57 
 
 ```bash
 uv run --env-file .env python -m app.rag_evals.compare --modes bm25 vector hybrid weighted-0.7+minilm --save final
-uv run --env-file .env python -m app.rag_evals.judge --mode <bm25, vector, hybrid> --limit 20
+uv run --env-file .env python -m app.rag_evals.judge --mode bm25 --judge-model qwen2.5:3b --limit 20
+uv run --env-file .env python -m app.rag_evals.judge --mode vector --judge-model qwen2.5:3b --limit 20
+uv run --env-file .env python -m app.rag_evals.judge --mode hybrid --judge-model qwen2.5:3b --limit 20
 uv run python -m app.rag_evals.chart --results final
 ```
 
@@ -216,6 +218,6 @@ Hybrid (RRF) beats both baselines: **on hit rate yes, on MRR no** (0.73 against 
 
 Final choice: **weighted 0.7 + MiniLM**, because it beats both baselines and hybrid on both retrieval scores (99% hit rate against 90% for vector, MRR 0.81 against 0.76), its answers are the most faithful, and it costs about 0.2 s per question once MiniLM is loaded (177 ms average here).
 
-- **Better search did not clearly give better answers.** Faithfulness and relevance differ by 1 to 3 answers out of 20 between modes (each answer is 5%), which is within noise for 20 questions. Relevance is even one answer lower for the final pipeline (80% against 85%).
-- **The answer step is the limit now, not search.** In every mode, the 3B model fails its own quote check on 2 to 4 of 20 questions and refuses; those refusals count as not relevant. A better answer model or prompt would move these scores more than more search work.
+- **Better search did not clearly give better answers.** Faithfulness counts only answered questions: 16 of 17 for BM25 and hybrid, 15 of 18 for vector, 16 of 16 for the final pipeline. Relevance counts all 20 questions (each one is 5%): 17, 15, 17 and 16 of 20. The gaps are 1 to 3 answers, which is within noise for 20 questions. Relevance is even one answer lower for the final pipeline (80% against 85%).
+- **The answer step is the limit now, not search.** In every mode, the 3B model refuses 2 to 4 of 20 questions, either after failing its quote check twice or by replying "not found". Those refusals count as not relevant. A better answer model or prompt would move these scores more than more search work.
 - The first 20 golden questions are all keyword questions, where BM25 is already strong (93%), so the judged sample favours BM25. Paraphrase questions, where vector and MiniLM help most, were not judged.
