@@ -6,6 +6,7 @@ readme = "README.md"
 requires-python = ">=3.12"
 dependencies = [
     "fastapi[standard]>=0.164.0",
+    "matplotlib>=3.11.2",
     "ollama>=0.6.3",
     "pandas>=3.1.2",
     "pgvector>=0.5.1",
