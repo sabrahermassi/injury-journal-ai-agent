@@ -316,8 +316,11 @@ REMEMBER_FACT = Tool(
 class AskDatabaseArgs(BaseModel):
     model_config = ConfigDict(extra="forbid")
     sql: str = Field(min_length=1, max_length=2_000, description=f"One PostgreSQL SELECT query on {SCHEMA}")
+    # Optional: qwen2.5:3b often leaves it out and retries the same call until the step limit. Left out
+    # means unsure, so the user sees the SQL and decides: the safe side, never a silent guess of "high".
     confidence: Literal["high", "low"] = Field(
-        description="high if the query surely answers the question, low if you are unsure what the user means"
+        default="low",
+        description="high if the query surely answers the question, low if you are unsure what the user means",
     )
 
 
