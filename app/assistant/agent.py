@@ -51,6 +51,7 @@ from concurrent.futures import ThreadPoolExecutor
 from concurrent.futures import TimeoutError as ToolTimeoutError
 from dataclasses import dataclass, field
 from typing import Any, Literal
+from urllib.parse import urlsplit
 
 from ollama import Message
 from pydantic import ValidationError
@@ -189,11 +190,20 @@ def numbers(text: str) -> set[float]:
 
 
 def site(link: str) -> str | None:
-    """The host of a web link, lowercase and without www.: "https://www.Example.com/a?b" -> "example.com"."""
+    """The host of a web link, lowercase and without www.: "https://www.Example.com/a?b" -> "example.com".
+    Read with a URL parser, not by splitting text: in "https://example.com:x@evil.example/" the real host is
+    evil.example. A link with a user name or password before the host, or one that doesn't parse, has no
+    site we trust (None), so it is only allowed if the user typed the whole link."""
     if not re.match(r"(?:https?://|www\.)", link, re.IGNORECASE):
         return None  # an email address or an image
-    host = re.sub(r"^https?://", "", link, flags=re.IGNORECASE)
-    host = re.split(r"[/?#:]", host, maxsplit=1)[0].lower()
+    url = link if re.match(r"https?://", link, re.IGNORECASE) else f"http://{link}"
+    try:
+        parts = urlsplit(url)
+        host, _ = parts.hostname, parts.port  # .port raises ValueError for a port that isn't a number
+    except ValueError:
+        return None
+    if not host or "@" in parts.netloc or "\\" in parts.netloc:
+        return None
     return host.removeprefix("www.") or None
 
 
@@ -436,7 +446,7 @@ def run_agent(
         result.steps.append(step)
         # the model sees note text labeled as data; the step, the trace and the checks keep the raw result
         content = step.result
-        if step.status == "ran" and is_untrusted(registry, step.tool):
+        if step.status in ("ran", "repeated") and is_untrusted(registry, step.tool):  # a repeat holds it too
             content = DATA_LABEL + content + end_of_data(said)
         result.messages.append({"role": "tool", "tool_name": step.tool, "content": content})
         emit({"type": "tool", "tool": step.tool, "arguments": step.arguments, "result": step.result,
