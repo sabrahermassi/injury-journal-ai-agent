@@ -598,7 +598,7 @@ def test_an_answer_with_grounded_numbers_passes() -> None:
 def test_a_made_up_number_is_sent_back_and_repaired() -> None:
     events: list[dict[str, Any]] = []
     model = FakeModel(text("Your knee pain was 7/10."), text("Your knee pain was high, but no note gives a number."))
-    result = run_agent("How bad was my knee?", chat=model, on_event=events.append)
+    result = run_agent("How bad was it?", chat=model, on_event=events.append)  # not about the notes: no tool needed
 
     assert result.stop_reason == "answered" and result.model_calls == 2
     assert result.answer == "Your knee pain was high, but no note gives a number."
@@ -734,10 +734,13 @@ def test_other_messages_may_be_answered_without_a_tool(question: str) -> None:
     assert result.stop_reason == "answered" and result.model_calls == 1
 
 
-def test_the_reminder_is_sent_once() -> None:
-    model = FakeModel(text("You have 3 knee notes."), text("You have some knee notes."))
-    result = run_agent("How many knee notes do I have?", search_registry([]), chat=model)
-    assert result.stop_reason == "answered" and result.answer == "You have some knee notes."
+def test_a_question_about_the_notes_never_gets_an_answer_without_a_tool() -> None:
+    """UI retest: reminded twice, the model still answered from memory, wrongly. No tool, no answer."""
+    from app.assistant.agent import FAILED_CHECK, MAX_REPAIRS
+
+    model = FakeModel(*[text("Your knee, 2 out of 10.") for _ in range(MAX_REPAIRS + 1)])
+    result = run_agent("Which injury hurt the most?", search_registry([]), chat=model)
+    assert result.stop_reason == "failed_check" and result.answer == FAILED_CHECK
 
 
 def test_the_database_example_does_not_push_a_filter() -> None:
@@ -755,8 +758,8 @@ def test_sql_in_an_answer_needs_a_real_query() -> None:
 
     events: list[dict[str, Any]] = []
     fake = "SQL: SELECT body_part, severity FROM journal ORDER BY severity DESC LIMIT 1\n1 row:\nnull | 9"
-    model = FakeModel(text(fake), text("I can check that with a query."))
+    model = FakeModel(text(fake), tool_call("searchNotes", query="pain"), text("Note 7: severity 2."))
     result = run_agent("Which injury hurt the most?", search_registry([]), chat=model,
                        history=[{"role": "user", "content": "On March 9 my knee hurt."}], on_event=events.append)
 
-    assert MADE_UP_SQL in events[1]["problems"] and result.answer == "I can check that with a query."
+    assert MADE_UP_SQL in events[1]["problems"] and result.answer == "Note 7: severity 2."

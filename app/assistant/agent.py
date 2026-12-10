@@ -524,8 +524,9 @@ def run_agent(
             if SHOWS_SQL.search(draft) and not any(s.tool == "askDatabase" and s.status == "ran" for s in result.steps):
                 problems.insert(0, MADE_UP_SQL)
             if needs_tool and not result.steps:
+                # every round, not once. UI retest: reminded twice, the model still answered "Which injury hurt
+                # the most?" from memory, wrongly. With no tool, the user gets FAILED_CHECK, never a guess.
                 problems.insert(0, NO_TOOL_SQL if COUNTS_OR_RANKS.search(said) else NO_TOOL)
-                needs_tool = False  # once: if the model still answers without a tool, the other checks decide
             emit({"type": "check", "round": repairs + 1, "problems": problems})
             if not problems:
                 result.answer = draft
