@@ -28,13 +28,12 @@ flowchart TB
     end
 
     subgraph P3["P3 RAG Evals"]
-        P3A["BM25"]
-        P3B["Fusion"]
-        P3C["Rerank"]
-        P3D["Metrics"]
-        P3A --> P3B
-        P3B --> P3C
-        P3C --> P3D
+        P3L["Query log"]
+        P3G["Golden set"]
+        P3B["Fusion + rerank"]
+        P3D["Metrics + judge"]
+        P3G --> P3B
+        P3B --> P3D
     end
 
     subgraph P4["P4 Assistant"]
@@ -62,7 +61,7 @@ flowchart TB
     P4 -->|tools| P1
     P4 -->|tools| P2
     P1 -->|filters| P2
-    P3 -->|improves| P2
+    P3 -->|measures| P2
     P1 --> OL
     P2 --> OL
     P2 --> DB
@@ -72,7 +71,8 @@ flowchart TB
 - **React UI → TS API**: the only public entry. The TS API checks every request and calls the Python AI service.
 - **P4 Assistant** is what you talk to: a router sends clear questions straight to search or ask; the tool loop handles the rest. Its tools are P1 search, P2 ask, read-only SQL, a calculator, and saves that need your Confirm. Every answer is checked in code.
 - **MCP server**: Claude Desktop can use the three read tools on your Mac. It can't save anything.
-- **P2 Ask Notes** answers questions from your notes with citations, using P1's filters, and P3's better retrieval.
+- **P2 Ask Notes** answers questions from your notes with citations, using P1's filters. Every question is written to P3's query log (ids and numbers only).
+- **P3 RAG Evals** measures P2's retrieval on 80 golden questions. Its best pipeline (weighted fusion + MiniLM rerank: 99% hit rate vs 90% for vector) runs in the evals only so far; `/ask` still uses vector search.
 - **Ollama** runs the models locally; **Postgres + pgvector** stores notes, chunks and vectors.
 
 ## The projects
