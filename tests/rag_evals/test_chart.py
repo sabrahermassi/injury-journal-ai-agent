@@ -11,8 +11,8 @@ from app.rag_evals.chart import (
     format_table,
     judge_path,
 )
-from app.rag_evals.compare import ModeResult, Results
 from app.rag_evals.judge import JudgedCase, JudgeSummary
+from app.rag_evals.results import ModeResult, Results
 
 VALID = JudgedCase(case_id="g001", answered=True, faithful=True, relevant=True)
 

@@ -88,6 +88,32 @@ flowchart TB
 
 Each project's README explains how it works, its files, and its own commands.
 
+## Project 3 results
+
+**Live demo:** _add your Streamlit link here_. It compares search configurations question by question, using test notes only ([how it's deployed](docs/rag-evals/deploy.md)).
+
+![Results chart: hit rate, MRR, faithfulness and answer relevance for each search mode](docs/rag-evals/results.png)
+
+| Mode                  | Hit rate@5 | MRR  | Faithfulness | Answer relevance |
+| --------------------- | ---------- | ---- | ------------ | ---------------- |
+| BM25                  | 0.78       | 0.64 | 0.94         | 0.85             |
+| Vector                | 0.90       | 0.76 | 0.83         | 0.75             |
+| Hybrid (RRF)          | 0.91       | 0.73 | 0.94         | 0.85             |
+| Weighted 0.7 + MiniLM | 0.99       | 0.81 | 1.00         | 0.80             |
+
+Hit rate@5 and MRR: 80 golden questions over 20 test notes, top 5. Faithfulness and answer relevance: the first 20 questions, judged by qwen2.5:3b.
+
+**Chosen pipeline: weighted 0.7 + MiniLM** (weighted fusion of BM25 and vector, then a MiniLM cross-encoder reranks the top 20 down to 5). It finds the right note for 99% of questions against 91% for hybrid, and broke none. Better search did not clearly give better answers on the judged sample: the 3B answer model is now the limit. Every step's numbers: [results.md](docs/rag-evals/results.md).
+
+**Run it:**
+
+```bash
+uv run --env-file .env python -m app.rag_evals.compare --modes bm25 vector hybrid weighted-0.7+minilm --save final
+uv run --env-file .env python -m app.rag_evals.judge --mode hybrid --judge-model qwen2.5:3b --limit 20   # once per mode
+uv run python -m app.rag_evals.chart --results final                    # draws the chart, prints this table
+uv run streamlit run app/rag_evals/ui.py                                # the demo, on http://localhost:8501
+```
+
 ## Folder structure
 
 ```

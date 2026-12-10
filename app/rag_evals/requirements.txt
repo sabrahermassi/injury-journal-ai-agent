@@ -1,0 +1,5 @@
+# Only for the online demo (Streamlit Community Cloud): the comparison page needs just these.
+# Locally, uv installs everything from pyproject.toml; keep these versions in step with uv.lock.
+streamlit==1.68.0
+pandas==3.1.2
+pydantic==2.14.3

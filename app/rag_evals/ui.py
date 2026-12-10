@@ -11,11 +11,10 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[2]))  # Streamlit runs this file as a script
 
-import pandas as pd  # noqa: E402
-import streamlit as st  # noqa: E402
+import pandas as pd
+import streamlit as st
 
-from app.rag_evals import comparison  # noqa: E402
-from app.rag_evals.golden import load_golden  # noqa: E402
+from app.rag_evals import comparison
 
 CHANGE_LABELS = {
     "fixed": "✅ fixed",
@@ -34,6 +33,10 @@ def shown_rank(position: int | None) -> str:
 st.set_page_config(page_title="RAG evals: compare", layout="wide")
 st.title("Compare two search configurations")
 st.caption("80 golden questions over 20 test notes. A question is a hit when a right passage is in the top 5.")
+
+if comparison.CHART_PATH.exists():
+    with st.expander("All modes at a glance (results chart)"):
+        st.image(str(comparison.CHART_PATH))
 
 configs = comparison.load_configs(comparison.RESULTS_DIR)
 if len(configs) < 2:
@@ -61,7 +64,7 @@ for column, label, result, other in ((left, label_a, a, None), (right, label_b, 
         delta_color="inverse",
     )
 
-rows = comparison.per_question(a, b, load_golden(comparison.GOLDEN_PATH))
+rows = comparison.per_question(a, b, comparison.load_questions())
 counts = comparison.count_changes(rows)
 st.markdown(
     f"**From A to B:** {counts['fixed']} fixed · {counts['broke']} broke · "

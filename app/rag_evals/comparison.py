@@ -8,16 +8,29 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import Literal
 
-from pydantic import ValidationError
+from pydantic import BaseModel, TypeAdapter, ValidationError
 
-from app.rag_evals.compare import CaseNumbers, ModeResult, Results, load_results
-from app.rag_evals.golden import GoldenCase
+from app.rag_evals.results import CaseNumbers, ModeResult, Results, load_results
 
 ROOT = Path(__file__).resolve().parents[2]  # the repository, wherever the app is started from
 RESULTS_DIR = ROOT / "eval" / "rag_evals" / "results"
 GOLDEN_PATH = ROOT / "eval" / "rag_evals" / "golden.json"
+CHART_PATH = ROOT / "docs" / "rag-evals" / "results.png"  # drawn by chart.py
 
 Change = Literal["fixed", "broke", "ranked higher", "ranked lower", "same"]
+
+
+class Question(BaseModel):
+    """The three fields of a golden case the page shows. (golden.py has the full model, but it pulls in
+    the database and model code, which the online page doesn't have.)"""
+
+    id: str
+    kind: str
+    question: str
+
+
+def load_questions(path: Path = GOLDEN_PATH) -> list[Question]:
+    return TypeAdapter(list[Question]).validate_json(path.read_text(encoding="utf-8"))
 
 
 def load_configs(results_dir: Path = RESULTS_DIR) -> dict[str, ModeResult]:
@@ -69,7 +82,7 @@ def rank(numbers: CaseNumbers | None) -> int | None:
     return round(1 / numbers.reciprocal_rank)
 
 
-def per_question(a: ModeResult, b: ModeResult, cases: list[GoldenCase]) -> list[Row]:
+def per_question(a: ModeResult, b: ModeResult, cases: list[Question]) -> list[Row]:
     """One row per golden question that either configuration ran."""
     rows = []
     for case in cases:
