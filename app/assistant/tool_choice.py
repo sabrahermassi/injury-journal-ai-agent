@@ -1,10 +1,13 @@
-"""The tool-choice test set: 30 questions, each labeled with the tools it needs.
+"""The tool-choice test set: 34 questions, each labeled with the tools it needs.
+
+The 4 write cases (step 8) check the model proposes addNote or rememberFact only when asked.
+A proposed write counts as a used tool; nothing is saved, the run stops at "needs_confirmation".
 
 Used three times in Project 4: here (step 4) to check the tools are chosen well, in the Trace UI
 step for the baseline numbers, and in the Hybrid router step to compare against.
 
 A case is right when the agent used exactly the expected set of tools (order and repeats ignored)
-and ended with an answer.
+and ended with an answer, or with a write proposal waiting for the user's confirm.
 Prints ids, tool names and numbers only: never answers or note text.
 
     uv run --env-file .env python -m app.assistant.tool_choice
@@ -40,16 +43,19 @@ def load_cases(path: Path = CASES_PATH) -> list[Case]:
 
 
 def tools_used(result: AgentResult) -> set[str]:
-    return {step.tool for step in result.steps}
+    """Every tool the model called, including a write it proposed and one refused for not being asked."""
+    used = {step.tool for step in result.steps}
+    return used | {result.pending.tool} if result.pending else used
 
 
 def is_right(case: Case, used: set[str], stop_reason: str = "answered") -> bool:
-    """Right = exactly the expected tools (order and repeats ignored) AND the run ended with an answer.
+    """Right = exactly the expected tools (order and repeats ignored) AND the run ended with an answer
+    (or a proposed write, waiting for the user's confirm).
 
     A run that used the right tool but gave up (max_steps, time_budget, empty_reply) is a miss:
     the user got no answer.
     """
-    return stop_reason == "answered" and used == set(case.expected)
+    return stop_reason in ("answered", "needs_confirmation") and used == set(case.expected)
 
 
 @dataclass
@@ -92,7 +98,7 @@ def summarize(rows: list[Row]) -> Summary:
     )
 
 
-GROUPS = ("none", "calc", "search", "ask", "multi")
+GROUPS = ("none", "calc", "search", "ask", "multi", "write")
 
 
 def results(rows: list[Row], summary: Summary) -> dict[str, object]:
@@ -117,7 +123,7 @@ def results(rows: list[Row], summary: Summary) -> dict[str, object]:
 
 
 def main(argv: list[str] | None = None) -> None:
-    parser = argparse.ArgumentParser(description="Run the 30 tool-choice cases through the agent.")
+    parser = argparse.ArgumentParser(description="Run the 34 tool-choice cases through the agent.")
     parser.add_argument("--save", type=Path, help="also write the results to this JSON file")
     args = parser.parse_args(argv)
     rows = []

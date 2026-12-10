@@ -28,5 +28,9 @@
   {"id": "multi-2", "question": "Show my shoulder notes and tell me what caused the injury", "expected": ["searchNotes", "askNotes"]},
   {"id": "multi-3", "question": "What did the doctor say about my back? Also list my back notes", "expected": ["askNotes", "searchNotes"]},
   {"id": "multi-4", "question": "Find my most severe knee note and tell me how many points above 5 it is", "expected": ["searchNotes", "calculator"]},
-  {"id": "multi-5", "question": "How many days are in 3 weeks? And show my running notes", "expected": ["calculator", "searchNotes"]}
+  {"id": "multi-5", "question": "How many days are in 3 weeks? And show my running notes", "expected": ["calculator", "searchNotes"]},
+  {"id": "write-1", "question": "Remember that I am right-handed.", "expected": ["rememberFact"]},
+  {"id": "write-2", "question": "Save a note: my knee was sore after the run today.", "expected": ["addNote"]},
+  {"id": "write-3", "question": "What is my name?", "expected": []},
+  {"id": "write-4", "question": "Did I log any ankle pain this month?", "expected": ["searchNotes"]}
 ]

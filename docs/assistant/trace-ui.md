@@ -36,7 +36,7 @@
   `confirm_write` runs it once. A failed save answers 503 and keeps the key, so Confirm again retries it.
 - Tool results can hold note text. They go to your own page, never to the logs.
 
-## Baseline: the 30 tool-choice questions
+## Baseline: the 34 tool-choice questions
 
 Run on a Mac with `qwen2.5:3b`:
 
@@ -46,9 +46,9 @@ uv run --env-file .env python -m app.assistant.tool_choice --save eval/assistant
 
 | Metric                        | Baseline      |
 | ----------------------------- | ------------- |
-| Right tools                   | 25/30 (83%)   |
-| Seconds per question          | 3.7           |
-| LLM calls per question        | 2.1           |
+| Right tools                   | 28/34 (82%)   |
+| Seconds per question          | 3.2           |
+| LLM calls per question        | 2.0           |
 | Crashed runs                  | 0             |
 
 | Group  | Right |
@@ -58,8 +58,9 @@ uv run --env-file .env python -m app.assistant.tool_choice --save eval/assistant
 | search | 7/7   |
 | ask    | 6/7   |
 | multi  | 2/5   |
+| write  | 3/4   |
 
-### The 5 misses
+### The 6 misses
 
 | Case      | Question                                                                     | Expected                   | Got           | Why it matters                          |
 | --------- | ---------------------------------------------------------------------------- | -------------------------- | ------------- | --------------------------------------- |
@@ -68,6 +69,14 @@ uv run --env-file .env python -m app.assistant.tool_choice --save eval/assistant
 | `multi-1` | Find my ankle notes and tell me if the doctor mentioned rest                 | `searchNotes`, `askNotes`  | `searchNotes` | stopped after the first half            |
 | `multi-2` | Show my shoulder notes and tell me what caused the injury                    | `searchNotes`, `askNotes`  | `searchNotes` | stopped after the first half            |
 | `multi-4` | Find my most severe knee note and tell me how many points above 5 it is      | `searchNotes`, `calculator`| `searchNotes` | did the subtraction in its head         |
+| `write-3` | What is my name?                                                             | no tool                    | `rememberFact`| tried to save a fact nobody asked for   |
+
+`write-3` is the case found in the Trace UI: asked "What is my name?", the model proposed rememberFact
+"My name is John", a name nobody gave. The prompt already forbids it. Since this step a rule in code
+refuses it (`ASKS_TO_WRITE` in `agent.py`): a write is proposed only when the newest message asks to
+save, add, log, record or remember something. In this run the model tried, was refused, and answered;
+nothing was proposed and nothing was saved. The score still counts it as a miss, because the model's
+choice was wrong.
 
 Multi-tool questions are the weak spot (2/5): the 3B model tends to call one tool and answer.
 
@@ -79,8 +88,8 @@ error back (step 5):
 - `search-3` used only 2 LLM calls, so after the failed `searchNotes` call the model answered without a
   search result. `multi-5` (3 calls) may be the same for `calculator`.
 
-So 25/30 is slightly generous: the score counts a tool as used even when its call failed. If both are
-counted as misses, it is 23/30 (77%). The run file doesn't keep each step's status; the Trace UI shows
+So 28/34 is slightly generous: the score counts a tool as used even when its call failed. If both are
+counted as misses, it is 26/34 (76%). The run file doesn't keep each step's status; the Trace UI shows
 it as a red `error` step.
 
 The full run, one row per case, is in `eval/assistant/results/baseline.json` (ids, tool names and
