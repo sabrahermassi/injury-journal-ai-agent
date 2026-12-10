@@ -24,6 +24,7 @@ import argparse
 import json
 import re
 import time
+import uuid
 from collections import Counter
 from collections.abc import Callable
 from dataclasses import asdict, dataclass, field
@@ -87,9 +88,12 @@ def load_golden(path: Path = GOLDEN_PATH) -> list[GoldenCase]:
     return [GoldenCase.model_validate(item) for item in json.loads(path.read_text(encoding="utf-8"))]
 
 
+ORDINAL = re.compile(r"(?<=\d)(?:st|nd|rd|th)\b")
+
+
 def matches(answer: str, expect: list[list[str]], forbid: list[str] | None = None) -> bool:
     """True when every group has at least one of its words in the answer, and no forbidden word is in it."""
-    text = answer.lower()
+    text = ORDINAL.sub("", answer.lower())  # "September 19th" counts as "September 19"; 119 still isn't 19
     if any(re.search(word_pattern(word), text) for word in forbid or []):
         return False
     return all(any(re.search(word_pattern(word), text) for word in group) for group in expect)
@@ -163,8 +167,8 @@ def cag_context(notes: list[str]) -> str:
     return "\n\n".join(f"Note {i}:\n{text}" for i, text in enumerate(notes, start=1))
 
 
-def run_cag(question: str, notes: list[str], call: Call) -> Outcome:
-    return answer_with("notes", cag_context(notes), question, call, Outcome())
+def run_cag(question: str, notes: list[str], call: Call, outcome: Outcome | None = None) -> Outcome:
+    return answer_with("notes", cag_context(notes), question, call, outcome or Outcome())
 
 
 # ---------- summary + notes: CAG with per-injury facts computed from the saved fields ----------
@@ -226,29 +230,34 @@ def summary_rows(user_id: str = SYNTHETIC_USER) -> list[tuple[date | None, str |
     return [(r[0], r[1], r[2]) for r in rows]
 
 
-def run_summary(question: str, notes: list[str], summary: str, call: Call) -> Outcome:
-    return answer_with("summary and notes", f"Summary:\n{summary}\n\nNotes:\n{cag_context(notes)}", question, call, Outcome())
+def run_summary(question: str, notes: list[str], summary: str, call: Call, outcome: Outcome | None = None) -> Outcome:
+    context = f"Summary:\n{summary}\n\nNotes:\n{cag_context(notes)}"
+    return answer_with("summary and notes", context, question, call, outcome or Outcome())
 
 
-def run_rag(question: str, call: Call, user_id: str = SYNTHETIC_USER) -> Outcome:
+def run_rag(question: str, call: Call, user_id: str = SYNTHETIC_USER, outcome: Outcome | None = None) -> Outcome:
+    outcome = outcome or Outcome()
     chunks = [c for c in retrieve(question, require_env("EMBED_MODEL"), None, TOP_K, user_id) if c.score >= MIN_SCORE]
     if not chunks:
-        return Outcome(answer="I could not find that in your notes.")  # no model call, like the app
+        outcome.answer = "I could not find that in your notes."  # no model call, like the app
+        return outcome
     context = "\n\n".join(f"Passage {i}:\n{c.text}" for i, c in enumerate(chunks, start=1))
-    return answer_with("passages", context, question, call, Outcome())
+    return answer_with("passages", context, question, call, outcome)
 
 
 class Search(Protocol):
     def search(self, question: str, top_k: int) -> list[RetrievedChunk]: ...
 
 
-def run_rag_best(question: str, call: Call, search: Search) -> Outcome:
+def run_rag_best(question: str, call: Call, search: Search, outcome: Outcome | None = None) -> Outcome:
     """Project 3's search. No 0.65 cutoff: the reranker's scores aren't cosine similarities."""
+    outcome = outcome or Outcome()
     chunks = search.search(question, TOP_K)
     if not chunks:
-        return Outcome(answer="I could not find that in your notes.")
+        outcome.answer = "I could not find that in your notes."
+        return outcome
     context = "\n\n".join(f"Passage {i}:\n{c.text}" for i, c in enumerate(chunks, start=1))
-    return answer_with("passages", context, question, call, Outcome())
+    return answer_with("passages", context, question, call, outcome)
 
 
 # Written from the step 1 results (rag-best won count, trend and none; cag won advice and value),
@@ -265,14 +274,16 @@ def pick_route(reply: str) -> str:
     return "cag" if re.search(r"read[_ ]all", reply, re.IGNORECASE) else "rag-best"
 
 
-def run_combo(question: str, call: Call, search: Search, notes: list[str]) -> Outcome:
+def run_combo(question: str, call: Call, search: Search, notes: list[str], outcome: Outcome | None = None) -> Outcome:
+    outcome = outcome or Outcome()
     messages = [{"role": "system", "content": ROUTE}, {"role": "user", "content": question}]
-    route = pick_route(call(messages))
-    outcome = run_cag(question, notes, call) if route == "cag" else run_rag_best(question, call, search)
-    outcome.calls += 1
+    reply = call(messages)
+    outcome.calls += 1  # counted now, so a failure in the answer step keeps it
     outcome.context_tokens += sent_tokens(messages)
-    outcome.route = route
-    return outcome
+    outcome.route = pick_route(reply)
+    if outcome.route == "cag":
+        return run_cag(question, notes, call, outcome)
+    return run_rag_best(question, call, search, outcome)
 
 
 def strip_fences(text: str) -> str:
@@ -281,23 +292,43 @@ def strip_fences(text: str) -> str:
     return (fenced.group(1) if fenced else text).strip()
 
 
-def run_select(model_sql: str, user_id: str = SYNTHETIC_USER) -> tuple[list[str], list[tuple[object, ...]]]:
-    """Run the model's SELECT on this user's notes only, read-only, with a time limit.
+# The model's SQL is untrusted: it could name the real notes in ways no word list catches
+# (U&"not\0065s" is notes). So it runs as a role that can read nothing but a temporary copy of the
+# chosen user's rows. The role is created once; it can't log in and has no other grants.
+EVAL_ROLE = "redesign_eval"
+MAKE_EVAL_ROLE = """DO $$ BEGIN
+    IF NOT EXISTS (SELECT FROM pg_roles WHERE rolname = 'redesign_eval') THEN
+        CREATE ROLE redesign_eval NOLOGIN;
+    END IF;
+    IF NOT pg_has_role(current_user, 'redesign_eval', 'MEMBER') THEN
+        EXECUTE format('GRANT redesign_eval TO %I', current_user);
+    END IF;
+END $$"""
+COPY_JOURNAL = (
+    "CREATE TEMP TABLE journal ON COMMIT DROP AS SELECT id, note_date, body_part, injury, cause, severity, text"
+    " FROM notes WHERE user_id = %s"
+)
 
-    The app's read-only role can only see your own notes (the journal view), so this eval puts its own
-    journal in front: a WITH journal AS (...) over the synthetic user's rows hides the real view.
+
+def run_select(model_sql: str, user_id: str = SYNTHETIC_USER) -> tuple[list[str], list[tuple[object, ...]]]:
+    """Run the model's SELECT on a copy of this user's notes only, as a role that can read nothing else.
+
+    In one transaction that is always rolled back: copy the user's rows into a temporary journal table,
+    let the eval role read it, switch to that role, run the query with a time limit. A query that names
+    any real table fails with "permission denied". only_journal() is a first, friendlier check.
     """
     model_sql = nulls_last(only_journal(clean(model_sql)))
-    query = psql.SQL(
-        "WITH journal AS (SELECT id, note_date, body_part, injury, cause, severity, text FROM notes"
-        " WHERE user_id = {user}) SELECT * FROM ({model}) AS q LIMIT {limit}"
-    ).format(user=psql.Literal(user_id), model=psql.SQL(model_sql), limit=ROW_LIMIT)
-    with connect(with_vectors=False) as conn:
-        conn.read_only = True
-        conn.execute("SET statement_timeout = 5000")
-        cursor = conn.execute(query)
-        columns = [c.name for c in cursor.description or []]
-        return columns, cursor.fetchall()
+    query = psql.SQL("SELECT * FROM ({model}) AS q LIMIT {limit}").format(model=psql.SQL(model_sql), limit=ROW_LIMIT)
+    with connect(with_vectors=False, read_limits=True) as conn:
+        conn.execute(MAKE_EVAL_ROLE)
+        conn.commit()
+        with conn.transaction(force_rollback=True):
+            conn.execute(COPY_JOURNAL, (user_id,))
+            conn.execute(psql.SQL("GRANT SELECT ON journal TO {}").format(psql.Identifier(EVAL_ROLE)))
+            conn.execute(psql.SQL("SET LOCAL ROLE {}").format(psql.Identifier(EVAL_ROLE)))
+            cursor = conn.execute(query)
+            columns = [c.name for c in cursor.description or []]
+            return columns, cursor.fetchall()
 
 
 def rows_text(columns: list[str], rows: list[tuple[object, ...]]) -> str:
@@ -310,7 +341,8 @@ OTHER_TABLES = re.compile(r"\b(notes|chunks|query_log|memory_facts|write_request
 
 
 def only_journal(model_sql: str) -> str:
-    """Refuse a query that names any table but journal (outside quoted text), so it can't reach your notes."""
+    """Refuse a query that names any table but journal (outside quoted text). A first, readable check: the
+    real guard is the eval role in run_select, because a name can be spelled in ways this misses."""
     if OTHER_TABLES.search(QUOTED.sub("''", model_sql)):
         raise UnsafeQueryError("only the journal view can be read")
     return model_sql
@@ -319,8 +351,8 @@ def only_journal(model_sql: str) -> str:
 Select = Callable[[str], tuple[list[str], list[tuple[object, ...]]]]
 
 
-def run_sql(question: str, call: Call, select: Select = run_select) -> Outcome:
-    outcome = Outcome()
+def run_sql(question: str, call: Call, select: Select = run_select, outcome: Outcome | None = None) -> Outcome:
+    outcome = outcome or Outcome()
     messages = [{"role": "system", "content": WRITE_SQL}, {"role": "user", "content": question}]
     for _ in (1, 2):  # one retry with the error, like the agent
         reply = call(messages)
@@ -359,12 +391,16 @@ class CaseResult:
     route: str | None = None
 
 
-def run_case(case: GoldenCase, strategy: str, run: Callable[[str], Outcome]) -> CaseResult:
+Run = Callable[[str, Outcome], Outcome]  # question, and the outcome to fill in as each step finishes
+
+
+def run_case(case: GoldenCase, strategy: str, run: Run) -> CaseResult:
     start = time.perf_counter()
+    outcome = Outcome()
     try:
-        outcome = run(case.question)
+        outcome = run(case.question, outcome)
     except Exception as error:  # noqa: BLE001  a crash counts as a wrong answer, and the run goes on
-        outcome = Outcome(error=type(error).__name__)
+        outcome.error = type(error).__name__  # calls, tokens and SQL from the steps that finished stay
     seconds = time.perf_counter() - start
     return CaseResult(case.id, case.kind, strategy, matches(outcome.answer, case.expect, case.forbid) and not outcome.error,
                       round(seconds, 2), outcome.calls, outcome.context_tokens, outcome.answer, outcome.error,
@@ -419,21 +455,21 @@ def main() -> None:
 
     print(f"{len(cases)} questions on {len(notes)} notes of {args.user} "
           f"(about {estimate_tokens(len(cag_context(notes))):,} tokens), model {model}")
-    def rag_best(question: str) -> Outcome:
+    def rag_best(question: str, outcome: Outcome) -> Outcome:
         assert best is not None  # made above whenever rag-best runs
-        return run_rag_best(question, call, best)
+        return run_rag_best(question, call, best, outcome)
 
-    def combo(question: str) -> Outcome:
+    def combo(question: str, outcome: Outcome) -> Outcome:
         assert best is not None
-        return run_combo(question, call, best, notes)
+        return run_combo(question, call, best, notes, outcome)
 
-    runs: dict[str, Callable[[str], Outcome]] = {
-        "rag": lambda q: run_rag(q, call, args.user),
+    runs: dict[str, Run] = {
+        "rag": lambda q, o: run_rag(q, call, args.user, o),
         "rag-best": rag_best,
         "combo": combo,
-        "cag": lambda q: run_cag(q, notes, call),
-        "sql": lambda q: run_sql(q, call, lambda query: run_select(query, args.user)),
-        "summary": lambda q: run_summary(q, notes, summary, call),
+        "cag": lambda q, o: run_cag(q, notes, call, o),
+        "sql": lambda q, o: run_sql(q, call, lambda query: run_select(query, args.user), o),
+        "summary": lambda q, o: run_summary(q, notes, summary, call, o),
     }
     results = []
     for strategy in strategies:
@@ -444,7 +480,8 @@ def main() -> None:
     print("\n" + "\n".join(report(results)))
     RESULTS_DIR.mkdir(parents=True, exist_ok=True)
     safe_model = re.sub(r"[^\w.-]", "-", model)
-    path = RESULTS_DIR / f"compare-{args.user}-{len(notes)}-notes-{safe_model}-{datetime.now().astimezone():%Y%m%d-%H%M}.json"
+    stamp = f"{datetime.now().astimezone():%Y%m%d-%H%M%S}-{uuid.uuid4().hex[:6]}"  # two runs in one second can't collide
+    path = RESULTS_DIR / f"compare-{args.user}-{len(notes)}-notes-{safe_model}-{stamp}.json"
     path.write_text(json.dumps([asdict(r) for r in results], indent=1, ensure_ascii=False), encoding="utf-8")
     print(f"Saved {path}")
 

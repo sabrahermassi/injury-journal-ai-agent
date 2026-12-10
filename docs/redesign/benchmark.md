@@ -34,6 +34,9 @@ The answer prompt is the same for all six: only what goes in the context changes
 - **Scoring:** keyword match. Every answer must contain the expected words, and none of the forbidden ones
   ("three times ... and once" is not 3). Generous: an answer can pass with the right words for the wrong
   reason.
+- **SQL safety:** the model's query runs as a database role that can read only a temporary copy of the
+  chosen user's rows, in a transaction that is always rolled back. A query naming the real notes fails with
+  "permission denied", however the name is spelled.
 - **Model:** qwen2.5:3b (the app's model) unless the run says 7B. Temperature 0. Each reply capped at
   512 tokens, 120 s timeout.
 
@@ -112,6 +115,7 @@ uv run --env-file .env python -m app.redesign.synthetic            # save the 80
 uv run --env-file .env python -m app.redesign.synthetic --truth    # the same notes with their true fields
 uv run --env-file .env python -m app.redesign.compare --only rag,rag-best,cag,sql,summary,combo
 uv run --env-file .env python -m app.redesign.compare --only sql,summary --user synthetic-truth
+ollama pull qwen2.5:7b                                                # once: the setup only pulls 3B
 uv run --env-file .env python -m app.redesign.compare --only cag --model qwen2.5:7b
 uv run python -m app.redesign.benchmark                            # rebuild benchmark-results.md
 ```

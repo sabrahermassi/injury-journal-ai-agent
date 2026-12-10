@@ -1,5 +1,9 @@
+import os
+import uuid
 from datetime import date
+from typing import Self
 
+import psycopg
 import pytest
 
 from app.ask_notes.retrieve import RetrievedChunk
@@ -130,11 +134,11 @@ def test_sql_gives_up_after_two_failures() -> None:
 def test_a_crash_is_a_wrong_answer_and_the_report_adds_up() -> None:
     case = GoldenCase(id="q1", kind="count", question="How many?", answer="3", expect=[["3"]])
 
-    def crash(question: str) -> Outcome:
+    def crash(question: str, outcome: Outcome) -> Outcome:
         raise RuntimeError("model down")
 
     bad = run_case(case, "rag", crash)
-    good = run_case(case, "cag", lambda q: Outcome(answer="3 times", calls=1, context_tokens=500))
+    good = run_case(case, "cag", lambda q, o: Outcome(answer="3 times", calls=1, context_tokens=500))
     assert (bad.correct, bad.error) == (False, "RuntimeError")
     assert good.correct
     lines = report([bad, good])
@@ -216,7 +220,7 @@ def test_ollama_call_caps_the_reply_and_the_wait(monkeypatch: pytest.MonkeyPatch
 def test_a_timed_out_call_counts_as_wrong_and_the_run_goes_on() -> None:
     case = compare.GoldenCase(id="q99", kind="count", question="How many?", answer="3", expect=[["3"]])
 
-    def stuck(question: str) -> compare.Outcome:
+    def stuck(question: str, outcome: compare.Outcome) -> compare.Outcome:
         raise TimeoutError
 
     result = compare.run_case(case, "sql", stuck)
@@ -335,3 +339,145 @@ def test_report_counts_the_routes() -> None:
 
     lines = compare.report([result("cag"), result("rag-best"), result("rag-best")])
     assert lines[-1] == "  routes: cag 1, rag-best 2"
+
+
+@pytest.mark.parametrize(("answer", "ok"), [
+    ("It was on September 19, 2021.", True),
+    ("It was on September 19th, 2021.", True),
+    ("It was on September 1st, 2021.", False),
+    ("It was on September 119, 2021.", False),
+])
+def test_ordinal_dates_match_without_loosening_numbers(answer: str, ok: bool) -> None:
+    assert compare.matches(answer, [["September 19"], ["2021"]]) is ok
+
+
+def test_a_failed_answer_keeps_the_sql_calls_and_tokens() -> None:
+    case = compare.GoldenCase(id="q1", kind="count", question="How many?", answer="3", expect=[["3"]])
+    replies = iter(["SELECT count(*) FROM journal"])
+
+    def call(messages: list[dict[str, str]]) -> str:
+        reply = next(replies, None)
+        if reply is None:
+            raise TimeoutError  # the answer call times out
+        return reply
+
+    def run(question: str, outcome: compare.Outcome) -> compare.Outcome:
+        return compare.run_sql(question, call, lambda query: (["count"], [(3,)]), outcome)
+
+    result = compare.run_case(case, "sql", run)
+    assert (result.correct, result.error, result.calls) == (False, "TimeoutError", 1)
+    assert result.context_tokens > 0 and result.sql == ["SELECT count(*) FROM journal"]
+
+
+def test_a_failed_combo_answer_keeps_the_routing_call() -> None:
+    case = compare.GoldenCase(id="q1", kind="advice", question="What helped?", answer="ice", expect=[["ice"]])
+
+    def call(messages: list[dict[str, str]]) -> str:
+        if messages[0]["content"] == compare.ROUTE:
+            return "read_all"
+        raise TimeoutError
+
+    def run(question: str, outcome: compare.Outcome) -> compare.Outcome:
+        return compare.run_combo(question, call, OnePassage(), ["note"], outcome)
+
+    result = compare.run_case(case, "combo", run)
+    assert (result.error, result.calls, result.route) == ("TimeoutError", 1, "cag")
+
+
+class FakeCursor:
+    def __init__(self, rows: list[tuple[object, ...]]) -> None:
+        self.rows = rows
+        self.description = [type("Column", (), {"name": "text"})()]
+
+    def fetchall(self) -> list[tuple[object, ...]]:
+        return self.rows
+
+
+class FakeConn:
+    """Records every statement and its parameters; returns the given rows."""
+
+    def __init__(self, rows: list[tuple[object, ...]]) -> None:
+        self.rows = rows
+        self.sent: list[tuple[str, object]] = []
+        self.read_only = False
+
+    def __enter__(self) -> Self:
+        return self
+
+    def __exit__(self, *args: object) -> None:
+        pass
+
+    def execute(self, query: object, params: object = None) -> FakeCursor:
+        text = query if isinstance(query, str) else query.as_string(None)  # type: ignore[attr-defined]
+        self.sent.append((text, params))
+        return FakeCursor(self.rows)
+
+    def commit(self) -> None:
+        self.sent.append(("COMMIT", None))
+
+    def transaction(self, force_rollback: bool = False) -> "FakeConn":
+        assert force_rollback  # nothing the eval does may stay in the database
+        return self
+
+
+def test_all_notes_and_summary_rows_read_only_the_chosen_user(monkeypatch: pytest.MonkeyPatch) -> None:
+    conn = FakeConn([("a note",)])
+    monkeypatch.setattr(compare, "connect", lambda **kwargs: conn)
+    assert compare.all_notes("synthetic-truth") == ["a note"]
+    conn.rows = [(date(2021, 4, 10), "lower back", 7)]
+    assert compare.summary_rows("synthetic-truth") == [(date(2021, 4, 10), "lower back", 7)]
+    assert [params for _, params in conn.sent] == [("synthetic-truth",), ("synthetic-truth",)]
+    assert all("WHERE user_id = %s" in sql for sql, _ in conn.sent)
+
+
+def test_run_rag_keeps_chunks_above_the_cutoff_and_asks_for_top_k(monkeypatch: pytest.MonkeyPatch) -> None:
+    asked: list[tuple[object, ...]] = []
+    strong, weak = passage(1).model_copy(update={"score": 0.9}), passage(2).model_copy(update={"score": 0.3})
+
+    def fake_retrieve(*args: object) -> list[RetrievedChunk]:
+        asked.append(args)
+        return [strong, weak]
+
+    sent: list[str] = []
+
+    def call(messages: list[dict[str, str]]) -> str:
+        sent.append(messages[0]["content"])
+        return "ok"
+
+    monkeypatch.setattr(compare, "retrieve", fake_retrieve)
+    monkeypatch.setenv("EMBED_MODEL", "nomic-embed-text")
+    assert compare.run_rag("Where?", call, "synthetic-truth").answer == "ok"
+    assert asked == [("Where?", "nomic-embed-text", None, compare.TOP_K, "synthetic-truth")]
+    assert "passage 1" in sent[0] and "passage 2" not in sent[0]
+
+
+def test_run_select_copies_one_user_and_switches_role_before_the_model_sql(monkeypatch: pytest.MonkeyPatch) -> None:
+    conn = FakeConn([("a note",)])
+    monkeypatch.setattr(compare, "connect", lambda **kwargs: conn)
+    columns, rows = compare.run_select("SELECT text FROM journal", "synthetic-truth")
+    assert (columns, rows) == (["text"], [("a note",)])
+    statements = [sql for sql, _ in conn.sent]
+    copy = next(i for i, sql in enumerate(statements) if sql.startswith("CREATE TEMP TABLE journal"))
+    role = statements.index('SET LOCAL ROLE "redesign_eval"')
+    model = next(i for i, sql in enumerate(statements) if "SELECT text FROM journal" in sql)
+    assert conn.sent[copy][1] == ("synthetic-truth",)
+    assert copy < role < model
+
+
+@pytest.mark.skipif(not os.environ.get("DATABASE_URL"), reason="needs DATABASE_URL (docker compose up -d)")
+def test_run_select_cannot_read_other_users_however_notes_is_spelled() -> None:
+    from app.ask_notes.setup_db import setup_db
+    from app.core.db import connect
+
+    setup_db()
+    mine, other = f"test-{uuid.uuid4()}", f"test-{uuid.uuid4()}"
+    with connect(with_vectors=False) as conn:
+        for user, text in ((mine, "mine"), (other, "not mine")):
+            conn.execute("INSERT INTO notes (user_id, content_hash, text) VALUES (%s, %s, %s)", (user, str(uuid.uuid4()), text))
+    try:
+        assert compare.run_select("SELECT text FROM journal", mine)[1] == [("mine",)]
+        with pytest.raises(psycopg.errors.InsufficientPrivilege):
+            compare.run_select('SELECT text FROM U&"not\\0065s"', mine)
+    finally:
+        with connect(with_vectors=False) as conn:
+            conn.execute("DELETE FROM notes WHERE user_id = ANY(%s)", ([mine, other],))
