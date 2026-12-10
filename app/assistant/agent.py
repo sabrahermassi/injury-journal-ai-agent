@@ -12,10 +12,13 @@ that guarantee it ends:
 - Empty replies: no text and no tool call is not an answer. The model is asked once to try again;
   a second empty reply stops the loop.
 
-Other tool errors (bad arguments, unknown tool, divide by zero) still raise: that is step 5.
+Tool errors never crash the loop (step 5). Bad arguments, an unknown tool name or a failing tool
+become the tool's result, so the model can read the error and try again. MAX_STEPS still bounds
+how often it can try.
 """
 
 import json
+import logging
 import sys
 import time
 from collections.abc import Callable, Mapping, Sequence
@@ -25,9 +28,12 @@ from dataclasses import dataclass, field
 from typing import Any, Literal
 
 from ollama import Message
+from pydantic import ValidationError
 
-from app.assistant.tools import ToolRegistry, default_registry
+from app.assistant.tools import ToolRegistry, UnknownToolError, default_registry
 from app.core import llm
+
+logger = logging.getLogger(__name__)
 
 MAX_STEPS = 6
 TIME_BUDGET_SECONDS = 90.0
@@ -48,6 +54,8 @@ EMPTY_NUDGE = "Your reply was empty. Call a tool or give your answer."
 
 ChatFn = Callable[[Sequence[Mapping[str, Any]], Sequence[Mapping[str, Any]] | None], Message]
 StopReason = Literal["answered", "max_steps", "time_budget", "empty_reply"]
+StepStatus = Literal["ran", "repeated", "timed_out", "error"]
+MAX_ERROR_CHARS = 300  # the model needs the gist, not a stack trace
 
 
 @dataclass
@@ -57,7 +65,7 @@ class ToolStep:
     tool: str
     arguments: dict[str, Any]
     result: str
-    status: Literal["ran", "repeated", "timed_out"]
+    status: StepStatus
     seconds: float
 
 
@@ -91,6 +99,20 @@ def run_with_timeout(run: Callable[[], str], seconds: float) -> str:
         return pool.submit(run).result(timeout=seconds)
     finally:
         pool.shutdown(wait=False, cancel_futures=True)
+
+
+def error_result(name: str, error: Exception) -> str:
+    """The text the model sees when a tool call fails, written so it can fix the call."""
+    if isinstance(error, UnknownToolError):
+        return f"Error: {error}. Call one of the available tools."
+    if isinstance(error, ValidationError):
+        problems = "; ".join(
+            f"{'.'.join(str(part) for part in problem['loc']) or 'arguments'}: {problem['msg']}"
+            for problem in error.errors()
+        )
+        return f"Error: invalid arguments for {name}: {problems[:MAX_ERROR_CHARS]}. Fix the arguments and call the tool again."
+    message = f"{type(error).__name__}: {error}"[:MAX_ERROR_CHARS]
+    return f"Error: the {name} tool failed: {message}"
 
 
 def run_agent(
@@ -144,7 +166,7 @@ def run_agent(
             tool_started = clock()
             if key in earlier:
                 content = f"You already called {name} with these arguments. The result was: {earlier[key]}"
-                status: Literal["ran", "repeated", "timed_out"] = "repeated"
+                status: StepStatus = "repeated"
             else:
                 try:
                     content = run_with_timeout(lambda: registry.run(name, arguments), tool_timeout)
@@ -153,6 +175,10 @@ def run_agent(
                 except ToolTimeoutError:
                     content = f"The {name} tool timed out after {tool_timeout:g} seconds. No result."
                     status = "timed_out"
+                except Exception as error:  # the model gets the error as the result; the loop goes on
+                    content = error_result(name, error)
+                    status = "error"
+                    logger.warning("tool %s returned an error to the model: %s", name, type(error).__name__)
             result.steps.append(ToolStep(name, arguments, content, status, round(clock() - tool_started, 3)))
             result.messages.append({"role": "tool", "tool_name": name, "content": content})
 
