@@ -51,12 +51,20 @@ def test_rewrite_searches_with_the_new_query(monkeypatch: pytest.MonkeyPatch) ->
     assert retriever.name == "hybrid+rewrite"
 
 
-@pytest.mark.parametrize("reply", ["not json", '{"query": ""}', '{"text": "x"}'])
+@pytest.mark.parametrize(
+    "reply", ["not json", '{"query": ""}', '{"text": "x"}', '{"query": "     "}', '{"passage": "          "}']
+)
 def test_invalid_replies_fall_back_to_the_question(monkeypatch: pytest.MonkeyPatch, reply: str) -> None:
     fake_model(monkeypatch, reply)
     assert rewrite_query("my question") == "my question"
     assert hyde_passage("my question") == "my question"
     assert multi_queries("my question") == ["my question"]
+
+
+def test_a_valid_reply_is_stripped(monkeypatch: pytest.MonkeyPatch) -> None:
+    fake_model(monkeypatch, json.dumps({"query": "  stitches  ", "passage": "  Got four stitches today.  "}))
+    assert rewrite_query("my question") == "stitches"
+    assert hyde_passage("my question") == "Got four stitches today."
 
 
 def test_multi_query_keeps_the_original_and_drops_repeats(monkeypatch: pytest.MonkeyPatch) -> None:

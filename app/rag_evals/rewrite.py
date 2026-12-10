@@ -13,7 +13,7 @@ An invalid model reply always falls back to searching with the original question
 
 import logging
 
-from pydantic import BaseModel, Field, ValidationError
+from pydantic import BaseModel, ConfigDict, Field, ValidationError
 
 from app.ask_notes.retrieve import RetrievedChunk
 from app.core.llm import chat
@@ -39,6 +39,8 @@ Return JSON only: {"passage": "..."}"""
 
 
 class RewriteReply(BaseModel):
+    # Strip before the length check: "     " is as useless as "", so it must fall back too.
+    model_config = ConfigDict(str_strip_whitespace=True)
     query: str = Field(min_length=3, max_length=500)
 
 
@@ -47,6 +49,7 @@ class MultiReply(BaseModel):
 
 
 class HydeReply(BaseModel):
+    model_config = ConfigDict(str_strip_whitespace=True)
     passage: str = Field(min_length=10, max_length=1_500)
 
 

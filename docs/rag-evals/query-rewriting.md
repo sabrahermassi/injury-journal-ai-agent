@@ -41,12 +41,14 @@ The modes above wrap hybrid (RRF), the course's original setup. The pipeline cho
 
 ```mermaid
 flowchart LR
-    Q["Question"] --> T["LLM changes it (rewrite / multi-query / HyDE)"]
-    T --> S["Weighted 0.7 top 20"]
-    S --> R["MiniLM rerank against the ORIGINAL question"]
+    Q["Question"] --> T["LLM changes it"]
+    T --> S["Weighted 0.7"]
+    S --> R["MiniLM rerank"]
     R --> K["Top 5"]
 ```
 
+- **LLM changes it**: rewrite, multi-query or HyDE.
+- **Weighted 0.7**: the step 7 search, top 20 candidates.
 - The changed question is only used for searching. MiniLM judges the 20 passages against what the user actually asked: a rewrite can drift from the meaning, and HyDE's passage is made up.
 - Modes: `weighted-0.7+rewrite+minilm`, `weighted-0.7+multi-query+minilm`, `weighted-0.7+hyde+minilm`. The baseline is `weighted-0.7+minilm` (step 8: 79 of 80).
 - With only 1 miss left, hit@5 can gain at most 1 question here. The point is to practise the techniques and measure their cost; they matter more on long documents, where questions and text differ more.
