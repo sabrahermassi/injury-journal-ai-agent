@@ -89,6 +89,34 @@ NOT_ASKED = (
     "{name} was not run: the user's newest message does not ask to save or remember anything. "
     "Answer their question instead."
 )
+# Step 10: asked only "Save a note.", the 3B model proposed "I hurt my ankle while playing basketball."
+# A note must use at least one real word the user typed or a tool returned in this run ("Add 6 and 2,
+# then save it" -> "8 push-ups"); the write words themselves don't count.
+WRITE_WORDS = frozenset(
+    "save add log record jot write down note notes remember keep mind don dont forget please this that it the "
+    "a an to of and for in on about my me i new".split()
+)
+NOT_SAID = (
+    "{name} was not run: the user has not said what to save, so this text would be made up. "
+    "Call askUser alone to ask what it should say."
+)
+# What our code asks when it refuses a made-up write. Seen on the page: told to call askUser, the 3B
+# model wrote "I will ask the user what note to save next." and stopped, so the code asks instead.
+WHAT_TO_SAVE = {"addNote": "What should the note say?", "rememberFact": "What should I remember?"}
+
+
+def words(text: str) -> set[str]:
+    """Lowercase words without the write words, cut to 4 letters so "hurts" matches "hurt"."""
+    return {w[:4] for w in re.findall(r"[a-z0-9]+", text.lower()) if w not in WRITE_WORDS}
+
+
+def said_it(arguments: Mapping[str, Any], said: str) -> bool:
+    """True if the text to save shares at least one real word with `said`: the user's messages and the
+    results of the tools that ran in this run."""
+    text = " ".join(str(v) for v in arguments.values() if isinstance(v, str))
+    return bool(words(text) & words(said))
+
+
 MAX_CLARIFICATIONS = 2  # questions to the user per run: a third one means the model should answer
 ASK_USER = "askUser"
 PAUSE_SECONDS = 600  # an unanswered question is dropped after 10 minutes
@@ -135,6 +163,7 @@ class PausedRun:
     messages: list[dict[str, Any]]  # the run's messages up to and including the askUser call
     asked: int  # clarifying questions asked in this run
     at: float = field(default_factory=time.monotonic)  # when the question was asked, for PAUSE_SECONDS
+    by_code: bool = False  # our code asked (a refused made-up note), not the model's askUser call
 
 
 def is_answer(reply: str) -> bool:
@@ -267,7 +296,9 @@ def run_agent(
     chat = chat or llm.chat_with_tools
     tools = registry.schemas()
     if resume is not None:
-        messages = [*resume.messages, {"role": "tool", "tool_name": ASK_USER, "content": f"The user answered: {question}"}]
+        answered = ({"role": "user", "content": question} if resume.by_code
+                    else {"role": "tool", "tool_name": ASK_USER, "content": f"The user answered: {question}"})
+        messages = [*resume.messages, answered]
         # the write check reads the earlier messages only when this reply really answers the question
         said = f"{resume.question}\n{question}" if is_answer(question) else question
         asked = resume.asked
@@ -342,6 +373,15 @@ def run_agent(
                     checked = registry.check(name, arguments)
                 except Exception as error:  # bad arguments go back to the model like any tool error
                     add_step(ToolStep(name, arguments, error_result(name, error), "error", 0.0))
+                    continue
+                ran = "\n".join(step.result for step in result.steps if step.status == "ran")
+                if writes and not said_it(arguments, f"{said}\n{ran}"):  # asked to save, never said what
+                    add_step(ToolStep(name, arguments, NOT_SAID.format(name=name), "error", 0.0))
+                    if call is calls[-1] and asked < MAX_CLARIFICATIONS:  # every call has its result: ask now
+                        result.paused = PausedRun(said, list(result.messages), asked + 1, by_code=True)
+                        result.answer = WHAT_TO_SAVE.get(name, "What exactly should I save?")
+                        result.stop_reason = "needs_clarification"
+                        return result
                     continue
                 result.pending = PendingWrite(name, checked.model_dump(), str(uuid.uuid4()), writes)
                 result.answer = confirmation_text(result.pending)

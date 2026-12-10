@@ -28,6 +28,12 @@ Rules, in code, not only in the prompt:
   This is the way out of a question you don't want to answer.
 - An unanswered question expires after 10 minutes (`PAUSE_SECONDS`).
 - If the resumed run fails (Ollama down), the question is kept, so retrying your answer still works.
+- A note or fact must use at least one real word you typed in this run, or a word a tool returned
+  ("Add 6 and 2, then save it" → "8 push-ups"). Words like save, note, add, my don't count. Seen on the
+  page: "Save a note." made the 3B model propose "I hurt my ankle while playing basketball." Now that is
+  refused, and the code itself asks "What should the note say?" (or "What should I remember?").
+  The model was told to call askUser but wrote "I will ask the user what note to save next." instead,
+  so code asks: no extra model call. Your reply goes on with the same run as a normal user message.
 - askUser must be the only tool call in its reply. Mixed with other calls, it gets a tool error and the
   other calls run, so every call has a result.
 - The prompt says: ask only when no tool can find the answer. Questions about the notes still go to the
