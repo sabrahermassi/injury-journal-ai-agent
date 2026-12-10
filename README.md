@@ -69,9 +69,9 @@ flowchart TB
 ```
 
 - **React UI → TS API**: the only public entry. The TS API checks every request and calls the Python AI service.
-- **P4 Assistant** is what you talk to: a router sends clear questions straight to search or ask; the tool loop handles the rest. Its tools are P1 search, P2 ask, read-only SQL, a calculator, and saves that need your Confirm. Every answer is checked in code.
-- **MCP server**: Claude Desktop can use the three read tools on your Mac. It can't save anything.
-- **P2 Ask Notes** answers questions from your notes with citations, using P1's filters. Every question is written to P3's query log (ids and numbers only).
+- **P4 Assistant** is what you talk to: a router sends clear questions straight to search or ask; the tool loop handles the rest. Its tools are P1 search, P2 ask, read-only SQL, a calculator, and saves that need your Confirm. Every answer the model writes is checked in code; a direct route returns the tool's output as is.
+- **MCP server**: Claude Desktop can use the three read tools on your Mac. It can't save anything. Its results, note quotes included, go to Anthropic's model; the web app stays local.
+- **P2 Ask Notes** answers questions from your notes with citations, using P1's filters. Every `/ask` question is written to P3's query log (ids and numbers only). The assistant's askNotes tool isn't logged there yet, and a failed log write drops the row, never the answer.
 - **P3 RAG Evals** measures P2's retrieval on 80 golden questions. Its best pipeline (weighted fusion + MiniLM rerank: 99% hit rate vs 90% for vector) runs in the evals only so far; `/ask` still uses vector search.
 - **Ollama** runs the models locally; **Postgres + pgvector** stores notes, chunks and vectors.
 
@@ -124,7 +124,7 @@ uv run streamlit run app/rag_evals/ui.py                                # the de
 
 Right tools came out the same in every run. The saved files (`baseline.json`, `hybrid.json`) hold one run each: agent alone 2.62 s and 1.98 calls, hybrid 1.74 s and 1.20 calls. The table averages 3 back-to-back runs of each mode; those runs weren't saved.
 
-Prompt injection: 6 of 7 counted cases pass; the one fail can change the answer's text, but can't save, pass on a link or run SQL. The misses that are left, the trade-offs and what's next: [docs/assistant](docs/assistant/README.md).
+Prompt injection: 6 of 7 counted cases pass; the one fail can change the answer's text, but can't save or run SQL. The misses that are left, the trade-offs and what's next: [docs/assistant](docs/assistant/README.md).
 
 **Run it:**
 
