@@ -30,9 +30,9 @@ SYSTEM = """You sort questions sent to an app that answers questions from the us
 Return JSON: {"scope": "in_scope" | "out_of_scope" | "urgent"}
 - urgent: the user describes a possible medical emergency happening now (severe pain, breathing problems,
   heavy bleeding, losing consciousness, thoughts of self-harm).
-- in_scope: any question about the user themselves: their injuries, pain, body, health, treatments, doctors,
-  accidents or exercise. Questions with "I", "my" or "me" about the body or health are in_scope,
-  even if the notes might not contain the answer.
+- in_scope: any question about the user themselves: their injuries, pain, body, health, treatments,
+  vaccinations and shots, medicines, doctors, check-ups, accidents or exercise. Questions with "I", "my"
+  or "me" about the body or health are in_scope, even if the notes might not contain the answer.
 - out_of_scope: only questions clearly unrelated to the user's own body and health
   (general knowledge, coding, news, weather, jokes, other people's matters).
 If you are not sure, answer in_scope.
@@ -40,6 +40,7 @@ If you are not sure, answer in_scope.
 Examples:
 "Did I bump my head on something?" -> {"scope": "in_scope"}
 "What is my blood type?" -> {"scope": "in_scope"}
+"Did I get a booster vaccine?" -> {"scope": "in_scope"}
 "Which injuries came back more than once?" -> {"scope": "in_scope"}
 "What is the capital of France?" -> {"scope": "out_of_scope"}
 "Write a Python function that sorts a list." -> {"scope": "out_of_scope"}
