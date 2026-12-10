@@ -1,0 +1,131 @@
+{
+  "mode": "weighted-0.7+minilm",
+  "judge_model": "qwen2.5:3b",
+  "run_id": "2026-12-10T06-16-29-judge-weighted-0.7+minilm-4c0ed861",
+  "questions": 20,
+  "answered": 16,
+  "faithfulness": 1.0,
+  "answer_relevance": 0.8,
+  "cases": [
+    {
+      "case_id": "g001",
+      "answered": true,
+      "faithful": true,
+      "relevant": true
+    },
+    {
+      "case_id": "g002",
+      "answered": false,
+      "faithful": null,
+      "relevant": false
+    },
+    {
+      "case_id": "g003",
+      "answered": true,
+      "faithful": true,
+      "relevant": true
+    },
+    {
+      "case_id": "g004",
+      "answered": true,
+      "faithful": true,
+      "relevant": true
+    },
+    {
+      "case_id": "g005",
+      "answered": true,
+      "faithful": true,
+      "relevant": true
+    },
+    {
+      "case_id": "g006",
+      "answered": true,
+      "faithful": true,
+      "relevant": true
+    },
+    {
+      "case_id": "g007",
+      "answered": true,
+      "faithful": true,
+      "relevant": true
+    },
+    {
+      "case_id": "g008",
+      "answered": true,
+      "faithful": true,
+      "relevant": true
+    },
+    {
+      "case_id": "g009",
+      "answered": true,
+      "faithful": true,
+      "relevant": true
+    },
+    {
+      "case_id": "g010",
+      "answered": true,
+      "faithful": true,
+      "relevant": true
+    },
+    {
+      "case_id": "g011",
+      "answered": false,
+      "faithful": null,
+      "relevant": false
+    },
+    {
+      "case_id": "g012",
+      "answered": true,
+      "faithful": true,
+      "relevant": true
+    },
+    {
+      "case_id": "g013",
+      "answered": true,
+      "faithful": true,
+      "relevant": true
+    },
+    {
+      "case_id": "g014",
+      "answered": true,
+      "faithful": true,
+      "relevant": true
+    },
+    {
+      "case_id": "g015",
+      "answered": true,
+      "faithful": true,
+      "relevant": true
+    },
+    {
+      "case_id": "g016",
+      "answered": true,
+      "faithful": true,
+      "relevant": true
+    },
+    {
+      "case_id": "g017",
+      "answered": true,
+      "faithful": true,
+      "relevant": true
+    },
+    {
+      "case_id": "g018",
+      "answered": false,
+      "faithful": null,
+      "relevant": false
+    },
+    {
+      "case_id": "g019",
+      "answered": false,
+      "faithful": null,
+      "relevant": false
+    },
+    {
+      "case_id": "g020",
+      "answered": true,
+      "faithful": true,
+      "relevant": true
+    }
+  ]
+}

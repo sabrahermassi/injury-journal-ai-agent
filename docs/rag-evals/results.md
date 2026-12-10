@@ -163,12 +163,19 @@ Kept on the chosen pipeline: **none**, because no technique found more questions
 ## Faithfulness judge (step 10)
 
 ```bash
-uv run --env-file .env python -m app.rag_evals.judge --mode hybrid --limit 20 --hand-check 5
+uv run --env-file .env python -m app.rag_evals.judge --mode weighted-0.7+minilm --limit 20 --hand-check 5
 uv run python -m app.rag_evals.judge --agreement
 ```
 
-| Mode   | Answered | Faithfulness | Answer relevance |
-| ------ | -------- | ------------ | ---------------- |
-| Hybrid | /20      |              |                  |
+Run on the chosen pipeline (weighted 0.7 + MiniLM), first 20 golden questions, judged by **qwen2.5:3b** (the same model that answers).
 
-You and the judge agree on ___ of 10 checks.
+| Judge                                  | Answered | Faithfulness | Answer relevance | Agreement with hand check |
+| -------------------------------------- | -------- | ------------ | ---------------- | ------------------------- |
+| First version (one verdict per answer) | 16/20    | 0%           | 80%              | 5 of 10 (50%)             |
+| Claim by claim                         | 16/20    | 100%         | 80%              | 10 of 10 (100%)           |
+
+- Answered 16 of 20: 3 answers failed the quote check twice and were refused, 1 question came back "not found". Refusals count as not relevant, so relevance is 16/20 = 80%.
+- First version: the judge called every answer "not faithful", even though all 5 hand-checked answers were correct. Agreement was 5 of 10: it matched on relevance and missed on faithfulness every time. The 0% was the judge failing, not the answers.
+- Fix: the judge lists each claim in the answer and marks it supported or not; code (not the model) decides faithful = every claim supported. Rewording and "my" to "your" count as supported. After the fix the judge agreed with the hand check on 10 of 10.
+- Limits: the hand check is 5 answers, and all 5 were good, so it shows the judge accepts correct answers but not yet that it rejects wrong ones. A stronger check would add answers with a deliberate wrong fact, and grade 30 or more.
+- Two answers (g013, g014) say "I" instead of "you". The facts are right, so they are faithful; the wording is a prompt issue for the answer step, not the judge.
