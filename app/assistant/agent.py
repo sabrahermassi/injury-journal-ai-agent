@@ -30,11 +30,13 @@ from app.assistant.tools import ToolRegistry, default_registry
 from app.core import llm
 
 MAX_STEPS = 6
-TIME_BUDGET_SECONDS = 60.0
-TOOL_TIMEOUT_SECONDS = 15.0
+TIME_BUDGET_SECONDS = 90.0
+TOOL_TIMEOUT_SECONDS = 30.0  # askNotes makes its own model call, sometimes two
 
 SYSTEM_PROMPT = (
-    "You are a helpful assistant for an injury journal. "
+    "You are a helpful assistant for the user's injury journal. "
+    "Use searchNotes to find or list notes, and askNotes to answer questions about what the notes say. "
+    "Never invent what the notes say: if a tool finds nothing, say so. "
     "Use the calculator tool for any arithmetic, even simple sums. Never do the arithmetic yourself. "
     "The calculator takes two numbers at a time: for a longer calculation, do one step per call "
     "and use the previous result in the next call. "
