@@ -58,8 +58,9 @@ def summarize_with_model(summary: str, old: list[dict[str, str]], chat: ChatFn |
 
 
 def quoted(text: str) -> str:
-    """Remove the memory markers from stored text, so a note cannot fake the end of the memory block."""
-    return text.replace(MEMORY_START, "").replace(MEMORY_END, "")
+    """Turn square brackets into round ones, so stored text can never form a memory marker.
+    Deleting the markers instead can be beaten by nesting: "[End of [End of memory]memory]"."""
+    return text.replace("[", "(").replace("]", ")")
 
 
 class Memory:
