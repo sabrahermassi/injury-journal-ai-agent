@@ -12,41 +12,22 @@ import json
 from datetime import datetime, timezone
 from pathlib import Path
 
-from pydantic import BaseModel
-
 from app.core.env import require_env
 from app.rag_evals.golden import GoldenCase, load_golden, load_notes
-from app.rag_evals.harness import CaseResult, new_run_id, resolve_note_ids, run_eval, summary_of
+from app.rag_evals.harness import (
+    CaseResult,
+    new_run_id,
+    resolve_note_ids,
+    run_eval,
+    summary_of,
+)
+from app.rag_evals.results import CaseNumbers, ModeResult, Results, load_results
 from app.rag_evals.retrievers import MODES, make_retriever
+
+__all__ = ["CaseNumbers", "ModeResult", "Results", "compare", "format_table", "load_results", "save"]
 
 RESULTS_DIR = Path("eval/rag_evals/results")
 KINDS = ("keyword", "paraphrase", "multi", "filtered")
-
-
-class CaseNumbers(BaseModel):
-    hit: bool
-    recall: float
-    reciprocal_rank: float
-    ms: float
-
-
-class ModeResult(BaseModel):
-    run_id: str
-    hit_rate: float
-    recall: float
-    mrr: float
-    avg_ms: float
-    hit_rate_by_kind: dict[str, float]
-    cases: dict[str, CaseNumbers]  # by golden case id
-
-
-class Results(BaseModel):
-    """One comparison: every mode's scores on the same golden set. Ids and numbers only."""
-
-    created: str
-    k: int
-    filters: bool
-    modes: dict[str, ModeResult]
 
 
 def mode_result(run_id: str, results: list[CaseResult]) -> ModeResult:
@@ -106,10 +87,6 @@ def save(results: Results, name: str) -> Path:
     tmp.write_text(json.dumps(results.model_dump(), indent=2) + "\n", encoding="utf-8")
     tmp.replace(path)
     return path
-
-
-def load_results(path: Path) -> Results:
-    return Results.model_validate_json(path.read_text(encoding="utf-8"))
 
 
 def main() -> None:

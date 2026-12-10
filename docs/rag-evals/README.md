@@ -2,6 +2,12 @@
 
 Measure how well the app finds the right passages in your notes, with numbers, then improve retrieval one technique at a time and keep only what the numbers support.
 
+**Live demo:** _add your Streamlit link here_ (see [deploy.md](deploy.md))
+
+![Results chart: hit rate, MRR, faithfulness and answer relevance for each search mode](results.png)
+
+The numbers behind the chart, and every step's numbers, are in [results.md](results.md).
+
 ## Files
 
 | File                            | Job                                                                     |
@@ -27,6 +33,8 @@ Measure how well the app finds the right passages in your notes, with numbers, t
 | `app/rag_evals/comparison.py`   | Per-question comparison of two configurations (plain Python)            |
 | `app/rag_evals/ui.py`           | Streamlit page: pick two configurations, see what was fixed or broke    |
 | `app/rag_evals/chart.py`        | The results chart: four scores per mode, saved to `docs/rag-evals/results.png` |
+| `app/rag_evals/results.py`      | The saved results' format (Pydantic only, so the online page stays light) |
+| `app/rag_evals/requirements.txt` | The three packages the online demo needs (streamlit, pandas, pydantic) |
 | `tests/rag_evals/`              | This project's tests                                                    |
 
 ## Commands
@@ -63,6 +71,7 @@ Measure how well the app finds the right passages in your notes, with numbers, t
 - [Query rewriting](query-rewriting.md): rewrite, multi-query and HyDE, with an example of each.
 - [Faithfulness judge](judge.md): why a judge when quotes are checked, the two rates, the hand check.
 - [Comparison UI](comparison-ui.md): what the page shows, what "fixed" and "broke" mean, how to run it.
+- [Deploy the live demo](deploy.md): why it's safe online, what to commit, and the Streamlit Cloud steps.
 - [Results chart](chart.md): what the four scores mean, the rules the chart follows, the commands.
 - [Results](results.md): every number so far, step by step.
 - [Streaming with a check at the end](../ask-notes/streaming.md): why answers stream before their quotes are checked.
@@ -81,5 +90,5 @@ Measure how well the app finds the right passages in your notes, with numbers, t
 - [x] Step 10: Faithfulness judge
 - [x] Step 11: Comparison UI
 - [x] Step 12: Results chart
-- [ ] Step 13: Deploy and README
+- [x] Step 13: Deploy and README
 - [ ] Step 14: Write your notes

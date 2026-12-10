@@ -21,8 +21,8 @@ matplotlib.use("Agg")  # draw to a file; no window needed
 import matplotlib.pyplot as plt
 from matplotlib.figure import Figure
 
-from app.rag_evals.compare import load_results
 from app.rag_evals.judge import JudgeSummary
+from app.rag_evals.results import load_results
 
 ROOT = Path(__file__).resolve().parents[2]
 RESULTS_DIR = ROOT / "eval" / "rag_evals" / "results"
