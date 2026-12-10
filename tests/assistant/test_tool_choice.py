@@ -42,6 +42,23 @@ def test_right_means_exactly_the_expected_set_of_tools() -> None:
     assert is_right(Case(id="none-x", question="hi", expected=[]), set())
 
 
+@pytest.mark.parametrize("stop_reason", ["max_steps", "time_budget", "empty_reply"])
+def test_the_right_tool_without_an_answer_is_a_miss(stop_reason: str) -> None:
+    """Seen in step 5: search-3 used searchNotes, never fixed its arguments and stopped at max_steps."""
+    case = Case(id="search-x", question="q", expected=["searchNotes"])
+    assert is_right(case, {"searchNotes"}, "answered")
+    assert not is_right(case, {"searchNotes"}, stop_reason)
+
+
+def test_run_case_counts_a_run_that_gave_up_as_a_miss(monkeypatch: pytest.MonkeyPatch) -> None:
+    def gave_up(question: str) -> AgentResult:
+        return AgentResult(answer="", stop_reason="max_steps", model_calls=6, steps=[step("searchNotes")] * 6)
+
+    monkeypatch.setattr(tool_choice, "run_agent", gave_up)
+    row = run_case(Case(id="search-x", question="q", expected=["searchNotes"]))
+    assert (row.right, row.stop_reason) == (False, "max_steps")
+
+
 def fake_agent(question: str) -> AgentResult:
     """Uses searchNotes for questions about notes, crashes on 'crash', otherwise no tool."""
     if question == "crash":
