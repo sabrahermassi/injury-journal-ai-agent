@@ -53,8 +53,8 @@ question ("knee" from "right knee") and "severity 7 or more" as `min_severity`.
 
 ## Set the thresholds
 
-The starting values (`MIN_SCORE = 0.75`, `MIN_MARGIN = 0.03`) are guesses. Calibrate them with your
-embedding model, on the examples only (leave-one-out: each example is routed with itself removed):
+The values in the code (`MIN_SCORE = 0.65`, `MIN_MARGIN = 0.03`) come from this calibration with
+nomic-embed-text. Calibrate again if you change the embedding model, on the examples only (leave-one-out: each example is routed with itself removed):
 
 ```
 uv run --env-file .env python -m app.assistant.hybrid --calibrate
@@ -79,6 +79,27 @@ uv run --env-file .env python -m app.assistant.tool_choice --hybrid \
 It prints right tools %, average seconds, average LLM calls and the number of direct routes for both
 runs, then every case whose result changed. LLM calls count the agent's calls only, in both runs:
 `askNotes` makes its own model call to write the answer either way.
+
+## Results
+
+The 41 tool-choice cases, agent alone and hybrid, 3 runs each, back to back on the same Mac
+(qwen2.5:3b, nomic-embed-text, `MIN_SCORE = 0.65`, `MIN_MARGIN = 0.03`):
+
+| 3 runs each       | Agent alone      | Hybrid           | Change         |
+| ----------------- | ---------------- | ---------------- | -------------- |
+| Right tools       | 32/41 every run  | 32/41 every run  | same           |
+| Average seconds   | 2.50 (2.49–2.50) | 1.76 (1.74–1.78) | 30% faster     |
+| Average LLM calls | 1.83             | 1.20             | 34% fewer      |
+| Direct routes     | –                | 12 of 41         | all 12 right   |
+
+- No case changed between runs, in either mode, and no case went from right to wrong with the router.
+- A direct searchNotes takes about 0.1 s instead of about 2 s. A direct askNotes still takes 1–4 s:
+  askNotes makes its own model call to write the answer with quotes.
+- The 9 misses are the agent's, the same in both modes (several tools, clarifying questions, two
+  write cases): the router sends those questions to the agent.
+- Calibration: before body parts were hidden, no setting had 0 wrong direct routes (6 wrong at best).
+  After, every setting had 0 wrong; 0.65 / 0.03 routes 12 of the 16 direct examples, with a margin so
+  near-ties go to the agent.
 
 ## In the Trace UI
 
