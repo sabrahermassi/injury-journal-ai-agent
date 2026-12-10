@@ -141,13 +141,20 @@ StopReason = Literal["answered", "max_steps", "time_budget", "empty_reply", "nee
 MAX_REPAIRS = 2  # repair rounds per run: after that the user gets FAILED_CHECK, not the unchecked answer
 # Repairs have their own limit and don't use up MAX_STEPS: in the baseline, calc-4 needed 5 calls for
 # its tools, one repair took the 6th, and the run stopped at max_steps instead of answering.
-NUMBER = re.compile(r"\d+(?:\.\d+)?")
+# One number, read whole: a sign ("-8", but not the "-" inside 2025-03-05), thousands ("1,000", only
+# groups of 3 with no space, so "101, 102" stays two ids), decimals and an exponent ("1e-07").
+NUMBER = re.compile(
+    r"(?:(?<![\w.\-])-)?(?<![\d.])(?:\d{1,3}(?:,\d{3})+(?!\d)|\d+)(?:\.\d+)?(?:[eE][+-]?\d+)?"
+)
 LIST_MARKER = re.compile(r"^\s*\d+[.)]\s", re.MULTILINE)  # "1. " in a numbered list is not a claim
 CLAIMS_SAVED = re.compile(
     r"\b(?:i(?:'ve| have)?\s+(?:saved|added|logged|recorded|stored|remembered)"
-    r"|(?:has|have) been\s+(?:saved|added|logged|recorded|stored))\b",
-    re.IGNORECASE,
+    r"|(?:has|have) been\s+(?:saved|added|logged|recorded|stored))\b"
+    # no subject: "Saved your note." at the start of a sentence
+    r"|(?:^|[.!?]\s+)(?:saved|added|logged|stored|recorded|remembered)\s+(?:your|the|it|this|that|a)\b",
+    re.IGNORECASE | re.MULTILINE,
 )
+CURLY = str.maketrans({"\u2019": "'", "\u2018": "'", "\u2212": "-"})  # I\u2019ve -> I've, \u22128 -> -8
 RAW_CALL = re.compile(r'^\s*(?:```(?:json)?\s*)?\{\s*"(?:name|function|tool)"\s*:|<tool_call>', re.IGNORECASE)
 REPAIR = (
     "Your answer failed these checks:\n{problems}\n"
@@ -160,8 +167,10 @@ FAILED_CHECK = (
 
 
 def numbers(text: str) -> set[float]:
-    """The numbers in a text, as values: "8", "8.0" and "08" are the same number."""
-    return {float(n) for n in NUMBER.findall(LIST_MARKER.sub("", text))}
+    """The numbers in a text, as values: "8", "8.0", "08" are the same number, so are "1,000" and "1000",
+    and "1e-07" and "0.0000001". "-8" and "8" are different numbers."""
+    plain = LIST_MARKER.sub("", text.translate(CURLY))
+    return {float(n.replace(",", "")) for n in NUMBER.findall(plain)}
 
 
 def check_answer(answer: str, grounding: str) -> list[str]:
@@ -170,7 +179,7 @@ def check_answer(answer: str, grounding: str) -> list[str]:
     if RAW_CALL.search(answer):
         return ["The answer is a raw tool call, not text. Make a real tool call or answer in plain words."]
     problems = []
-    if CLAIMS_SAVED.search(answer):
+    if CLAIMS_SAVED.search(answer.translate(CURLY)):
         problems.append("The answer says something was saved. Nothing is saved until the user confirms: "
                         "don't say it was saved.")
     missing = sorted(numbers(answer) - numbers(grounding))

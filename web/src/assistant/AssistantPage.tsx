@@ -196,7 +196,7 @@ function TraceRow({ step }: { step: Step }) {
     const passed = step.problems.length === 0;
     return (
       <li className={`step check status-${passed ? "ran" : "error"}`}>
-        <span className="kind">check {step.round}</span> {passed ? "passed" : "failed: the model must fix it"}
+        <span className="kind">check {step.round}</span> {passed ? "passed" : "failed"}
         {!passed && (
           <ul className="problems">
             {step.problems.map((problem) => (

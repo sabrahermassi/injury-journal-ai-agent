@@ -611,6 +611,11 @@ def test_after_two_repairs_the_user_gets_no_unchecked_answer() -> None:
     ("Your knee was 7/10.", "My knee hurts", "numbers"),
     ("I've saved your note.", "Save: knee sore", "saved"),
     ("Your note has been added.", "Add a note", "saved"),
+    ("I\u2019ve saved your note.", "Save: knee sore", "saved"),  # curly apostrophe
+    ("Saved your note.", "Save: knee sore", "saved"),  # no subject
+    ("Done. Added the note.", "Add a note", "saved"),
+    ("The answer is 8.", "result: -8", "numbers"),  # the sign counts
+    ("The answer is 1,000,000.", "result: 1,000", "numbers"),
     ('{"name": "searchNotes", "arguments": {"query": "knee"}}', "knee?", "raw tool call"),
     ('```json\n{"name": "searchNotes"}\n```', "knee?", "raw tool call"),
 ])
@@ -627,6 +632,14 @@ def test_the_validator_finds_each_problem(answer: str, grounding: str, problem: 
     ("1. Rest\n2. Ice\n3. Elevate", "What should I do?"),  # list markers are not claims
     ("You told me you run 3 times a week.", "Earlier: I run 3 times a week."),
     ("Your knee is getting better.", "Is my knee better?"),
+    ("The answer is -8.", "result: -8"),
+    ("The answer is \u22128.", "result: -8"),  # Unicode minus
+    ("The answer is 0.0000001.", "result: 1e-07"),  # same number, written out
+    ("The answer is 1e-07.", "result: 1e-07"),
+    ("The answer is 1,000.", "result: 1000"),
+    ("Notes 101, 102 mention it.", "ids: 101, 102"),  # a list, not a thousands number
+    ("Your knee went from 6 to 4 between 2025-03-01 and 2025-03-05.", "6/10 on 2025-03-01, 4/10 on 2025-03-05"),
+    ("Your pain was recorded as 4 in note 12.", "note 12 | pain 4"),  # reading a note is not a save claim
 ])
 def test_the_validator_passes_good_answers(answer: str, grounding: str) -> None:
     from app.assistant.agent import check_answer
