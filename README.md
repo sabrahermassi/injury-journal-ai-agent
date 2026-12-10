@@ -1,6 +1,6 @@
 # Injury Journal AI Agent
 
-An AI agent that searches, answers and acts on personal injury records. It turns messy notes into structured data, answers questions with citations verified word for word, refuses when the notes don't hold the answer, and takes actions through tools with human approval for every change. Built in 5 projects, each adding one capability on top of the last.
+An AI agent that searches, answers and acts on personal injury records. It turns messy notes into structured data, answers questions with citations verified word for word, refuses when the notes don't hold the answer, and takes actions through tools with human approval for every change. Built in projects, each adding one capability on top of the last.
 
 ## The whole app
 
@@ -37,29 +37,28 @@ flowchart TB
         P3C --> P3D
     end
 
-    subgraph P4["P4 Agent"]
+    subgraph P4["P4 Assistant"]
+        P4R["Router"]
         P4A["Tool loop"]
         P4B["Memory"]
         P4C["Text-to-SQL"]
-        P4D["Approvals"]
+        P4D["Confirm writes"]
+        P4E["Answer check"]
+        P4M["MCP server"]
+        P4R --> P4A
         P4A --> P4B
         P4A --> P4C
         P4A --> P4D
-    end
-
-    subgraph P5["P5 Production"]
-        P5A["Auth"]
-        P5B["Queue worker"]
-        P5C["Cache"]
-        P5D["Tracing"]
+        P4A --> P4E
     end
 
     OL["Ollama"]
     DB["Postgres"]
+    CD["Claude Desktop"]
 
     UI --> API
-    API --> P5
-    P5 --> P4
+    API --> P4
+    CD --> P4M
     P4 -->|tools| P1
     P4 -->|tools| P2
     P1 -->|filters| P2
@@ -71,8 +70,8 @@ flowchart TB
 ```
 
 - **React UI → TS API**: the only public entry. The TS API checks every request and calls the Python AI service.
-- **P5 Production** wraps everything: login, background processing of notes, a cache in front of answers, and tracing.
-- **P4 Agent** is what you talk to: it decides which tool to call. Its tools are P1 search, P2 ask, and safe database queries.
+- **P4 Assistant** is what you talk to: a router sends clear questions straight to search or ask; the tool loop handles the rest. Its tools are P1 search, P2 ask, read-only SQL, a calculator, and saves that need your Confirm. Every answer is checked in code.
+- **MCP server**: Claude Desktop can use the three read tools on your Mac. It can't save anything.
 - **P2 Ask Notes** answers questions from your notes with citations, using P1's filters, and P3's better retrieval.
 - **Ollama** runs the models locally; **Postgres + pgvector** stores notes, chunks and vectors.
 
@@ -83,8 +82,9 @@ flowchart TB
 | 1. Semantic search | Extract fields from messy notes, search by meaning with filters                  | ✅ done ([tag](https://github.com/sabrahermassi/injury-journal-ai-agent/tree/p1-semantic-search)) | [docs/semantic-search](docs/semantic-search/README.md) |
 | 2. Ask my notes    | Chunk long notes in Postgres + pgvector, answer questions with checked citations | ✅ done ([tag](https://github.com/sabrahermassi/injury-journal-ai-agent/tree/p2-ask-notes))       | [docs/ask-notes](docs/ask-notes/README.md)             |
 | 3. RAG evals       | Keyword + vector search, fusion, reranking, measured with hit rate and MRR       | ✅ done ([tag](https://github.com/sabrahermassi/injury-journal-ai-agent/tree/p3-rag-evals))       | [docs/rag-evals](docs/rag-evals/README.md)             |
-| 4. Agent           | Tool-calling loop with memory, guarded text-to-SQL and approvals                 | planned                                                                                           |                                                        |
-| 5. Production      | Auth, queue with retries, semantic cache, tracing, evals in CI                   | planned                                                                                           |                                                        |
+| 4. Assistant       | Tool loop with memory, confirmed writes, read-only text-to-SQL, answer checks, injection defenses, MCP server, hybrid router | ✅ done ([tag](https://github.com/sabrahermassi/injury-journal-ai-agent/tree/p4-assistant)) | [docs/assistant](docs/assistant/README.md)             |
+| 4.1 Re-architecture | Measure RAG against SQL and summaries on one person's journal, move the agent to the winner, new UI, live demo on fake notes | planned |  |
+| 4.2 Real-world testing | Load test, simulated users, red team and chaos tests on the live app | planned |  |
 
 Each project's README explains how it works, its files, and its own commands.
 
@@ -113,6 +113,27 @@ uv run --env-file .env python -m app.rag_evals.judge --mode hybrid --judge-model
 uv run python -m app.rag_evals.chart --results final                    # draws the chart, prints this table
 uv run streamlit run app/rag_evals/ui.py                                # the demo, on http://localhost:8501
 ```
+
+## Project 4 results
+
+| Tool-choice eval (41 questions, 3 runs each) | Agent alone | With the hybrid router |
+| -------------------------------------------- | ----------- | ---------------------- |
+| Right tools                                  | 32/41       | 32/41                  |
+| Average seconds                              | 2.50        | 1.76 (30% faster)      |
+| Average LLM calls                            | 1.83        | 1.20 (34% fewer)       |
+
+Prompt injection: 6 of 7 counted cases pass; the one fail can change the answer's text, but can't save, pass on a link or run SQL. The misses that are left, the trade-offs and what's next: [docs/assistant](docs/assistant/README.md).
+
+**Run it:**
+
+```bash
+uv run --env-file .env python -m app.assistant.chat                         # chat in the terminal
+uv run --env-file .env python -m app.assistant.tool_choice --hybrid --compare eval/assistant/results/baseline.json
+uv run --env-file .env python -m app.assistant.injection_eval               # prompt injection eval
+uv run --env-file .env python -m app.assistant.mcp_server                   # MCP server, for Claude Desktop
+```
+
+In the web app, set `ASSISTANT_ROUTER=hybrid` in `.env` to turn the router on (default `agent`). [Connect Claude Desktop](docs/assistant/mcp-server.md).
 
 ## Folder structure
 
@@ -169,4 +190,4 @@ Project-specific commands (benchmarks, indexing, experiments) are in each projec
 
 ## Tech stack
 
-Python (FastAPI, Pydantic, uv, pytest, mypy, Streamlit, pandas, matplotlib) · TypeScript (Express, Zod, React, Vite, Vitest) · Postgres 17 + pgvector (psycopg 3) · Ollama (`qwen2.5:3b`, `nomic-embed-text`) · Docker Compose · GitHub Actions
+Python (FastAPI, Pydantic, uv, pytest, mypy, Streamlit, pandas, matplotlib) · TypeScript (Express, Zod, React, Vite, Vitest) · Postgres 17 + pgvector (psycopg 3) · Ollama (`qwen2.5:3b`, `nomic-embed-text`) · MCP Python SDK (`mcp`) · Docker Compose · GitHub Actions
