@@ -23,7 +23,7 @@ import logging
 import random
 from pathlib import Path
 
-from pydantic import BaseModel, ValidationError
+from pydantic import BaseModel, Field, ValidationError
 
 from app.ask_notes.answer import AskResult, answer_from_chunks
 from app.ask_notes.retrieve import RetrievedChunk
@@ -40,12 +40,26 @@ logger = logging.getLogger(__name__)
 RESULTS_DIR = Path("eval/rag_evals/results")
 HAND_CHECK_PATH = Path("data/rag_evals/hand_check.jsonl")  # data/ is never committed: it holds answer text
 
-SYSTEM = """You grade an answer that an app gave about the user's own injury notes.
+SYSTEM = """You check an answer that an app gave about the user's own injury notes.
 You get the question, the note passages the app could use, and the app's answer.
-Answer two yes/no questions:
-- faithful: is EVERY claim in the answer supported by the passages? Any detail not in the passages means false.
-- relevant: does the answer address the question that was asked?
-Return JSON only: {"faithful": true or false, "relevant": true or false}"""
+1. Split the answer into its claims: each separate fact it states.
+2. For each claim, decide if the passages support it.
+   Supported: the passages state it, even in other words, as a summary, or with "I"/"my" changed to "you"/"your".
+   Not supported: it adds a fact that no passage states, or it contradicts a passage.
+3. relevant: does the answer address the question that was asked?
+Return JSON only: {"claims": [{"claim": "...", "supported": true}], "relevant": true}"""
+
+
+class ClaimCheck(BaseModel):
+    claim: str
+    supported: bool
+
+
+class JudgeReply(BaseModel):
+    """What the judge model returns: one check per claim. Plain code turns it into the verdict."""
+
+    claims: list[ClaimCheck] = Field(min_length=1)
+    relevant: bool
 
 
 class Verdict(BaseModel):
@@ -64,6 +78,7 @@ class JudgedCase(BaseModel):
 
 class JudgeSummary(BaseModel):
     mode: str
+    judge_model: str
     run_id: str
     questions: int
     answered: int
@@ -78,16 +93,24 @@ def build_messages(question: str, chunks: list[RetrievedChunk], answer: str) -> 
     return [{"role": "system", "content": SYSTEM}, {"role": "user", "content": user}]
 
 
-def judge(question: str, chunks: list[RetrievedChunk], answer: str) -> Verdict | None:
-    """The judge's verdict, or None if its reply is not valid JSON in the right shape."""
+def judge(question: str, chunks: list[RetrievedChunk], answer: str, model: str | None = None) -> Verdict | None:
+    """The judge's verdict, or None if its reply is not valid JSON in the right shape.
+
+    The model checks claim by claim; plain code decides faithful = every claim supported. Asking a small
+    model for one overall yes/no made it answer "not faithful" to every answer (step 10's first run).
+    model: the judge model (default LLM_MODEL). A bigger model than the one that wrote the answer is better.
+    """
     try:
-        return Verdict.model_validate_json(chat(build_messages(question, chunks, answer)))
+        reply = JudgeReply.model_validate_json(chat(build_messages(question, chunks, answer), model=model))
     except ValidationError:
         logger.warning("judge reply was invalid")
         return None
+    return Verdict(faithful=all(c.supported for c in reply.claims), relevant=reply.relevant)
 
 
-def judge_case(case: GoldenCase, retriever: Retriever, run_id: str, k: int) -> tuple[JudgedCase, AskResult, list[RetrievedChunk], Verdict | None]:
+def judge_case(
+    case: GoldenCase, retriever: Retriever, run_id: str, k: int, judge_model: str | None = None
+) -> tuple[JudgedCase, AskResult, list[RetrievedChunk], Verdict | None]:
     """Search, answer, judge one question. Logged as one eval row with the verdict."""
     with query_log.tracing("eval", user_id=EVAL_USER) as trace:
         trace.run_id, trace.case_id, trace.search_mode, trace.k = run_id, case.id, retriever.name, k
@@ -95,7 +118,7 @@ def judge_case(case: GoldenCase, retriever: Retriever, run_id: str, k: int) -> t
             chunks = retriever.search(case.question, k)
         trace.chunk_ids, trace.scores = [c.chunk_id for c in chunks], [c.score for c in chunks]
         result = answer_from_chunks(case.question, chunks) if chunks else AskResult(answer="", citations=[], refused=True)
-        verdict = None if result.refused else judge(case.question, chunks, result.answer)
+        verdict = None if result.refused else judge(case.question, chunks, result.answer, judge_model)
         faithful = verdict.faithful if verdict else None
         relevant = (verdict.relevant if verdict else None) if not result.refused else False
         trace.faithful, trace.answer_relevant = faithful, relevant
@@ -103,11 +126,11 @@ def judge_case(case: GoldenCase, retriever: Retriever, run_id: str, k: int) -> t
     return judged, result, chunks, verdict
 
 
-def summarize(mode: str, run_id: str, cases: list[JudgedCase]) -> JudgeSummary:
+def summarize(mode: str, run_id: str, cases: list[JudgedCase], judge_model: str = "") -> JudgeSummary:
     answered = [c for c in cases if c.answered]
     judged_faithful = [c for c in answered if c.faithful is not None]
     return JudgeSummary(
-        mode=mode, run_id=run_id, questions=len(cases), answered=len(answered),
+        mode=mode, judge_model=judge_model, run_id=run_id, questions=len(cases), answered=len(answered),
         faithfulness=sum(bool(c.faithful) for c in judged_faithful) / len(judged_faithful) if judged_faithful else 0.0,
         answer_relevance=sum(bool(c.relevant) for c in cases) / len(cases) if cases else 0.0,
         cases=cases,
@@ -138,6 +161,7 @@ def main() -> None:
     parser = argparse.ArgumentParser(description="Judge generated answers for one search mode.")
     parser.add_argument("--mode", default="hybrid", choices=MODES)
     parser.add_argument("--k", type=int, default=5)
+    parser.add_argument("--judge-model", help="the model that judges (default: LLM_MODEL, the one that answers)")
     parser.add_argument("--limit", type=int, help="only the first N golden questions (the plan: 20)")
     parser.add_argument("--hand-check", type=int, default=0, metavar="N", help=f"write N random answers to {HAND_CHECK_PATH}")
     parser.add_argument("--agreement", action="store_true", help="compare your hand grades with the judge's")
@@ -150,11 +174,12 @@ def main() -> None:
 
     setup_db()  # adds the judge's columns to a query_log created before this step
     retriever = make_retriever(args.mode, require_env("EMBED_MODEL"))
+    judge_model = args.judge_model or require_env("LLM_MODEL")
     run_id = new_run_id(f"judge-{args.mode}")
     cases = load_golden()[: args.limit]
     judged, samples = [], []
     for case in cases:
-        verdict_row, result, chunks, verdict = judge_case(case, retriever, run_id, args.k)
+        verdict_row, result, chunks, verdict = judge_case(case, retriever, run_id, args.k, judge_model)
         judged.append(verdict_row)
         if verdict is not None:
             samples.append({
@@ -162,11 +187,11 @@ def main() -> None:
                 "answer": result.answer, "judge_faithful": verdict.faithful, "judge_relevant": verdict.relevant,
             })
 
-    summary = summarize(args.mode, run_id, judged)
-    print(f"Run {run_id}: {summary.answered}/{summary.questions} answered")
+    summary = summarize(args.mode, run_id, judged, judge_model)
+    print(f"Run {run_id}: {summary.answered}/{summary.questions} answered, judged by {judge_model}")
     print(f"Faithfulness: {summary.faithfulness:.0%} of answers   Answer relevance: {summary.answer_relevance:.0%} of questions")
     RESULTS_DIR.mkdir(parents=True, exist_ok=True)
-    path = RESULTS_DIR / f"judge-{args.mode}.json"
+    path = RESULTS_DIR / f"judge-{args.mode}-{judge_model.replace(':', '-')}.json"
     path.write_text(summary.model_dump_json(indent=2) + "\n", encoding="utf-8")
     print(f"Saved {path}")
     if args.hand_check:
