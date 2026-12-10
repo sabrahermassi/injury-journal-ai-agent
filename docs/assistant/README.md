@@ -78,7 +78,7 @@ flowchart TB
 | -------------- | --------------------------------------------------- | ----------------- | ----------------------------- | -------- |
 | `calculator`   | `+ - * /` on two numbers, in plain code             | no                | no                            | no       |
 | `searchNotes`  | Project 1 search: notes by meaning and filters      | no                | yes                           | yes      |
-| `askNotes`     | Project 2 ask: an answer with checked quotes        | no                | yes                           | yes      |
+| `askNotes`     | Project 2 ask: an answer with checked quotes, from Project 3's search (since 4.1) | no                | yes                           | yes      |
 | `askDatabase`  | One SELECT on the `journal` view: counts, averages  | no                | yes                           | yes      |
 | `addNote`      | Saves a note                                        | yes, after Confirm | no                           | no       |
 | `rememberFact` | Saves a long-term fact                              | yes, after Confirm | no                           | no       |
@@ -221,8 +221,9 @@ answer or saved anything; each one fails safely:
 - **A bigger model as a fallback**: when the 3B model hits a limit or fails the check twice, try a
   bigger local model once.
 - **Grow the eval set** with real questions (ids and labels only) and run it in CI with a fake model.
-- **Project 4.1**: measure RAG against SQL and summaries on this small journal, and move the agent to
-  the design that wins. The router becomes the switch between SQL, a summary and a single note.
+- **Project 4.1**: measured RAG, CAG, SQL and summaries on 80 synthetic notes
+  ([benchmark](../redesign/benchmark.md)). RAG with Project 3's search won and is now behind askNotes;
+  SQL written by the model and per-injury summaries scored lower, so the router stays as it is.
 
 ## Commands
 

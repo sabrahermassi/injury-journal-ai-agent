@@ -11,7 +11,7 @@ CREATE TABLE IF NOT EXISTS query_log (
     scope                TEXT CHECK (scope IN ('in_scope', 'out_of_scope', 'urgent')),
     chunk_ids            BIGINT[] NOT NULL DEFAULT '{}',  -- retrieved chunks, best first
     scores               REAL[] NOT NULL DEFAULT '{}',  -- their scores, same order
-    dropped_by_threshold INTEGER,  -- how many retrieved chunks the 0.65 cutoff removed
+    dropped_by_threshold INTEGER,  -- how many chunks the 0.65 cutoff removed; 0 since Project 4.1 (no cutoff)
     quote_check          TEXT CHECK (quote_check IN ('passed', 'retried', 'failed')),
     outcome              TEXT CHECK (outcome IN ('answered', 'refused', 'not_found', 'error', 'timeout')),
     input_tokens         INTEGER NOT NULL DEFAULT 0,  -- Ollama's prompt_eval_count, summed over the request

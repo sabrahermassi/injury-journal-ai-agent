@@ -16,6 +16,7 @@ Ask questions about your own long injury notes, and get answers that quote the e
 | `app/ask_notes/router.py`                         | Endpoint `POST /notes`                                                                            |
 | `app/core/model_call.py`                          | Every Ollama call: 60 s timeout, one retry after 1 s, then a clear 503 (shared)                   |
 | `app/ask_notes/retrieve.py`                       | Question in, top-k closest chunks out: pgvector cosine plus field filters, one SQL query          |
+| `app/ask_notes/best_search.py`                    | The search answers use since Project 4.1: Project 3's BM25 + vector, then MiniLM keeps the best 5 |
 | `app/ask_notes/evaluation/chunking_experiment.py` | Compares whole notes vs chunk sizes on the test questions                                         |
 | `eval/ask_notes/questions.json`                   | 16 test questions, each with the note that answers it                                             |
 | `app/ask_notes/evaluation/not_found.py`           | Checks unanswerable questions are refused and answerable ones answered; picks the threshold       |
@@ -67,10 +68,10 @@ flowchart LR
     L --> V
 ```
 
-- **Top chunks**: pgvector finds the chunks closest in meaning, with the same filters as Project 1.
+- **Top chunks**: Project 3's search (BM25 and vector search fused, then the MiniLM reranker) keeps the 5 best chunks, with the same filters as Project 1. Until Project 4.1 this was pgvector alone with a 0.65 cutoff (see below).
 - **Prompt**: the numbered chunks and the question go to the LLM, with the rule "answer only from these".
 - **Check quotes**: plain code checks that every quote really appears in its chunk. If not, the app refuses.
-- If the notes don't contain the answer, the app says "I could not find that in your notes".
+- If the notes don't contain the answer, the model says so (`found: false`) and the app says "I could not find that in your notes".
 
 ## Chunk size choice
 

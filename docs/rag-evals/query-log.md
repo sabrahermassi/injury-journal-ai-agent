@@ -15,7 +15,7 @@
 | `feature`                    | `ask_notes`                 | Which AI feature: `search` (P1), `ask_notes` (P2), `agent` (P4), `eval` |
 | `scope`                      | `in_scope`                  | The input check's label: `in_scope`, `out_of_scope`, `urgent`    |
 | `chunk_ids`, `scores`        | `{12,7,31}`, `{0.81,0.7,…}` | Retrieved chunks, best first, and their scores                   |
-| `dropped_by_threshold`       | `2`                         | How many retrieved chunks the 0.65 cutoff removed                |
+| `dropped_by_threshold`       | `2`                         | How many chunks the 0.65 cutoff removed; 0 since Project 4.1 (no cutoff) |
 | `quote_check`                | `retried`                   | `passed` first time, `retried` (passed the second time), `failed` |
 | `outcome`                    | `answered`                  | `answered`, `refused`, `not_found`, `error`, `timeout`           |
 | `input_tokens`, `output_tokens` | `912`, `64`              | Ollama's `prompt_eval_count` and `eval_count`, summed over the request |
