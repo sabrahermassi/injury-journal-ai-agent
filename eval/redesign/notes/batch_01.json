@@ -1,0 +1,202 @@
+[
+ {
+  "id": "s001",
+  "text": "January 4, 2021\n\nFirst run of the new year after two weeks of eating and doing nothing over Christmas. Easy 6 km around the park, felt fine during it. This morning the back of my left heel was stiff when I got out of bed, the first ten steps were awkward, maybe a 3 out of 10. It loosened up after I walked around the kitchen for a few minutes. Probably just from the break. Going to keep an eye on it.",
+  "truth": {
+   "date": "2021-01-04",
+   "body_part": "left achilles",
+   "injury": "achilles tendinopathy",
+   "severity": 3
+  }
+ },
+ {
+  "id": "s002",
+  "text": "January 11, 2021\n\nL Achilles is getting worse, not better. I did hill repeats on Saturday (6 x 200 m up the road behind the church) and since then the tendon is sore to squeeze, about a 4 out of 10, and the morning stiffness lasts longer. Read that eccentric heel drops help, so I started them on the stairs: 3 sets of 15, slow on the way down, straight knee and bent knee. They don't hurt much while doing them.",
+  "truth": {
+   "date": "2021-01-11",
+   "body_part": "left achilles",
+   "injury": "achilles tendinopathy",
+   "severity": 4
+  }
+ },
+ {
+  "id": "s003",
+  "text": "Tuesday evening. Achilles about the same, 3 out of 10 in the morning, nothing during the day. Did the heel drops every day this week except Sunday. Ran 5 km flat today and it was ok, slight ache at the end. No more hills for now. I noticed it's worse when I wear my flat office shoes, better in trainers.",
+  "truth": {
+   "date": "2021-01-19",
+   "body_part": "left achilles",
+   "injury": "achilles tendinopathy",
+   "severity": 3
+  }
+ },
+ {
+  "id": "s004",
+  "text": "January 30, 2021\n\nSaw Dr. Okafor about the heel. She pressed along the tendon and said it's Achilles tendinopathy, not a tear: the tendon is thickened a little but works fine. Her advice: keep doing the heel drops, cut my weekly kilometres by about 20%, no hills or speed work for a month, and don't live on ibuprofen because it only hides it. Pain today is a 2 out of 10 in the morning. She said it usually takes 6 to 12 weeks.",
+  "truth": {
+   "date": "2021-01-30",
+   "body_part": "left achilles",
+   "injury": "achilles tendinopathy",
+   "severity": 2
+  }
+ },
+ {
+  "id": "s005",
+  "text": "February 8, 2021\n\nSlipped on the ice walking to the bakery this morning and landed on my right hand. The wrist swelled up within an hour and hurt a lot to bend backwards, a 6 out of 10. Went to urgent care at lunchtime. They did an X-ray: no fracture, just a sprain. The nurse gave me a removable splint to wear for two weeks, told me to ice it 15 minutes a few times a day and keep it raised. Typing with the left hand only for now.",
+  "truth": {
+   "date": "2021-02-08",
+   "body_part": "right wrist",
+   "injury": "wrist sprain",
+   "severity": 6
+  }
+ },
+ {
+  "id": "s006",
+  "text": "February 15, 2021\n\nR wrist is down to a 4 out of 10. The swelling is mostly gone. I can type with the splint on, which is a relief for work, but I still can't open jars or turn a key without wincing. The Achilles is doing well with the lower mileage: only a 2 in the morning and nothing when I run. Did 3 easy runs this week, all flat.",
+  "truth": {
+   "date": "2021-02-15",
+   "body_part": "right wrist",
+   "injury": "wrist sprain",
+   "severity": 4
+  }
+ },
+ {
+  "id": "s007",
+  "text": "February 24, 2021\n\nSplint off since Monday. The right wrist is stiff more than painful, about a 3 out of 10 when I bend it all the way. Booked a physio session with Ines. She measured the range of motion (I'm missing about a third of the backward bend) and gave me exercises: wrist circles, prayer stretch, and squeezing therapy putty for 5 minutes twice a day. She said no push-ups or planks on the hand for two more weeks.",
+  "truth": {
+   "date": "2021-02-24",
+   "body_part": "right wrist",
+   "injury": "wrist sprain",
+   "severity": 3
+  }
+ },
+ {
+  "id": "s008",
+  "text": "March 10, 2021\n\nGood week. Wrist is a 1 out of 10, only push-ups on the floor still pinch, push-ups on fists are fine. Range of motion almost back. The Achilles is basically gone: ran 10 km on the flat path along the canal on Sunday and felt nothing during or after. Still doing the heel drops three times a week because Dr. Okafor said to keep them going for a while after it settles.",
+  "truth": {
+   "date": "2021-03-10",
+   "body_part": "right wrist",
+   "injury": "wrist sprain",
+   "severity": 1
+  }
+ },
+ {
+  "id": "s009",
+  "text": "March 28, 2021\n\nLong run of 15 km today, the longest since autumn. Nothing hurts, legs just tired in a normal way. Wrist fine, heel fine. Writing this down so I remember what a normal week feels like: 4 runs, 34 km in total, one gym session.",
+  "truth": {
+   "date": "2021-03-28",
+   "body_part": null,
+   "injury": null,
+   "severity": null
+  }
+ },
+ {
+  "id": "s010",
+  "text": "April 10, 2021\n\nHelped my sister move flats today. Bent down to lift the bottom of a bookshelf and something in my lower back seized. Sharp pain right in the middle, just above the belt line, a 7 out of 10 at first. I couldn't stand up straight for a few minutes. Took paracetamol and lay on the floor with my knees bent. Couldn't put my socks on tonight. No pain down the legs, no numbness.",
+  "truth": {
+   "date": "2021-04-10",
+   "body_part": "lower back",
+   "injury": "lower back strain",
+   "severity": 7
+  }
+ },
+ {
+  "id": "s011",
+  "text": "April 12, 2021\n\nLow back still a 6 out of 10. Sitting at the desk is the worst, so I worked standing at the kitchen counter. A heat pad helps a lot, and short walks of 10 to 15 minutes make it looser. Getting out of the car is painful. Read that bed rest makes it worse, so I'm trying to keep moving gently.",
+  "truth": {
+   "date": "2021-04-12",
+   "body_part": "lower back",
+   "injury": "lower back strain",
+   "severity": 6
+  }
+ },
+ {
+  "id": "s012",
+  "text": "April 17, 2021\n\nBack much better, a 3 out of 10, only stiff in the morning and after sitting more than an hour. Walked 5 km today at a normal pace without trouble. Not running yet, I'll wait until bending to tie my shoes doesn't hurt. Kept using the heat pad in the evening.",
+  "truth": {
+   "date": "2021-04-17",
+   "body_part": "lower back",
+   "injury": "lower back strain",
+   "severity": 3
+  }
+ },
+ {
+  "id": "s013",
+  "text": "April 25, 2021\n\nFirst run in two weeks, 5 km very easy. The back held up: slight tightness afterwards, a 1 out of 10, gone after a shower. Lesson for next time: bend the knees and lift with the legs, and don't carry furniture after a week of sitting at a desk.",
+  "truth": {
+   "date": "2021-04-25",
+   "body_part": "lower back",
+   "injury": "lower back strain",
+   "severity": 1
+  }
+ },
+ {
+  "id": "s014",
+  "text": "May 9, 2021\n\nSigned up for the city half marathon on September 19. Started a 16 week plan with 4 runs a week, one of them a tempo run on the track. After Thursday's tempo the inside of my right shin got sore along the bone, about a 3 out of 10 when walking down stairs and tender to press. Feels like shin splints. My shoes have almost 900 km on them, so that could be part of it.",
+  "truth": {
+   "date": "2021-05-09",
+   "body_part": "right shin",
+   "injury": "shin splints",
+   "severity": 3
+  }
+ },
+ {
+  "id": "s015",
+  "text": "May 16, 2021\n\nShin is worse, a 4 out of 10 after Saturday's long run, and the sore spot is about the size of my palm. Bought new running shoes (same model, fresh foam). Moved two of the four runs to the forest trail, which is softer. Skipping the track this week. Icing the shin in the evening.",
+  "truth": {
+   "date": "2021-05-16",
+   "body_part": "right shin",
+   "injury": "shin splints",
+   "severity": 4
+  }
+ },
+ {
+  "id": "s016",
+  "text": "May 30, 2021\n\nThe new shoes and the trail seem to work: shin is down to a 2 out of 10, only when I press on it. A friend showed me how to massage the inside of the calf with a ball, and that helped the most. Back on the plan with 4 runs this week, 38 km. Still no track: tempo runs on the flat road instead.",
+  "truth": {
+   "date": "2021-05-30",
+   "body_part": "right shin",
+   "injury": "shin splints",
+   "severity": 2
+  }
+ },
+ {
+  "id": "s017",
+  "text": "June 6, 2021\n\nPlayed tennis with Jonas from work yesterday, first time in years, about two hours. Today the outside of my right elbow aches, a 3 out of 10, worse when I grip something or lift with the palm down. Probably too much backhand with bad technique. Shin is fine.",
+  "truth": {
+   "date": "2021-06-06",
+   "body_part": "right elbow",
+   "injury": "tennis elbow",
+   "severity": 3
+  }
+ },
+ {
+  "id": "s018",
+  "text": "June 13, 2021\n\nRight elbow is a 4 out of 10 now. Picking up a full coffee cup hurts on the outside of the elbow, and so does the computer mouse after a long day. No more tennis. Icing it after work and moved the mouse closer to the keyboard so my arm isn't stretched out. Running is going well, 42 km this week.",
+  "truth": {
+   "date": "2021-06-13",
+   "body_part": "right elbow",
+   "injury": "tennis elbow",
+   "severity": 4
+  }
+ },
+ {
+  "id": "s019",
+  "text": "June 20, 2021\n\nElbow a little better this week. I still notice it lifting the kettle or carrying shopping bags, but the mouse doesn't bother me any more since I changed the desk setup. Started gentle wrist extension exercises with a 1 kg water bottle, slow lowering, like the heel drops for the Achilles in winter.",
+  "truth": {
+   "date": "2021-06-20",
+   "body_part": "right elbow",
+   "injury": "tennis elbow",
+   "severity": null
+  }
+ },
+ {
+  "id": "s020",
+  "text": "June 27, 2021\n\nLongest run so far in the half marathon plan: 18 km in 1 hour 47. Legs were fine, elbow fine. The only problem was a blister on my left heel from new socks that are thicker than my old ones, a 2 out of 10, it popped near the end. Cleaned it and put a hydrocolloid plaster on it. Back to the old socks.",
+  "truth": {
+   "date": "2021-06-27",
+   "body_part": "left heel",
+   "injury": "blister",
+   "severity": 2
+  }
+ }
+]

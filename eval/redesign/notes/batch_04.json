@@ -1,0 +1,202 @@
+[
+ {
+  "id": "s061",
+  "text": "July 10, 2022\n\nLong run in the heat, 30 degrees by 10 am. At km 14 my right calf cramped hard and I had to stop and stretch it against a lamppost. It let go after a minute but stayed tender, a 4 out of 10 walking home. I only drank half a bottle the whole run, which was stupid.",
+  "truth": {
+   "date": "2022-07-10",
+   "body_part": "right calf",
+   "injury": "calf cramp",
+   "severity": 4
+  }
+ },
+ {
+  "id": "s062",
+  "text": "July 11, 2022\n\nThe calf from yesterday's run feels sore like after a hard leg day at the gym, not like an injury. Walking is fine, going up on my toes is uncomfortable. Bought electrolyte tablets and a running belt that holds two bottles.",
+  "truth": {
+   "date": "2022-07-11",
+   "body_part": "right calf",
+   "injury": "calf cramp",
+   "severity": null
+  }
+ },
+ {
+  "id": "s063",
+  "text": "July 24, 2022\n\nTwo weeks without any problems. Calf completely fine. Ran 40 km this week in the early mornings to avoid the heat. Packing for the cycling holiday next week.",
+  "truth": {
+   "date": "2022-07-24",
+   "body_part": null,
+   "injury": null,
+   "severity": null
+  }
+ },
+ {
+  "id": "s064",
+  "text": "August 6, 2022\n\nDay 3 of the cycling holiday along the river, about 70 km a day on a rented bike. The outside of my left knee started aching in the afternoon, a 4 out of 10 when pushing the pedal down. Not the inside like the ski injury, the outside. The guy at the rental place said the saddle was too low for me.",
+  "truth": {
+   "date": "2022-08-06",
+   "body_part": "left knee",
+   "injury": "iliotibial band irritation",
+   "severity": 4
+  }
+ },
+ {
+  "id": "s065",
+  "text": "August 8, 2022\n\nRaised the saddle by 3 cm and the left knee went down to a 2 out of 10 today, even with 80 km. Stretching the outside of the thigh in the evening and rolling it on a water bottle because I didn't bring a foam roller.",
+  "truth": {
+   "date": "2022-08-08",
+   "body_part": "left knee",
+   "injury": "iliotibial band irritation",
+   "severity": 2
+  }
+ },
+ {
+  "id": "s066",
+  "text": "August 20, 2022\n\nBack home. The left knee is a 1 out of 10, I only feel it on long descents of stairs. My left shoulder is a 2 out of 10 again after a long swim in the lake, the same as in May. Both small things.",
+  "truth": {
+   "date": "2022-08-20",
+   "body_part": "left knee",
+   "injury": "iliotibial band irritation",
+   "severity": 1
+  }
+ },
+ {
+  "id": "s067",
+  "text": "September 4, 2022\n\nSigned up for my first marathon: April 16, 2023. Built a plan that goes from 40 to 70 km a week over the winter. Nothing hurts right now and I want to keep it that way, so strength training twice a week is part of the plan.",
+  "truth": {
+   "date": "2022-09-04",
+   "body_part": null,
+   "injury": null,
+   "severity": null
+  }
+ },
+ {
+  "id": "s068",
+  "text": "September 18, 2022\n\nThe Achilles is back, but on the right side this time. After a week with 55 km the back of my right heel is stiff in the morning, a 3 out of 10 for the first steps, just like the left one in January 2021. I recognise it this time and I'm not waiting.",
+  "truth": {
+   "date": "2022-09-18",
+   "body_part": "right achilles",
+   "injury": "achilles tendinopathy",
+   "severity": 3
+  }
+ },
+ {
+  "id": "s069",
+  "text": "September 25, 2022\n\nRight Achilles still a 3 out of 10 in the morning. Restarted the heel drops on the stairs, 3 sets of 15, straight and bent knee, the program that fixed the left side. Cut the week back to 45 km and no hills, like Dr. Okafor said last time.",
+  "truth": {
+   "date": "2022-09-25",
+   "body_part": "right achilles",
+   "injury": "achilles tendinopathy",
+   "severity": 3
+  }
+ },
+ {
+  "id": "s070",
+  "text": "October 9, 2022\n\nAchilles down to a mild 2 out of 10 and only on cold mornings. Two weeks of heel drops and it's already better than the first time, probably because I started them right away. Back up to 52 km this week.",
+  "truth": {
+   "date": "2022-10-09",
+   "body_part": "right achilles",
+   "injury": "achilles tendinopathy",
+   "severity": 2
+  }
+ },
+ {
+  "id": "s071",
+  "text": "October 23, 2022\n\nOffice volleyball tournament. Tried to block and the ball hit the tip of my left ring finger straight on. It's swollen at the middle joint and I can't bend it fully, a 5 out of 10. Taped it to the middle finger and put it in ice water.",
+  "truth": {
+   "date": "2022-10-23",
+   "body_part": "left ring finger",
+   "injury": "jammed finger",
+   "severity": 5
+  }
+ },
+ {
+  "id": "s072",
+  "text": "October 24, 2022\n\nSaw Dr. Okafor about the finger because it was so swollen this morning. X-ray: no fracture. She called it a volar plate sprain, an injury to the ligament on the palm side of the middle joint. Buddy taping for three weeks and start bending it gently after one week. Pain a 4 out of 10.",
+  "truth": {
+   "date": "2022-10-24",
+   "body_part": "left ring finger",
+   "injury": "volar plate sprain",
+   "severity": 4
+  }
+ },
+ {
+  "id": "s073",
+  "text": "November 6, 2022\n\nFinger a 3 out of 10, still a bit fat at the joint, and I can almost make a full fist. Achilles is quiet. Ran 60 km this week, the most ever, including a 25 km long run.",
+  "truth": {
+   "date": "2022-11-06",
+   "body_part": "left ring finger",
+   "injury": "volar plate sprain",
+   "severity": 3
+  }
+ },
+ {
+  "id": "s074",
+  "text": "Sunday. The front of my right hip is really tight after Thursday's hill session and it hurts to lift my knee to put on trousers. Walking is fine, running uphill is not. Skipped today's long run, which hurt my pride more than my hip.",
+  "truth": {
+   "date": "2022-11-20",
+   "body_part": "right hip flexor",
+   "injury": "hip flexor strain",
+   "severity": null
+  }
+ },
+ {
+  "id": "s075",
+  "text": "November 27, 2022\n\nRight hip flexor a 3 out of 10. Doing the kneeling lunge stretch twice a day and glute bridges. Ran flat routes only, 40 km this week. The marathon plan is a week behind.",
+  "truth": {
+   "date": "2022-11-27",
+   "body_part": "right hip flexor",
+   "injury": "hip flexor strain",
+   "severity": 3
+  }
+ },
+ {
+  "id": "s076",
+  "text": "December 4, 2022\n\nHip flexor a 1 out of 10, the finger also a 1. Did a hilly 15 km today without trouble, just going easier on the climbs.",
+  "truth": {
+   "date": "2022-12-04",
+   "body_part": "right hip flexor",
+   "injury": "hip flexor strain",
+   "severity": 1
+  }
+ },
+ {
+  "id": "s077",
+  "text": "December 11, 2022\n\nDeadlifts at the gym, last set, too heavy, and I rounded my back. Same story as the furniture in April 2021: a sharp pain in the middle of the lower back, a 6 out of 10, and I couldn't straighten up for a minute. No pain in the legs. Heat pad and a short walk.",
+  "truth": {
+   "date": "2022-12-11",
+   "body_part": "lower back",
+   "injury": "lower back strain",
+   "severity": 6
+  }
+ },
+ {
+  "id": "s078",
+  "text": "December 13, 2022\n\nThe back I hurt two days ago is a 4 out of 10 now. Learned from last time: no bed rest, walking every hour, heat in the evening. Sitting at the desk is the worst part again.",
+  "truth": {
+   "date": "2022-12-13",
+   "body_part": "lower back",
+   "injury": "lower back strain",
+   "severity": 4
+  }
+ },
+ {
+  "id": "s079",
+  "text": "December 20, 2022\n\nBack a 2 out of 10. A trainer at the gym checked my deadlift form with an empty bar: hips too high and the bar too far from my legs. Lighter weights until January. Back to running this week, 30 km.",
+  "truth": {
+   "date": "2022-12-20",
+   "body_part": "lower back",
+   "injury": "lower back strain",
+   "severity": 2
+  }
+ },
+ {
+  "id": "s080",
+  "text": "December 31, 2022\n\nEnd of the year and nothing hurts. 2022: knee, back twice, the ankle sprain, the other Achilles, a finger and a hip flexor, but none of them stopped me for long. Best 10K, and the marathon is in three and a half months.",
+  "truth": {
+   "date": "2022-12-31",
+   "body_part": null,
+   "injury": null,
+   "severity": null
+  }
+ }
+]

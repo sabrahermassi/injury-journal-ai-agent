@@ -1,0 +1,202 @@
+[
+ {
+  "id": "s041",
+  "text": "January 5, 2022\n\nFirst physio session for the left knee with Ines. She tested the ligaments and agrees with the ski doctor: a grade 1 to 2 MCL sprain, the cruciate is fine. Pain is a 4 out of 10 when I twist or step sideways, less walking straight. Plan: stationary bike with no resistance, straight leg raises, and keep the brace for another week.",
+  "truth": {
+   "date": "2022-01-05",
+   "body_part": "left knee",
+   "injury": "MCL sprain",
+   "severity": 4
+  }
+ },
+ {
+  "id": "s042",
+  "text": "January 14, 2022\n\nLeft knee a 3 out of 10. Doing 20 minutes on the exercise bike every day and mini squats to a quarter depth. The brace is off at home, on when I walk outside on ice. The heel from last autumn hasn't come back at all, which is one good thing about not running.",
+  "truth": {
+   "date": "2022-01-14",
+   "body_part": "left knee",
+   "injury": "MCL sprain",
+   "severity": 3
+  }
+ },
+ {
+  "id": "s043",
+  "text": "26/01/2022\n\nKnee still a 3 out of 10, but it's a different pain now: stairs are fine, kneeling on the floor and sitting cross-legged hurt on the inside. Ines added side steps with a band and single-leg balance. She said I can try jogging in about two weeks if the side steps don't hurt.",
+  "truth": {
+   "date": "2022-01-26",
+   "body_part": "left knee",
+   "injury": "MCL sprain",
+   "severity": 3
+  }
+ },
+ {
+  "id": "s044",
+  "text": "February 7, 2022\n\nFirst jog since the ski accident on December 28: 2 km on the treadmill, very slow. The left knee stayed at a 2 out of 10, no swelling afterwards. Felt like learning to run again. Walking 1 minute, jogging 4 minutes.",
+  "truth": {
+   "date": "2022-02-07",
+   "body_part": "left knee",
+   "injury": "MCL sprain",
+   "severity": 2
+  }
+ },
+ {
+  "id": "s045",
+  "text": "Feb 20th 2022\n\n5 km outside without walking breaks. Knee a 2 out of 10 at the inside when I turn sharply, nothing in a straight line. Ines says to keep the band exercises twice a week for two more months because the ligament keeps getting stronger for a long time after it stops hurting.",
+  "truth": {
+   "date": "2022-02-20",
+   "body_part": "left knee",
+   "injury": "MCL sprain",
+   "severity": 2
+  }
+ },
+ {
+  "id": "s046",
+  "text": "March 6, 2022\n\n10 km run, first double digits of the year. Nothing hurts. Gave the brace back to the rental shop finally (they charged me for two months, oops). Running 3 times a week again.",
+  "truth": {
+   "date": "2022-03-06",
+   "body_part": null,
+   "injury": null,
+   "severity": null
+  }
+ },
+ {
+  "id": "s047",
+  "text": "March 19, 2022\n\nDrove six hours to my parents' place for the weekend with only one stop. Getting out of the car my lower back was very stiff, a 4 out of 10, the same spot as the furniture accident last April but much milder. Walked around the village for half an hour and it eased.",
+  "truth": {
+   "date": "2022-03-19",
+   "body_part": "lower back",
+   "injury": "lower back stiffness",
+   "severity": 4
+  }
+ },
+ {
+  "id": "s048",
+  "text": "Tuesday night. Back is a 2 out of 10, just stiff in the morning. Next long drive I'll stop every two hours and walk. Did the cat-cow stretch and knees to chest in the morning, both help.",
+  "truth": {
+   "date": "2022-03-22",
+   "body_part": "lower back",
+   "injury": "lower back stiffness",
+   "severity": 2
+  }
+ },
+ {
+  "id": "s049",
+  "text": "April 3, 2022\n\nRolled my right ankle on a tree root in the forest, about 6 km into a trail run. The foot went inwards and I felt a pop on the outside. Pain a 7 out of 10, and within twenty minutes there was a swelling like an egg below the outer ankle bone. Limped to the road and my partner picked me up. Ice, compression bandage and foot up on the sofa.",
+  "truth": {
+   "date": "2022-04-03",
+   "body_part": "right ankle",
+   "injury": "ankle sprain",
+   "severity": 7
+  }
+ },
+ {
+  "id": "s050",
+  "text": "April 4, 2022\n\nWent to urgent care with the ankle. The doctor pressed on the bones and watched me walk: I could take four steps on it, so no X-ray needed. Grade 2 sprain of the outer ligaments, a partial tear. Pain a 6 out of 10, bruising spreading to the side of the foot. Crutches for 3 days, then walking as much as the pain allows, and a lace-up brace.",
+  "truth": {
+   "date": "2022-04-04",
+   "body_part": "right ankle",
+   "injury": "ankle sprain",
+   "severity": 6
+  }
+ },
+ {
+  "id": "s051",
+  "text": "April 12, 2022\n\nAnkle a 4 out of 10, off the crutches since Thursday. The bruise has gone down to the toes, all green and yellow. Started the exercises from the sheet: writing the alphabet with my foot, standing on one leg while brushing my teeth (very wobbly on the right), and calf raises on both feet.",
+  "truth": {
+   "date": "2022-04-12",
+   "body_part": "right ankle",
+   "injury": "ankle sprain",
+   "severity": 4
+  }
+ },
+ {
+  "id": "s052",
+  "text": "April 26, 2022\n\nR ankle a 3 out of 10. First run, 3 km on the road with the brace, no trails. It felt unstable on the camber of the road but didn't hurt more. Balance on one leg is now 30 seconds on the right, 60 on the left.",
+  "truth": {
+   "date": "2022-04-26",
+   "body_part": "right ankle",
+   "injury": "ankle sprain",
+   "severity": 3
+  }
+ },
+ {
+  "id": "s053",
+  "text": "May 8, 2022\n\nAnkle a 2 out of 10, only on uneven ground. Signed up for a 10K race on June 12. Running 4 times a week again, still no forest. Doing the one-leg balance on a pillow now.",
+  "truth": {
+   "date": "2022-05-08",
+   "body_part": "right ankle",
+   "injury": "ankle sprain",
+   "severity": 2
+  }
+ },
+ {
+  "id": "s054",
+  "text": "May 21, 2022\n\nWent swimming for the first time in years: 1 km of front crawl, badly. My left shoulder is a bit sore at the front tonight, especially reaching up to the top shelf. Nothing serious, I think my breathing side pulls the left arm across too much.",
+  "truth": {
+   "date": "2022-05-21",
+   "body_part": "left shoulder",
+   "injury": "shoulder soreness",
+   "severity": null
+  }
+ },
+ {
+  "id": "s055",
+  "text": "May 29, 2022\n\nSecond and third swims went better after watching a technique video. The left shoulder is a 2 out of 10 after swimming, gone the next day. Ankle a 1 out of 10. Swimming once a week as a rest day from running seems like a good idea.",
+  "truth": {
+   "date": "2022-05-29",
+   "body_part": "left shoulder",
+   "injury": "shoulder soreness",
+   "severity": 2
+  }
+ },
+ {
+  "id": "s056",
+  "text": "June 5, 2022\n\nStubbed my right big toe on the bed frame at 3 in the morning. It's purple and swollen, a 5 out of 10 when I walk, and shoes press on it. Can still bend it, so probably not broken. Taped it to the second toe.",
+  "truth": {
+   "date": "2022-06-05",
+   "body_part": "right big toe",
+   "injury": "stubbed toe",
+   "severity": 5
+  }
+ },
+ {
+  "id": "s057",
+  "text": "June 9, 2022\n\nToe a 3 out of 10, still taped. Ran 5 km in my widest shoes and it was ok. The 10K is on Sunday, I'll run it if the toe stays like this.",
+  "truth": {
+   "date": "2022-06-09",
+   "body_part": "right big toe",
+   "injury": "stubbed toe",
+   "severity": 3
+  }
+ },
+ {
+  "id": "s058",
+  "text": "June 12, 2022\n\n10K race: 49:58, under 50 minutes for the first time! The toe was a 2 out of 10, taped, and I forgot about it after the first kilometre. Ankle, knee, everything else fine. Celebrated with pancakes.",
+  "truth": {
+   "date": "2022-06-12",
+   "body_part": "right big toe",
+   "injury": "stubbed toe",
+   "severity": 2
+  }
+ },
+ {
+  "id": "s059",
+  "text": "June 20, 2022\n\nStarted a push-up challenge at work. On day 5 my right wrist twinged at the end of the set, a 2 out of 10, the same wrist I sprained on the ice in February last year. Switched to push-ups on dumbbells so the wrist stays straight, and that doesn't hurt.",
+  "truth": {
+   "date": "2022-06-20",
+   "body_part": "right wrist",
+   "injury": "wrist pain",
+   "severity": 2
+  }
+ },
+ {
+  "id": "s060",
+  "text": "June 30, 2022\n\nHalfway through the year, and nothing hurts today. First half of 2022: the ski knee healed, the ankle sprain in April, small stuff with the back, shoulder and toe. Best 10K time. Running about 35 km a week and swimming once.",
+  "truth": {
+   "date": "2022-06-30",
+   "body_part": null,
+   "injury": null,
+   "severity": null
+  }
+ }
+]

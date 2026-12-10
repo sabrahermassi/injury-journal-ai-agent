@@ -1,0 +1,202 @@
+[
+ {
+  "id": "s021",
+  "text": "July 4, 2021\n\nRight elbow down to a 2 out of 10. The slow lowering exercise with the water bottle seems to work: I moved up to a 2 kg dumbbell this week. Carrying shopping is fine now, only a full kettle still twinges. Ran 20 km on Sunday, the half marathon plan is on track.",
+  "truth": {
+   "date": "2021-07-04",
+   "body_part": "right elbow",
+   "injury": "tennis elbow",
+   "severity": 2
+  }
+ },
+ {
+  "id": "s022",
+  "text": "July 18, 2021\n\nTrack session today, 8 x 400 m. On the sixth one I felt a sharp grab in the back of my right thigh, in the middle of the muscle, and stopped right away. Walking home it was a 5 out of 10, worse when I lengthen my stride. No bruise. Iced it and put my leg up. Annoyed, the race is in two months.",
+  "truth": {
+   "date": "2021-07-18",
+   "body_part": "right hamstring",
+   "injury": "hamstring strain",
+   "severity": 5
+  }
+ },
+ {
+  "id": "s023",
+  "text": "July 21, 2021\n\nHamstring is a 4 out of 10. Walking is ok, but sitting on a hard chair at work pulls on it. Saw Ines the physio: she thinks it's a grade 1 strain, a small tear in the muscle fibres, nothing serious. Her plan: no stretching it hard, glute bridges and gentle walking now, easy running when walking fast doesn't hurt, then Nordic curls in a few weeks. She said 2 to 3 weeks if I'm patient.",
+  "truth": {
+   "date": "2021-07-21",
+   "body_part": "right hamstring",
+   "injury": "hamstring strain",
+   "severity": 4
+  }
+ },
+ {
+  "id": "s024",
+  "text": "Saturday. The hammy is down to a 2 out of 10, only a pull when I bend over with straight legs. Ran an easy 8 km, no speed at all, and it held up. Doing the bridges every day. No track until it's completely quiet.",
+  "truth": {
+   "date": "2021-07-31",
+   "body_part": "right hamstring",
+   "injury": "hamstring strain",
+   "severity": 2
+  }
+ },
+ {
+  "id": "s025",
+  "text": "August 14, 2021\n\nHamstring a 1 out of 10, I only notice it if I think about it. Started Nordic curls with my feet under the sofa, 3 sets of 5, very hard. Elbow also a 1. Back to a normal week: 45 km, including an easy tempo on the road instead of the track.",
+  "truth": {
+   "date": "2021-08-14",
+   "body_part": "right hamstring",
+   "injury": "hamstring strain",
+   "severity": 1
+  }
+ },
+ {
+  "id": "s026",
+  "text": "August 29, 2021\n\nTest run over the race distance: 21.1 km in 1:58. Nothing hurt during or after. Hamstring, elbow, shin, Achilles all quiet. Three weeks to the race, so the taper starts next week.",
+  "truth": {
+   "date": "2021-08-29",
+   "body_part": null,
+   "injury": null,
+   "severity": null
+  }
+ },
+ {
+  "id": "s027",
+  "text": "September 12, 2021\n\nTaper week. Right calf feels tight after a short session with some strides, a 2 out of 10, no specific sore spot. Probably nerves more than anything. Rolled it with the ball and it loosened. Laid out the race kit: same shoes and the old socks, nothing new on race day.",
+  "truth": {
+   "date": "2021-09-12",
+   "body_part": "right calf",
+   "injury": "calf tightness",
+   "severity": 2
+  }
+ },
+ {
+  "id": "s028",
+  "text": "September 19, 2021\n\nRace day! City half marathon in 1:52:40, my best time ever by almost 4 minutes. The hamstring held up the whole way. The last 3 km were hard. Now my thighs are destroyed: going down stairs is a 5 out of 10 and I have a blister under my left big toe. Very happy.",
+  "truth": {
+   "date": "2021-09-19",
+   "body_part": "thighs",
+   "injury": "muscle soreness",
+   "severity": 5
+  }
+ },
+ {
+  "id": "s029",
+  "text": "September 22, 2021\n\nThighs almost back to normal. The nail of my left big toe has turned black under the blister, but it doesn't hurt unless I press on it. Read that it will probably fall off in a few weeks and grow back. Rest week, just walking.",
+  "truth": {
+   "date": "2021-09-22",
+   "body_part": "left big toe",
+   "injury": "black toenail",
+   "severity": null
+  }
+ },
+ {
+  "id": "s030",
+  "text": "October 3, 2021\n\nFirst runs after the race. New problem: the bottom of my right heel hurts for the first steps in the morning, a 4 out of 10, like stepping on a stone. It eases after a few minutes of walking and comes back after sitting for a long time. It feels a bit like the Achilles in January but under the foot, not behind it.",
+  "truth": {
+   "date": "2021-10-03",
+   "body_part": "right heel",
+   "injury": "plantar fasciitis",
+   "severity": 4
+  }
+ },
+ {
+  "id": "s031",
+  "text": "October 12, 2021\n\nRight heel is worse, a 5 out of 10 in the morning. Walking barefoot on the kitchen tiles is the worst. Started rolling my foot on a frozen water bottle in the evening and doing calf stretches against the wall three times a day. Cut running to two short runs a week.",
+  "truth": {
+   "date": "2021-10-12",
+   "body_part": "right heel",
+   "injury": "plantar fasciitis",
+   "severity": 5
+  }
+ },
+ {
+  "id": "s032",
+  "text": "October 25, 2021\n\nBack to Dr. Okafor. She said plantar fasciitis: the thick band under the foot is irritated where it attaches to the heel bone. Typical after a big training block. Her advice: no barefoot walking at home, supportive shoes, keep the calf stretches and the bottle, and try a night splint that keeps the foot flexed. It can take 3 to 6 months. Pain today a 4 out of 10.",
+  "truth": {
+   "date": "2021-10-25",
+   "body_part": "right heel",
+   "injury": "plantar fasciitis",
+   "severity": 4
+  }
+ },
+ {
+  "id": "s033",
+  "text": "November 7, 2021\n\nThe night splint is uncomfortable and I take it off half asleep sometimes, but mornings are clearly better: the heel is a 3 out of 10 for the first steps. Stopped running completely for now and switched my commute to the bike, 9 km each way. No pain on the bike at all.",
+  "truth": {
+   "date": "2021-11-07",
+   "body_part": "right heel",
+   "injury": "plantar fasciitis",
+   "severity": 3
+  }
+ },
+ {
+  "id": "s034",
+  "text": "November 20, 2021\n\nFell off the bike on the way home: the front wheel slid in the wet tram tracks and I landed on my left side. Big bruise on the outside of the left hip, a 5 out of 10 when I lie on it or press it, and a graze on my left forearm. Walking is fine, nothing broken I think. Cleaned the graze and put ice on the hip.",
+  "truth": {
+   "date": "2021-11-20",
+   "body_part": "left hip",
+   "injury": "hip bruise",
+   "severity": 5
+  }
+ },
+ {
+  "id": "s035",
+  "text": "November 23, 2021\n\nL hip bruise is purple and yellow now but only a 3 out of 10. I can sleep on that side again if I'm careful. Took the tram this week instead of the bike. The heel is a 2 out of 10 in the morning, the best it's been since the race.",
+  "truth": {
+   "date": "2021-11-23",
+   "body_part": "left hip",
+   "injury": "hip bruise",
+   "severity": 3
+  }
+ },
+ {
+  "id": "s036",
+  "text": "December 5, 2021\n\nFirst run in five weeks, 5 km very slowly on the flat. The heel stayed at a 2 out of 10, the same as before the run, and didn't get worse the next morning. Hip is fine. Keeping the stretches and the splint at night.",
+  "truth": {
+   "date": "2021-12-05",
+   "body_part": "right heel",
+   "injury": "plantar fasciitis",
+   "severity": 2
+  }
+ },
+ {
+  "id": "s037",
+  "text": "December 15, 2021\n\nNew monitor at work, and it was set too low. After three days my neck is stiff on the right side, a 3 out of 10 when I turn my head to check over my shoulder on the bike. Put two books under the monitor so the top is at eye level, and doing chin tucks every hour.",
+  "truth": {
+   "date": "2021-12-15",
+   "body_part": "neck",
+   "injury": "neck stiffness",
+   "severity": 3
+  }
+ },
+ {
+  "id": "s038",
+  "text": "December 21, 2021\n\nNeck a 1 out of 10 since the monitor is higher. Heel also a 1, only on the coldest mornings. Ran 10 km for the first time since October, all fine. Leaving for the mountains on the 26th.",
+  "truth": {
+   "date": "2021-12-21",
+   "body_part": "neck",
+   "injury": "neck stiffness",
+   "severity": 1
+  }
+ },
+ {
+  "id": "s039",
+  "text": "December 28, 2021\n\nSkiing accident. Caught an edge on a slow red run, my left ski went outwards and the knee twisted inwards. Pain on the inside of the left knee, a 6 out of 10, a little swelling. The ski patrol doctor checked it: the knee is stable, probably a sprain of the inner ligament (MCL), not the cruciate. He gave me a hinged brace and said no skiing for the rest of the trip.",
+  "truth": {
+   "date": "2021-12-28",
+   "body_part": "left knee",
+   "injury": "MCL sprain",
+   "severity": 6
+  }
+ },
+ {
+  "id": "s040",
+  "text": "December 31, 2021\n\nLeft knee a 5 out of 10, walking with the brace on, ice three times a day. I can bend it to about 90 degrees. No running for several weeks, so the year ends on the sofa. Looking back at 2021: Achilles, wrist, back, shin, elbow, hamstring, heel, hip, neck and now the knee. The half marathon was the highlight.",
+  "truth": {
+   "date": "2021-12-31",
+   "body_part": "left knee",
+   "injury": "MCL sprain",
+   "severity": 5
+  }
+ }
+]
