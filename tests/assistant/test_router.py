@@ -235,3 +235,37 @@ def test_a_clarifying_question_then_the_reply_resumes_the_run(monkeypatch: pytes
     assert second["answer"] == "Your knee was 6/10."
     assert resumed == [None, paused, None]  # only the message right after the question resumes
     assert third["stop_reason"] == "needs_clarification"
+
+
+def asking_agent(fail_on_resume: list[bool], seen: list[PausedRun | None]) -> Any:
+    def agent(question: str, *, history: Sequence[Mapping[str, Any]], on_event: EventFn,
+              resume: PausedRun | None = None) -> AgentResult:
+        seen.append(resume)
+        if resume is not None and fail_on_resume and fail_on_resume.pop(0):
+            raise ModelUnavailableError("Ollama is down")
+        if resume is None and question == "How bad was it?":
+            return AgentResult("Which injury?", "needs_clarification", 1, paused=PausedRun(question, [], 1))
+        return AgentResult("Done.", "answered", 1)
+    return agent
+
+
+def test_a_new_question_drops_the_old_one(monkeypatch: pytest.MonkeyPatch) -> None:
+    """Review P1: the paused run needs an exit. A message that asks something new starts fresh."""
+    seen: list[PausedRun | None] = []
+    monkeypatch.setattr(assistant_router, "run_agent", asking_agent([], seen))
+    conversation_id = str(uuid.uuid4())
+    ask("How bad was it?", conversation_id)
+    ask("What is 2 + 2?", conversation_id)
+    ask("My knee", conversation_id)
+    assert seen == [None, None, None]  # the question was dropped, not answered by a later message
+
+
+def test_a_failed_resume_keeps_the_question_for_a_retry(monkeypatch: pytest.MonkeyPatch) -> None:
+    """Review P1: Ollama down while answering: the retry still answers the same question."""
+    seen: list[PausedRun | None] = []
+    monkeypatch.setattr(assistant_router, "run_agent", asking_agent([True], seen))
+    conversation_id = str(uuid.uuid4())
+    ask("How bad was it?", conversation_id)
+    assert ask("My knee", conversation_id)[-1]["type"] == "error"
+    assert ask("My knee", conversation_id)[-1]["answer"] == "Done."
+    assert seen[1] is not None and seen[2] is seen[1]

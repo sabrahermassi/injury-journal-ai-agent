@@ -20,8 +20,16 @@ Rules, in code, not only in the prompt:
 - At most 2 questions per run (`MAX_CLARIFICATIONS`). A third askUser call gets a tool error:
   "Do not ask again: answer with what you have."
 - Bad askUser arguments (empty question, over 300 characters) go back to the model as a tool error.
-- The write check (`ASKS_TO_WRITE`) reads every user message of the run. "Save a note" → "What should it
-  say?" → "knee sore" can still propose addNote, and the Confirm step is unchanged.
+- The write check (`ASKS_TO_WRITE`) reads every user message of the run, but only when the reply really
+  answers the question. "Save a note" → "What should it say?" → "knee sore" can still propose addNote,
+  and the Confirm step is unchanged.
+- A reply is not an answer when it ends with "?" or starts with "never mind", "cancel", "forget it",
+  "stop", "skip" or "no thanks". Then the old question is dropped and the reply starts a fresh run.
+  This is the way out of a question you don't want to answer.
+- An unanswered question expires after 10 minutes (`PAUSE_SECONDS`).
+- If the resumed run fails (Ollama down), the question is kept, so retrying your answer still works.
+- askUser must be the only tool call in its reply. Mixed with other calls, it gets a tool error and the
+  other calls run, so every call has a result.
 - The prompt says: ask only when no tool can find the answer. Questions about the notes still go to the
   search tools first.
 

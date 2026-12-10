@@ -91,6 +91,9 @@ NOT_ASKED = (
 )
 MAX_CLARIFICATIONS = 2  # questions to the user per run: a third one means the model should answer
 ASK_USER = "askUser"
+PAUSE_SECONDS = 600  # an unanswered question is dropped after 10 minutes
+NOT_AN_ANSWER = re.compile(r"\s*(never\s*mind|cancel|forget it|stop|skip|no thanks)\b", re.IGNORECASE)
+ASK_ALONE = "Error: askUser must be the only tool call in its reply. The other calls ran; ask again alone if still needed."
 NO_MORE_QUESTIONS = "You already asked the user {n} questions. Do not ask again: answer with what you have."
 GAVE_UP = "I couldn't finish this within my limits. Try a simpler or more specific question."
 EMPTY_NUDGE = "Your reply was empty. Call a tool or give your answer."
@@ -131,6 +134,20 @@ class PausedRun:
     question: str  # every user message of this run so far, for the write check (ASKS_TO_WRITE)
     messages: list[dict[str, Any]]  # the run's messages up to and including the askUser call
     asked: int  # clarifying questions asked in this run
+    at: float = field(default_factory=time.monotonic)  # when the question was asked, for PAUSE_SECONDS
+
+
+def is_answer(reply: str) -> bool:
+    """A reply that asks something new or backs out ("never mind", "cancel") is not an answer."""
+    return not (reply.rstrip().endswith("?") or NOT_AN_ANSWER.match(reply))
+
+
+def still_waiting(paused: PausedRun | None, reply: str, now: Callable[[], float] = time.monotonic) -> PausedRun | None:
+    """The paused run this reply answers, or None: the question expired, or the reply is a new request.
+    None means the reply starts a fresh run and the old question is dropped (the exit path)."""
+    if paused is None or now() - paused.at > PAUSE_SECONDS or not is_answer(reply):
+        return None
+    return paused
 
 
 @dataclass
@@ -251,7 +268,9 @@ def run_agent(
     tools = registry.schemas()
     if resume is not None:
         messages = [*resume.messages, {"role": "tool", "tool_name": ASK_USER, "content": f"The user answered: {question}"}]
-        said, asked = f"{resume.question}\n{question}", resume.asked
+        # the write check reads the earlier messages only when this reply really answers the question
+        said = f"{resume.question}\n{question}" if is_answer(question) else question
+        asked = resume.asked
     else:
         messages = [{"role": "system", "content": SYSTEM_PROMPT}, *[dict(m) for m in history],
                     {"role": "user", "content": question}]
@@ -299,6 +318,9 @@ def run_agent(
             key = call_key(name, arguments)
             tool_started = clock()
             if name == ASK_USER:
+                if len(calls) > 1:  # pausing here would leave the reply's other calls without a result
+                    add_step(ToolStep(name, arguments, ASK_ALONE, "error", 0.0))
+                    continue
                 try:
                     clarifying = registry.check(name, arguments).model_dump()["question"]
                 except Exception as error:  # bad arguments go back to the model like any tool error

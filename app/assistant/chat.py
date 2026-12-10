@@ -14,7 +14,7 @@ import time
 from collections.abc import Callable
 
 from app.assistant import facts
-from app.assistant.agent import AgentResult, PausedRun, PendingWrite, run_agent
+from app.assistant.agent import AgentResult, PausedRun, PendingWrite, run_agent, still_waiting
 from app.assistant.memory import Memory
 from app.assistant.writes import WriteResult, confirm_write
 from app.core.env import require_env
@@ -92,7 +92,9 @@ def chat_once(question: str, memory: Memory, ask_fn: Ask = ask, read: Read = inp
               confirm: Confirm = confirm_write, paused: PausedRun | None = None,
               resume_fn: Resume = resume) -> tuple[AgentResult, str]:
     """One turn: answer with the memory, ask before any write, then remember the exchange.
-    paused: the agent asked a clarifying question last turn, so this message is the answer to it."""
+    paused: the agent asked a clarifying question last turn, so this message may answer it.
+    A reply that is a new request, or comes too late, starts a fresh run instead."""
+    paused = still_waiting(paused, question)
     result = resume_fn(question, paused) if paused is not None else ask_fn(question, memory)
     answer = result.answer
     if result.pending is not None:

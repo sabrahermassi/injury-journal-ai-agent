@@ -487,3 +487,38 @@ def test_a_bad_ask_user_call_goes_back_to_the_model() -> None:
     result = run_agent("How bad was it?", chat=model)
     assert result.steps[0].status == "error" and result.paused is None
     assert result.stop_reason == "answered"
+
+
+def test_ask_user_with_other_calls_in_the_same_reply_is_refused() -> None:
+    """Every tool call gets a result: pausing mid-reply would leave searchNotes unanswered."""
+    from app.assistant.agent import ASK_ALONE
+
+    search = Message.ToolCall(function=Message.ToolCall.Function(name="calculator", arguments={"a": 1, "op": "+", "b": 1}))
+    ask = Message.ToolCall(function=Message.ToolCall.Function(name="askUser", arguments={"question": "Which knee?"}))
+    model = FakeModel(Message(role="assistant", content="", tool_calls=[ask, search]), text("1 + 1 is 2."))
+    result = run_agent("1 + 1", chat=model)
+
+    assert result.paused is None and result.stop_reason == "answered"
+    assert [(s.tool, s.status) for s in result.steps] == [("askUser", "error"), ("calculator", "ran")]
+    assert result.steps[0].result == ASK_ALONE
+    assert [m["tool_name"] for m in model.calls[1][0] if m["role"] == "tool"] == ["askUser", "calculator"]
+
+
+@pytest.mark.parametrize("reply", ["never mind, how many knee notes do I have?", "How many knee notes?", "Cancel"])
+def test_a_reply_that_is_not_an_answer_does_not_keep_the_save_request(reply: str) -> None:
+    """Review P1: "Save a note" -> "What should it say?" -> a new request: the old "save" must not count."""
+    paused = run_agent("Save a note", chat=FakeModel(tool_call("askUser", question="What should it say?"))).paused
+    assert paused is not None
+    result = run_agent(reply, chat=FakeModel(tool_call("addNote", text="Knee."), text("OK.")), resume=paused)
+    assert result.pending is None and result.steps[0].status == "error"
+
+
+def test_still_waiting_drops_late_replies_and_new_requests() -> None:
+    from app.assistant.agent import PAUSE_SECONDS, PausedRun, still_waiting
+
+    paused = PausedRun("How bad was it?", [], 1, at=100.0)
+    assert still_waiting(paused, "My left knee", now=lambda: 100.0 + PAUSE_SECONDS) is paused
+    assert still_waiting(paused, "My left knee", now=lambda: 101.0 + PAUSE_SECONDS) is None  # too late
+    assert still_waiting(paused, "Never mind", now=lambda: 100.0) is None
+    assert still_waiting(paused, "What is 2 + 2?", now=lambda: 100.0) is None
+    assert still_waiting(None, "My knee") is None
