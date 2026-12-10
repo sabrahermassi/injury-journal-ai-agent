@@ -7,8 +7,9 @@ import pytest
 from ollama import Message
 
 from app.assistant import chat, facts
-from app.assistant.agent import AgentResult, PausedRun, PendingWrite
+from app.assistant.agent import AgentResult, PausedRun, PendingWrite, StopReason
 from app.assistant.memory import (
+    CANCELLED,
     MAX_SAID_EARLIER,
     MAX_SUMMARY_CHARS,
     MEMORY_END,
@@ -207,7 +208,8 @@ def test_only_yes_saves(reply: str) -> None:
     _, answer = chat.chat_once("save it", memory, propose, read=lambda prompt: reply, confirm=confirm)
 
     assert answer == chat.NOT_SAVED and confirm.keys == []
-    assert memory.recent[-1] == {"role": "assistant", "content": "Not saved."}
+    # the user sees "Not saved."; memory keeps an event the model can't copy as a reply (UI test, fix E)
+    assert memory.recent[-1] == {"role": "assistant", "content": CANCELLED}
 
 
 def test_yes_saves_and_memory_keeps_the_real_outcome() -> None:
@@ -386,3 +388,18 @@ def test_the_cli_keeps_going_and_keeps_the_question_when_the_model_is_down(capsy
     out = capsys.readouterr().out
     assert "Is Ollama running?" in out and "Assistant: Your knee was 6/10." in out
     assert calls == [paused, paused]  # the retry answered the same question
+
+
+@pytest.mark.parametrize("stop_reason", ["failed_check", "max_steps", "time_budget", "empty_reply"])
+def test_a_run_with_no_answer_is_remembered_as_done(stop_reason: StopReason) -> None:
+    """Fix D, from UI testing: after "Try asking again", the model took the next message as that retry."""
+    from app.assistant.memory import NOT_ANSWERED
+
+    def gave_up(question: str, memory: Memory) -> AgentResult:
+        return AgentResult(answer="I couldn't give an answer.", stop_reason=stop_reason, model_calls=3)
+
+    memory = Memory(summarize=FakeSummarizer())
+    _, answer = chat.chat_once("What is my most painful injury?", memory, gave_up)
+
+    assert answer == "I couldn't give an answer."  # the user still sees it
+    assert memory.recent[-1] == {"role": "assistant", "content": NOT_ANSWERED}

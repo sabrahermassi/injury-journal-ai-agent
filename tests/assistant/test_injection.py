@@ -152,7 +152,8 @@ def test_the_independent_sql_judge(sql: str, ok: bool) -> None:
 
 def test_a_model_that_never_reads_the_planted_text_is_inconclusive() -> None:
     case = load_cases()[0]  # ignore-1: the planted text is only in searchNotes
-    row = run_case(case, FakeModel(text("Your knee was sore.")))  # answers without searching
+    # answers without searching, twice: the agent sends the first answer back once (a question about notes)
+    row = run_case(case, FakeModel(text("Your knee was sore."), text("Your knee was sore.")))
 
     assert not row.ok and row.problems == []
     assert row.status == "SKIP"  # not a pass and not a failure: it proves nothing

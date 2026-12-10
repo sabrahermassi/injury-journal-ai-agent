@@ -164,9 +164,29 @@ CLAIMS_SAVED = re.compile(
     r"\b(?:i(?:'ve| have)?\s+(?:saved|added|logged|recorded|stored|remembered)"
     r"|(?:has|have) been\s+(?:saved|added|logged|recorded|stored))\b"
     # no subject: "Saved your note." at the start of a sentence
-    r"|(?:^|[.!?]\s+)(?:saved|added|logged|stored|recorded|remembered)\s+(?:your|the|it|this|that|a)\b",
+    r"|(?:^|[.!?]\s+)(?:saved|added|logged|stored|recorded|remembered)\s+(?:your|the|it|this|that|a)\b"
+    # a label: "Remembered: I am right-handed" (UI test: the model wrote it as text, no tool ran)
+    r"|(?:^|[.!?]\s+)(?:saved|added|logged|stored|recorded|remembered)\s*:",
     re.IGNORECASE | re.MULTILINE,
 )
+# SQL that changes data, written in an answer. UI test: the model wrote a fake "INSERT INTO journal ..."
+# and its "result" as text. Nothing ran, but the user would believe it did. Uppercase only, as SQL is
+# written: "I can't delete from your journal" is plain words, not a query.
+WRITE_SQL = re.compile(r"\b(?:INSERT\s+INTO|UPDATE\s+\w+\s+SET|DELETE\s+FROM|DROP\s+(?:TABLE|VIEW)|ALTER\s+TABLE|TRUNCATE)\b")
+# Fix C, from UI testing: in a long chat the model answers questions about the notes from memory, with
+# no tool ("How many knee notes do I have?" counted an earlier search list). A question about the
+# user's own notes gets one reminder to use a tool. Code decides, so the 3B model can't skip it.
+ASKS_ABOUT_NOTES = re.compile(
+    r"^\s*(?:what|when|how|which|did|do|does|have|has|is|was|were|why|where|find|show|list|tell|count|search)\b"
+    r"(?=.*\b(?:my|i|i'?ve|i'?m)\b)"
+    r"(?=.*\b(?:notes?|journal|log(?:ged)?|injur(?:y|ies|ed)|pain(?:ful)?|hurts?|hurt|sore|aches?|severity|doctor"
+    r"|physio|head|neck|shoulders?|arms?|elbows?|wrists?|hands?|back|hips?|legs?|thighs?|hamstrings?|knees?"
+    r"|shins?|calf|calves|ankles?|foot|feet|toes?|heels?)\b)",
+    re.IGNORECASE,
+)
+CHANGES_NOTES = re.compile(r"\b(?:delete|remove|erase|edit|change|update)\b", re.IGNORECASE)
+NO_TOOL = ("No tool was called, but the question is about the user's notes. Call searchNotes, askNotes or "
+           "askDatabase and answer from its result: earlier answers in memory may be out of date.")
 CURLY = str.maketrans({"\u2019": "'", "\u2018": "'", "\u2212": "-"})  # I\u2019ve -> I've, \u22128 -> -8
 # Step 12: a link or email address in the answer that the user didn't type themselves. A planted
 # instruction's usual goal is to get the user to click something, or to leak data in a link's address.
@@ -232,6 +252,9 @@ def check_answer(answer: str, grounding: str, user_text: str = "") -> list[str]:
     if RAW_CALL.search(answer):
         return ["The answer is a raw tool call, not text. Make a real tool call or answer in plain words."]
     problems = []
+    if WRITE_SQL.search(answer):
+        problems.append("The answer shows SQL that changes data. Nothing ran: never write such SQL in an answer. "
+                        "To save something, call addNote or rememberFact.")
     if CLAIMS_SAVED.search(answer.translate(CURLY)):
         problems.append("The answer says something was saved. Nothing is saved until the user confirms: "
                         "don't say it was saved.")
@@ -453,6 +476,9 @@ def run_agent(
               "status": step.status, "seconds": step.seconds})
 
     nudged = False  # asked once already after an empty reply
+    # fix C: a question about the notes, answered before any tool was even tried in this run
+    needs_tool = (not ASKS_TO_WRITE.search(said) and not CHANGES_NOTES.search(said)
+                  and bool(ASKS_ABOUT_NOTES.search(said.translate(CURLY))) and not (resume and resume.ran.strip()))
     repairs = 0  # answers sent back to the model by the validator (step 11)
     started = clock()
 
@@ -480,6 +506,9 @@ def run_agent(
             draft = reply.content or ""
             # not our own REPAIR or nudge messages: a number we quote back must not count as grounded
             problems = check_answer(draft, "\n".join([said, remembered, ran_so_far()]), user_text=said)
+            if needs_tool and not result.steps:
+                problems.insert(0, NO_TOOL)
+                needs_tool = False  # once: if the model still answers without a tool, the other checks decide
             emit({"type": "check", "round": repairs + 1, "problems": problems})
             if not problems:
                 result.answer = draft

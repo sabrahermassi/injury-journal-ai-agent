@@ -13,6 +13,7 @@ from app.assistant import router as assistant_router
 from app.assistant.agent import AgentResult, EventFn, PausedRun, PendingWrite, ToolStep
 from app.assistant import chat as chat_module
 from app.assistant.chat import LEFT_PENDING, NOT_SAVED
+from app.assistant.memory import CANCELLED
 from app.assistant.conversations import Conversations
 from app.assistant.writes import STILL_RUNNING, WriteResult
 from app.core.model_call import ModelUnavailableError
@@ -172,7 +173,7 @@ def test_cancel_saves_nothing_and_is_remembered(monkeypatch: pytest.MonkeyPatch)
     assert decide(conversation_id, key, "cancel").json() == {"message": NOT_SAVED, "outcome": "cancelled"}
     assert confirm.calls == []
     memory = assistant_router.conversations.get(conversation_id).memory
-    assert memory.recent[-1] == {"role": "assistant", "content": NOT_SAVED}
+    assert memory.recent[-1] == {"role": "assistant", "content": CANCELLED}  # an event, not a reply to copy
 
 
 def test_a_failed_save_keeps_the_key_for_a_retry(monkeypatch: pytest.MonkeyPatch) -> None:

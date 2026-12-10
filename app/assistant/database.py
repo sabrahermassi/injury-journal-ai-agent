@@ -49,7 +49,7 @@ REASONS = [
     ("42", "the query is not valid"),
 ]
 SCHEMA = (
-    f"{VIEW}(id integer, note_date date, body_part text in lowercase like 'knee', injury text, "
+    f"{VIEW}(id integer, note_date date, body_part text in lowercase like 'right knee', injury text, "
     "cause text, severity integer from 1 to 10, text text)"
 )
 STARTS_WITH_READ = re.compile(r"^\s*(select|with)\b", re.IGNORECASE)

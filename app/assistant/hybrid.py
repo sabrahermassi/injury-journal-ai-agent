@@ -41,6 +41,7 @@ from typing import Any, Literal
 
 from app.assistant.agent import ASKS_TO_WRITE, TOOL_TIMEOUT_SECONDS, AgentResult, EventFn, ToolStep, run_agent, run_with_timeout
 from app.assistant.database import known_body_parts
+from app.assistant.memory import for_memory
 from app.assistant.tools import ToolRegistry, default_registry
 from app.core.embed import embed_query
 from app.core.env import require_env
@@ -248,7 +249,7 @@ class HybridResult:
         and checked (step 11), so it is kept as is. A direct answer is the tool's raw output, note text
         included: memory gets which tool ran and which notes it showed, never the text."""
         if not self.direct:
-            return self.result.answer
+            return for_memory(self.result.answer, self.result.stop_reason)
         ids = sorted(set(NOTE_ID.findall(self.result.answer)), key=int)
         shown = f"notes {', '.join(ids)}" if ids else "no notes"
         return f"(Shown to the user directly from {self.decision.route}: {shown}. The note text is not kept here.)"
