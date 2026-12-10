@@ -28,11 +28,21 @@ const atMost = (zod: number | undefined, py: number | undefined) => py === undef
 const atLeast = (zod: number | undefined, py: number | undefined) =>
   py === undefined || (zod !== undefined && zod >= py);
 
-/** Where a body Zod accepts could fail Python: unknown fields, missing required fields, looser limits. */
+/** Zod may be stricter: an integer is fine where Python takes any number, never the other way round. */
+const typeFits = (zod: string | undefined, py: string | undefined) =>
+  py === undefined || zod === py || (zod === "integer" && py === "number");
+
+/** Where a body Zod accepts could fail Python: unknown fields, missing required fields, a looser type,
+ * enum values Python doesn't allow, looser limits. */
 function mismatches(path: string, zodNode: Schema, pyNode: Schema, zodDefs: Schema, pyDefs: Schema): string[] {
   const zod = resolve(zodNode, zodDefs);
   const py = resolve(pyNode, pyDefs);
   const found: string[] = [];
+  if (!typeFits(zod.type, py.type)) found.push(`${path}: Zod type ${zod.type ?? "any"}, Python needs ${py.type}`);
+  if (py.enum) {
+    const extra = (zod.enum ?? [null]).filter((value: unknown) => !py.enum.includes(value));
+    if (extra.length) found.push(`${path}: Zod allows values Python rejects: ${zod.enum ? extra.join(", ") : "any"}`);
+  }
   if (py.properties) {
     const zodProperties: Schema = zod.properties ?? {};
     for (const key of Object.keys(zodProperties)) {
@@ -70,6 +80,33 @@ describe("the bodies this API forwards pass Python's request models", () => {
       expect(check(schema, python[name])).toEqual([]);
     });
   }
+
+  it("catches a number where Python needs an integer", () => {
+    const loose = z.object({
+      query: z.string().min(1).max(1000),
+      filters: z.object({ min_severity: z.number().min(1).max(10).optional() }).optional(), // no .int()
+    });
+    expect(check(loose, python.SearchRequest)).toEqual([
+      "body.filters.min_severity: Zod type number, Python needs integer",
+    ]);
+  });
+
+  it("catches enum values Python doesn't allow, and a plain string where Python has an enum", () => {
+    const base = { conversation_id: z.guid(), key: z.guid() };
+    const extra = z.object({ ...base, decision: z.enum(["confirm", "cancel", "maybe"]) });
+    const plain = z.object({ ...base, decision: z.string() });
+    expect(check(extra, python.ConfirmRequest)).toEqual(["body.decision: Zod allows values Python rejects: maybe"]);
+    expect(check(plain, python.ConfirmRequest)).toEqual(["body.decision: Zod allows values Python rejects: any"]);
+  });
+
+  it("allows a stricter Zod: an integer where Python takes any number, fewer enum values", () => {
+    const py = {
+      type: "object",
+      properties: { x: { type: "number" }, mode: { type: "string", enum: ["a", "b"] } },
+      required: ["x", "mode"],
+    };
+    expect(check(z.object({ x: z.number().int(), mode: z.enum(["a"]) }), py)).toEqual([]);
+  });
 
   it("catches a field Python doesn't know and a missing limit", () => {
     const loose = z.object({ query: z.string().min(1), debug: z.boolean().optional() });

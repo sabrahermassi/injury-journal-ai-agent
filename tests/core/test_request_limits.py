@@ -8,7 +8,7 @@ import pytest
 from fastapi.testclient import TestClient
 
 from app.api import app
-from app.core.request_limits import MAX_BODY_BYTES
+from app.core.request_limits import MAX_BODY_BYTES, BodySizeLimit, Message, Receive, Scope, Send
 
 client = TestClient(app)
 
@@ -78,3 +78,52 @@ def test_content_length_that_is_not_a_number_is_refused() -> None:
 def test_body_under_the_limit_still_reaches_validation() -> None:
     """A normal-size body goes through: here it fails the usual 422 check, not the size check."""
     assert client.post("/notes", json={"text": ""}).status_code == 422
+
+
+def run_asgi(chunks: list[bytes], max_bytes: int) -> tuple[list[int], list[Message]]:
+    """Call BodySizeLimit directly with one http.request message per chunk and no Content-Length,
+    so the middleware sees the chunks one by one (TestClient would join them into one body first).
+    Returns how many chunks the app read and what was sent back."""
+    import anyio
+    from fastapi import HTTPException
+
+    delivered: list[int] = []
+    sent: list[Message] = []
+
+    async def receive() -> Message:
+        n = len(delivered)
+        delivered.append(n)
+        return {"type": "http.request", "body": chunks[n], "more_body": n < len(chunks) - 1}
+
+    async def send(message: Message) -> None:
+        sent.append(message)
+
+    async def app(scope: Scope, receive: Receive, send: Send) -> None:  # reads the whole body, like FastAPI
+        more = True
+        while more:
+            message = await receive()
+            more = bool(message.get("more_body", False))
+        await send({"type": "http.response.start", "status": 200, "headers": []})
+
+    async def main() -> None:
+        scope: Scope = {"type": "http", "method": "POST", "path": "/notes", "headers": []}
+        try:
+            await BodySizeLimit(app, max_bytes=max_bytes)(scope, receive, send)
+        except HTTPException as error:
+            sent.append({"status": error.status_code})
+
+    anyio.run(main)
+    return delivered, sent
+
+
+def test_many_small_messages_are_counted_together_and_refused_before_the_rest_is_read() -> None:
+    """Each message is under the limit, the total is not: the 3rd message crosses it (40 + 40 + 40 > 100).
+    This fails if the count were reset per message (received = len(...) instead of +=)."""
+    delivered, sent = run_asgi([b"x" * 40] * 5, max_bytes=100)
+    assert sent == [{"status": 413}]
+    assert len(delivered) == 3  # messages 4 and 5 were never read
+
+
+def test_small_messages_under_the_limit_in_total_go_through() -> None:
+    delivered, sent = run_asgi([b"x" * 40] * 2, max_bytes=100)
+    assert len(delivered) == 2 and sent[0]["status"] == 200
