@@ -51,11 +51,12 @@ def test_load_configs_labels_each_mode_and_skips_others(tmp_path: Path) -> None:
 
 
 # --- the Streamlit page itself, run headless ---
+# default_timeout=30: the first run imports Streamlit and pandas, which can take longer than the 3 s default.
 
 
 def test_page_without_results_explains_what_to_run(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setattr(comparison, "RESULTS_DIR", tmp_path)
-    app = AppTest.from_file(str(UI)).run()
+    app = AppTest.from_file(str(UI), default_timeout=30).run()
     assert not app.exception
     assert "compare --modes bm25 vector --save baselines" in app.info[0].value
 
@@ -66,7 +67,7 @@ def test_page_compares_two_configurations(tmp_path: Path, monkeypatch: pytest.Mo
     b = {c.id: HIT_3RD for c in golden}
     write_results(tmp_path, "baselines", {"bm25": mode(a), "vector": mode(b)})
     monkeypatch.setattr(comparison, "RESULTS_DIR", tmp_path)
-    app = AppTest.from_file(str(UI)).run()
+    app = AppTest.from_file(str(UI), default_timeout=30).run()
     assert not app.exception
     assert [s.value for s in app.selectbox] == ["baselines: bm25", "baselines: vector"]
     assert "10 fixed" in app.markdown[0].value and "70 ranked lower" in app.markdown[0].value
