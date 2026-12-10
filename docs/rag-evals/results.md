@@ -122,3 +122,19 @@ Worth the delay: **yes, for the MiniLM cross-encoder only**, because it is the o
 - **Hybrid rows**: kept for the later steps that use hybrid; reranking on top of RRF has the same problem (MRR 0.73 to 0.68).
 - **Caveat**: MiniLM was picked from 3 rerankers on the same 80 questions it was scored on, so the real gain may be a little smaller. 4 questions is a clearer margin than step 7's 3.
 - **Not changed yet**: this is the eval only. The app's `/ask` still uses vector search with the 0.65 cutoff. Using weighted 0.7 + MiniLM in the app is a separate change, and the cutoff would need re-tuning, because MiniLM scores are on a different scale.
+
+## Query rewriting (step 9)
+
+```bash
+uv run --env-file .env python -m app.rag_evals.compare --modes hybrid hybrid+rewrite hybrid+multi-query hybrid+hyde --cases <10 worst ids>
+uv run --env-file .env python -m app.rag_evals.compare --modes hybrid hybrid+rewrite hybrid+multi-query hybrid+hyde --save rewriting
+```
+
+| Mode                 | 10 worst: hit@5 | All 80: hit@5 | All 80: MRR | Avg ms |
+| -------------------- | --------------- | ------------- | ----------- | ------ |
+| Hybrid               |                 |               |             |        |
+| Hybrid + rewrite     |                 |               |             |        |
+| Hybrid + multi-query |                 |               |             |        |
+| Hybrid + HyDE        |                 |               |             |        |
+
+Kept: ____ (or none), because ____.

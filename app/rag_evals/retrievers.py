@@ -37,6 +37,7 @@ class VectorRetriever:
 MODES = [
     "bm25", "vector", "hybrid", "weighted-0.3", "weighted-0.5", "weighted-0.7",
     "hybrid+rerank", "weighted-0.7+rerank", "weighted-0.7+minilm", "weighted-0.7+bge",
+    "hybrid+rewrite", "hybrid+multi-query", "hybrid+hyde",
 ]
 
 
@@ -50,12 +51,19 @@ def make_retriever(mode: str, embed_model: str, user_id: str = EVAL_USER) -> Ret
     from app.rag_evals.cross_encoder import CrossEncoderRetriever
     from app.rag_evals.fusion import HybridRetriever, WeightedRetriever
     from app.rag_evals.rerank import RerankRetriever
+    from app.rag_evals.rewrite import HydeRetriever, MultiQueryRetriever, RewriteRetriever
 
     bm25, vector = BM25Retriever(embed_model, user_id), VectorRetriever(embed_model, user_id)
     if mode == "hybrid":
         return HybridRetriever([bm25, vector])
     if mode == "hybrid+rerank":
         return RerankRetriever(HybridRetriever([bm25, vector]))
+    if mode == "hybrid+rewrite":
+        return RewriteRetriever(HybridRetriever([bm25, vector]))
+    if mode == "hybrid+multi-query":
+        return MultiQueryRetriever(HybridRetriever([bm25, vector]))
+    if mode == "hybrid+hyde":
+        return HydeRetriever(HybridRetriever([bm25, vector]))
     if mode == "weighted-0.7+rerank":  # reranking on top of the fusion chosen in step 7
         return RerankRetriever(WeightedRetriever(bm25, vector, 0.7))
     if mode in ("weighted-0.7+minilm", "weighted-0.7+bge"):  # cross-encoder on top of weighted 0.7
