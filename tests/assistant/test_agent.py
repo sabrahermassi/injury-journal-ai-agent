@@ -707,12 +707,13 @@ def search_registry(ran: list[str]) -> ToolRegistry:
     return registry
 
 
-@pytest.mark.parametrize("question", [
-    "How many knee notes do I have?", "What caused my knee pain?", "What is my most painful injury?",
-    "Show my ankle notes", "How many notes are in my journal?",
+@pytest.mark.parametrize(("question", "reminder"), [
+    ("What caused my knee pain?", "NO_TOOL"), ("Show my ankle notes", "NO_TOOL"),
+    ("How many knee notes do I have?", "NO_TOOL_SQL"), ("What is my most painful injury?", "NO_TOOL_SQL"),
+    ("How many notes are in my journal?", "NO_TOOL_SQL"),
 ])
-def test_a_question_about_the_notes_answered_from_memory_is_sent_back(question: str) -> None:
-    from app.assistant.agent import NO_TOOL
+def test_a_question_about_the_notes_answered_from_memory_is_sent_back(question: str, reminder: str) -> None:
+    from app.assistant import agent
 
     ran: list[str] = []
     events: list[dict[str, Any]] = []
@@ -720,7 +721,7 @@ def test_a_question_about_the_notes_answered_from_memory_is_sent_back(question: 
     result = run_agent(question, search_registry(ran), chat=model, on_event=events.append)
 
     assert ran == ["knee"] and result.stop_reason == "answered"
-    assert NO_TOOL in events[1]["problems"]  # shown in the trace as a failed check
+    assert getattr(agent, reminder) in events[1]["problems"]  # shown in the trace as a failed check
 
 
 @pytest.mark.parametrize("question", [

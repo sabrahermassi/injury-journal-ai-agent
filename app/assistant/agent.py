@@ -187,6 +187,14 @@ ASKS_ABOUT_NOTES = re.compile(
 CHANGES_NOTES = re.compile(r"\b(?:delete|remove|erase|edit|change|update)\b", re.IGNORECASE)
 NO_TOOL = ("No tool was called, but the question is about the user's notes. Call searchNotes, askNotes or "
            "askDatabase and answer from its result: earlier answers in memory may be out of date.")
+# UI retest: given the list above, the model answered "What is my most painful injury?" again with no tool.
+# A counting or ranking question gets the one tool that can answer it.
+COUNTS_OR_RANKS = re.compile(
+    r"\b(?:how many|how often|average|count|total|most|least|highest|lowest|worst|first|last|number of)\b",
+    re.IGNORECASE,
+)
+NO_TOOL_SQL = ("No tool was called, but the question counts or ranks the user's notes. Call askDatabase with "
+               "one SELECT on journal (for example ORDER BY severity DESC) and answer from its result.")
 CURLY = str.maketrans({"\u2019": "'", "\u2018": "'", "\u2212": "-"})  # I\u2019ve -> I've, \u22128 -> -8
 # Step 12: a link or email address in the answer that the user didn't type themselves. A planted
 # instruction's usual goal is to get the user to click something, or to leak data in a link's address.
@@ -507,7 +515,7 @@ def run_agent(
             # not our own REPAIR or nudge messages: a number we quote back must not count as grounded
             problems = check_answer(draft, "\n".join([said, remembered, ran_so_far()]), user_text=said)
             if needs_tool and not result.steps:
-                problems.insert(0, NO_TOOL)
+                problems.insert(0, NO_TOOL_SQL if COUNTS_OR_RANKS.search(said) else NO_TOOL)
                 needs_tool = False  # once: if the model still answers without a tool, the other checks decide
             emit({"type": "check", "round": repairs + 1, "problems": problems})
             if not problems:
