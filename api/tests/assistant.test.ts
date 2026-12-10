@@ -13,6 +13,7 @@ const STEPS = [
   { type: "model_call", n: 1, seconds: 3.4, tools: ["calculator"] },
   { type: "tool", tool: "calculator", arguments: { a: 17, op: "*", b: 4 }, result: "68", status: "ran", seconds: 0.002 },
   { type: "model_call", n: 2, seconds: 0.7, tools: [] },
+  { type: "check", round: 1, problems: [] },
   { type: "done", answer: "17 times 4 is 68.", stop_reason: "answered", model_calls: 2, seconds: 4.1, pending: null },
 ];
 
@@ -71,6 +72,29 @@ describe("Assistant API", () => {
     expect(eventsIn(response.text)).toEqual([STEPS[0], done]);
   });
 
+  it("passes a failed check and the fixed answer through", async () => {
+    const check = { type: "check", round: 3, problems: ["These numbers are not in any tool result: 7."] };
+    const done = {
+      type: "done",
+      answer: "I couldn't give an answer that passed my checks, so I won't guess.",
+      stop_reason: "failed_check",
+      model_calls: 3,
+      seconds: 2.1,
+      pending: null,
+    };
+    const response = await request(app(fakePython([check, done])))
+      .post("/api/assistant/stream")
+      .send({ conversation_id: CONVERSATION, question: "How bad was my knee?" });
+    expect(eventsIn(response.text)).toEqual([check, done]);
+  });
+
+  it("rejects a check event without its problems list", async () => {
+    const response = await request(app(fakePython([{ type: "check", round: 1 }])))
+      .post("/api/assistant/stream")
+      .send({ conversation_id: CONVERSATION, question: "knee" });
+    expect(eventsIn(response.text)).toEqual([{ type: "error", message: "The AI service sent something unexpected." }]);
+  });
+
   it("rejects bad questions with 400 and never calls Python", async () => {
     const python = fakePython(STEPS);
     for (const body of [
@@ -86,7 +110,7 @@ describe("Assistant API", () => {
   });
 
   it("stops with an error event when Python sends something unexpected", async () => {
-    const response = await request(app(fakePython([{ type: "tool", tool: "calculator" }, STEPS[3]])))
+    const response = await request(app(fakePython([{ type: "tool", tool: "calculator" }, STEPS[4]])))
       .post("/api/assistant/stream")
       .send({ conversation_id: CONVERSATION, question: "knee" });
     expect(eventsIn(response.text)).toEqual([{ type: "error", message: "The AI service sent something unexpected." }]);

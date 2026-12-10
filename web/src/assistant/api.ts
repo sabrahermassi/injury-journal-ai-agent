@@ -11,6 +11,9 @@ export type ToolEvent = {
   seconds: number;
 };
 
+// Step 11: the validator checked a final answer. No problems = passed.
+export type CheckEvent = { type: "check"; round: number; problems: string[] };
+
 export type Pending = { key: string; tool: string; arguments: Record<string, unknown> };
 
 export type StopReason =
@@ -19,7 +22,8 @@ export type StopReason =
   | "time_budget"
   | "empty_reply"
   | "needs_confirmation"
-  | "needs_clarification";
+  | "needs_clarification"
+  | "failed_check";
 
 export type DoneEvent = {
   type: "done";
@@ -30,7 +34,7 @@ export type DoneEvent = {
   pending: Pending | null;
 };
 
-export type TraceEvent = ModelCallEvent | ToolEvent | DoneEvent | { type: "error"; message: string };
+export type TraceEvent = ModelCallEvent | ToolEvent | CheckEvent | DoneEvent | { type: "error"; message: string };
 
 export type ConfirmResult = {
   message: string;

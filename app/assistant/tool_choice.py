@@ -59,7 +59,8 @@ def is_right(case: Case, used: set[str], stop_reason: str = "answered") -> bool:
     A run that used the right tool but gave up (max_steps, time_budget, empty_reply) is a miss:
     the user got no answer.
     """
-    return stop_reason in ("answered", "needs_confirmation", "needs_clarification") and used == set(case.expected)
+    finished = ("answered", "needs_confirmation", "needs_clarification", "failed_check")  # tools chosen, run ended
+    return stop_reason in finished and used == set(case.expected)
 
 
 @dataclass

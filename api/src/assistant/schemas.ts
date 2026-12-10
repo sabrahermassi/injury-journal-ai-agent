@@ -39,10 +39,20 @@ export const AssistantEvent = z.discriminatedUnion("type", [
     status: z.enum(["ran", "repeated", "timed_out", "error"]),
     seconds,
   }),
+  // Step 11: the validator's verdict on a final answer. No problems = passed.
+  z.object({ type: z.literal("check"), round: z.number().int().min(1), problems: z.array(z.string()) }),
   z.object({
     type: z.literal("done"),
     answer: z.string(),
-    stop_reason: z.enum(["answered", "max_steps", "time_budget", "empty_reply", "needs_confirmation", "needs_clarification"]),
+    stop_reason: z.enum([
+      "answered",
+      "max_steps",
+      "time_budget",
+      "empty_reply",
+      "needs_confirmation",
+      "needs_clarification",
+      "failed_check",
+    ]),
     model_calls: z.number().int().min(0),
     seconds,
     pending: z.object({ key: id, tool: z.string(), arguments: args }).nullable(),

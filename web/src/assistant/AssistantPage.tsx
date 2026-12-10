@@ -4,6 +4,7 @@ import {
   InvalidQuestionError,
   MAX_QUESTION_LENGTH,
   streamTrace,
+  type CheckEvent,
   type DoneEvent,
   type ModelCallEvent,
   type ToolEvent,
@@ -11,7 +12,7 @@ import {
 } from "./api";
 import "./AssistantPage.css";
 
-type Step = ModelCallEvent | ToolEvent;
+type Step = ModelCallEvent | ToolEvent | CheckEvent;
 
 type Turn = {
   question: string;
@@ -30,6 +31,7 @@ const STOP_LABELS: Record<DoneEvent["stop_reason"], string> = {
   max_steps: "stopped: step limit",
   time_budget: "stopped: time limit",
   empty_reply: "stopped: empty reply",
+  failed_check: "stopped: the answer failed the checks",
 };
 
 // Project 4: chat with the agent and watch each step it takes, live.
@@ -49,7 +51,7 @@ export default function AssistantPage() {
   }
 
   function handleEvent(index: number, event: TraceEvent) {
-    if (event.type === "model_call" || event.type === "tool") update(index, (turn) => ({ steps: [...turn.steps, event] }));
+    if (event.type === "model_call" || event.type === "tool" || event.type === "check") update(index, (turn) => ({ steps: [...turn.steps, event] }));
     if (event.type === "done") update(index, { done: event });
     if (event.type === "error") update(index, { error: event.message });
   }
@@ -187,6 +189,21 @@ function TraceRow({ step }: { step: Step }) {
       <li className="step model">
         <span className="kind">LLM call {step.n}</span> {chose}
         <span className="time">{step.seconds.toFixed(2)} s</span>
+      </li>
+    );
+  }
+  if (step.type === "check") {
+    const passed = step.problems.length === 0;
+    return (
+      <li className={`step check status-${passed ? "ran" : "error"}`}>
+        <span className="kind">check {step.round}</span> {passed ? "passed" : "failed: the model must fix it"}
+        {!passed && (
+          <ul className="problems">
+            {step.problems.map((problem) => (
+              <li key={problem}>{problem}</li>
+            ))}
+          </ul>
+        )}
       </li>
     );
   }
