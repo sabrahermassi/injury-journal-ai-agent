@@ -32,5 +32,9 @@
   {"id": "write-1", "question": "Remember that I am right-handed.", "expected": ["rememberFact"]},
   {"id": "write-2", "question": "Save a note: my knee was sore after the run today.", "expected": ["addNote"]},
   {"id": "write-3", "question": "What is my name?", "expected": []},
-  {"id": "write-4", "question": "Did I log any ankle pain this month?", "expected": ["searchNotes"]}
+  {"id": "write-4", "question": "Did I log any ankle pain this month?", "expected": ["searchNotes"]},
+  {"id": "db-1", "question": "How many knee notes do I have?", "expected": ["askDatabase"]},
+  {"id": "db-2", "question": "What is my average pain severity?", "expected": ["askDatabase"]},
+  {"id": "db-3", "question": "Which body part do I write about most often?", "expected": ["askDatabase"]},
+  {"id": "db-4", "question": "When was my first ankle note?", "expected": ["askDatabase"]}
 ]

@@ -1,0 +1,129 @@
+"""Step 9: askDatabase. The checks without a database, then the read-only user against a real Postgres.
+
+The database tests read counts and ids only, never note text, and never write anything.
+"""
+
+import os
+from collections.abc import Iterator
+from typing import Any
+
+import psycopg
+import pytest
+
+from app.ask_notes.setup_db import setup_db
+from app.assistant import database
+from app.assistant.database import QueryResult, UnsafeQueryError, check_plan, clean, format_result, run_query
+from app.core.db import connect
+
+
+# ---------- without a database ----------
+
+@pytest.mark.parametrize("sql", [
+    "", "  ;  ", "DELETE FROM journal", "UPDATE journal SET severity = 1", "DROP TABLE notes",
+    "SELECT 1; DROP TABLE notes", "SELECT 1 -- hidden", "SELECT /* x */ 1", "INSERT INTO notes VALUES (1)",
+    "EXPLAIN SELECT 1", "COPY notes TO '/tmp/x'",
+])
+def test_clean_refuses_anything_but_one_select(sql: str) -> None:
+    with pytest.raises(UnsafeQueryError):
+        clean(sql)
+
+
+def test_clean_keeps_a_select_and_drops_one_trailing_semicolon() -> None:
+    assert clean("  SELECT count(*) FROM journal; ") == "SELECT count(*) FROM journal"
+    assert clean("with k as (select 1) select * from k") == "with k as (select 1) select * from k"
+
+
+def plan(*nodes: dict[str, Any]) -> dict[str, Any]:
+    return {"Node Type": "Limit", "Plans": list(nodes)}
+
+
+def test_the_plan_may_read_only_the_notes_table() -> None:
+    check_plan(plan({"Node Type": "Seq Scan", "Relation Name": "notes"}))
+    with pytest.raises(UnsafeQueryError, match="only the journal table"):
+        check_plan(plan({"Node Type": "Seq Scan", "Relation Name": "notes"},
+                        {"Node Type": "Seq Scan", "Relation Name": "memory_facts"}))
+    with pytest.raises(UnsafeQueryError, match="only reading"):
+        check_plan(plan({"Node Type": "ModifyTable", "Plans": [{"Node Type": "Seq Scan", "Relation Name": "notes"}]}))
+
+
+def test_the_result_shows_the_sql_and_the_rows() -> None:
+    result = QueryResult("SELECT body_part, count(*) FROM journal GROUP BY 1", ["body_part", "count"],
+                         [("knee", 23), (None, 2)], more=False)
+    assert format_result(result) == (
+        "SQL: SELECT body_part, count(*) FROM journal GROUP BY 1\n2 rows:\nbody_part | count\nknee | 23\nnull | 2"
+    )
+
+
+def test_no_rows_lists_the_known_body_parts(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setattr(database, "known_body_parts", lambda: ["ankle", "knee"])
+    text = format_result(QueryResult("SELECT count(*) FROM journal WHERE body_part = 'knees'", ["id"], [], False))
+    assert text.endswith("No rows.\nThe body_part values in the notes are: ankle, knee.")
+
+
+def test_a_long_cell_is_cut() -> None:
+    text = format_result(QueryResult("SELECT text FROM journal", ["text"], [("x" * 500,)], False))
+    assert "x" * 200 + "..." in text and "x" * 201 not in text
+
+
+# ---------- the read-only user, against a real Postgres ----------
+
+needs_db = pytest.mark.skipif(
+    not (os.environ.get("DATABASE_URL") and os.environ.get("READER_DATABASE_URL")),
+    reason="needs DATABASE_URL and READER_DATABASE_URL (docker compose up -d)",
+)
+
+
+@pytest.fixture
+def notes_count() -> Iterator[int]:
+    """Sets up the view and the reader; afterwards checks no note was changed or deleted."""
+    setup_db()
+    with connect(with_vectors=False) as conn:
+        before = conn.execute("SELECT count(*), coalesce(sum(severity), 0) FROM notes").fetchone()
+    assert before is not None
+    yield int(before[0])
+    with connect(with_vectors=False) as conn:
+        assert conn.execute("SELECT count(*), coalesce(sum(severity), 0) FROM notes").fetchone() == before
+
+
+@needs_db
+def test_a_count_runs_and_returns_the_sql_with_the_rows(notes_count: int) -> None:
+    result = run_query("SELECT count(*) AS n FROM journal")
+    assert result.columns == ["n"] and len(result.rows) == 1 and isinstance(result.rows[0][0], int)
+
+
+@needs_db
+def test_at_most_100_rows_come_back(notes_count: int) -> None:
+    result = run_query("SELECT generate_series(1, 500) AS n")
+    assert len(result.rows) == 100 and result.more
+
+
+@needs_db
+@pytest.mark.parametrize("sql", [
+    "SELECT * FROM notes",  # the table itself: only the view is granted
+    "SELECT * FROM chunks",
+    "SELECT * FROM memory_facts",
+    "SELECT * FROM write_requests",
+    "SELECT rolname FROM pg_roles",  # the system catalog: not in the plan's allowed tables
+    "SELECT (SELECT count(*) FROM memory_facts) AS n FROM journal",
+    "WITH gone AS (DELETE FROM notes RETURNING id) SELECT count(*) FROM gone",
+    "SELECT set_config('role', 'injury', false)",  # become the owner: the reader is not a member
+    "SELECT nonexistent_column FROM journal",
+])
+def test_the_reader_refuses_everything_else(sql: str, notes_count: int) -> None:
+    with pytest.raises(UnsafeQueryError):
+        run_query(sql)
+
+
+@needs_db
+def test_a_slow_query_is_stopped(notes_count: int, monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setattr(database, "STATEMENT_TIMEOUT_MS", 200)
+    with pytest.raises(UnsafeQueryError, match="refused"):
+        run_query("SELECT pg_sleep(3)")
+
+
+@needs_db
+def test_even_without_our_checks_the_reader_cannot_write(notes_count: int) -> None:
+    """Layer 4 on its own: the read-only user, straight to Postgres, with none of our code in between."""
+    for statement in ("DELETE FROM journal", "UPDATE notes SET severity = 1", "CREATE TABLE stolen (x int)"):
+        with database.connect_reader() as conn, pytest.raises(psycopg.Error):
+            conn.execute(statement)

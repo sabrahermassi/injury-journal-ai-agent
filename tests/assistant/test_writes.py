@@ -205,3 +205,12 @@ def test_a_write_whose_result_was_not_recorded_still_reports_saved(user: str, mo
     assert stored(user) == [("running", None)]  # kept, not released: the same key can't run it again now
     assert confirm_write(request, registry_with(write), user).outcome == "still_running"
     assert write.runs == 1
+
+
+def test_a_confirmed_read_runs_without_a_key_row(user: str) -> None:
+    """askDatabase with low confidence: the user said yes, it runs. Reading twice changes nothing."""
+    registry = ToolRegistry()
+    registry.register(Tool("countThings", "Count.", ThingArgs, lambda args: "23", confirm_if=lambda args: True))
+    request = PendingWrite("countThings", {"text": "x"}, str(uuid.uuid4()), writes=False)
+    assert confirm_write(request, registry, user) == WriteResult("23", "ran")
+    assert stored(user) == []

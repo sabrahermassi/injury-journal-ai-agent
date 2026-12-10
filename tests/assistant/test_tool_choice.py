@@ -12,10 +12,10 @@ from app.assistant.tool_choice import Case, Row, is_right, load_cases, run_case,
 from app.assistant.tools import default_registry
 
 
-def test_thirty_four_cases_with_unique_ids() -> None:
+def test_thirty_eight_cases_with_unique_ids() -> None:
     cases = load_cases()
-    assert len(cases) == 34
-    assert len({case.id for case in cases}) == 34
+    assert len(cases) == 38
+    assert len({case.id for case in cases}) == 38
 
 
 def test_every_expected_tool_exists() -> None:
@@ -25,7 +25,7 @@ def test_every_expected_tool_exists() -> None:
 
 def test_cases_need_none_one_or_several_tools() -> None:
     kinds = Counter(case.id.split("-")[0] for case in load_cases())
-    assert kinds == {"none": 5, "calc": 6, "search": 7, "ask": 7, "multi": 5, "write": 4}
+    assert kinds == {"none": 5, "calc": 6, "search": 7, "ask": 7, "multi": 5, "write": 4, "db": 4}
     assert all(len(case.expected) >= 2 for case in load_cases() if case.id.startswith("multi-"))
     assert all(case.expected == [] for case in load_cases() if case.id.startswith("none-"))
 

@@ -24,7 +24,7 @@ from starlette.concurrency import run_in_threadpool
 
 from app.ask_notes.router import reject_nul
 from app.assistant.agent import AgentResult, Event, run_agent
-from app.assistant.chat import LEFT_PENDING, NOT_SAVED, recall
+from app.assistant.chat import LEFT_PENDING, NOT_RUN, NOT_SAVED, recall
 from app.assistant.conversations import Conversation, Conversations, Proposal
 from app.assistant.writes import confirm_write
 from app.core.model_call import ModelUnavailableError
@@ -140,7 +140,8 @@ def confirm_endpoint(request: ConfirmRequest) -> ConfirmResult:
         raise HTTPException(status_code=404, detail="No pending save with this key. Ask again.")
     if request.decision == "cancel":
         outcome: Literal["cancelled", "left_pending"] = "left_pending" if proposal.waiting else "cancelled"
-        return finish(conversation, key, proposal, LEFT_PENDING if proposal.waiting else NOT_SAVED, outcome)
+        message = LEFT_PENDING if proposal.waiting else NOT_SAVED if proposal.pending.writes else NOT_RUN
+        return finish(conversation, key, proposal, message, outcome)
     try:
         result = confirm_write(proposal.pending)
     except Exception as error:  # nothing was saved and the key was released: Confirm again retries it

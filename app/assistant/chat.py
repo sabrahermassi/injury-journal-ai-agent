@@ -25,6 +25,7 @@ Ask = Callable[[str, Memory], AgentResult]
 Read = Callable[[str], str]
 Confirm = Callable[[PendingWrite], WriteResult]
 NOT_SAVED = "Not saved."
+NOT_RUN = "Not run."  # a query the user cancelled (askDatabase, step 9)
 LEFT_PENDING = "Not confirmed yet: the earlier save may still finish. It will not be saved twice."
 FACT_ID = re.compile(r"[0-9]{1,18}")  # ASCII digits only, small enough for a BIGINT id
 
@@ -67,7 +68,8 @@ def run_command(command: Callable[[], None]) -> None:
 def decide(pending: PendingWrite, read: Read, confirm: Confirm) -> str:
     """Ask the user about a proposed write. Every retry reuses the pending write's key."""
     waiting = False  # an earlier save with this key is still running
-    while read("Save it? (y/n): ").strip().lower() in ("y", "yes"):
+    prompt = "Save it? (y/n): " if pending.writes else "Run it? (y/n): "
+    while read(prompt).strip().lower() in ("y", "yes"):
         try:
             result = confirm(pending)
         except Exception as error:  # the database or Ollama was down: nothing was saved
@@ -77,7 +79,7 @@ def decide(pending: PendingWrite, read: Read, confirm: Confirm) -> str:
             return result.message
         waiting = True
         print(f"{result.message} Type y to check again.")  # keep the key: checking again can't save twice
-    return LEFT_PENDING if waiting else NOT_SAVED
+    return LEFT_PENDING if waiting else NOT_SAVED if pending.writes else NOT_RUN
 
 
 def chat_once(question: str, memory: Memory, ask_fn: Ask = ask, read: Read = input,

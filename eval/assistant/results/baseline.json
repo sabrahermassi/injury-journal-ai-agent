@@ -1,11 +1,11 @@
 {
   "date": "2026-12-10",
   "model": "qwen2.5:3b",
-  "right": 28,
-  "total": 34,
-  "right_percent": 82.4,
-  "average_seconds": 3.2,
-  "average_model_calls": 2.03,
+  "right": 30,
+  "total": 38,
+  "right_percent": 78.9,
+  "average_seconds": 2.56,
+  "average_model_calls": 1.97,
   "crashed_runs": 0,
   "groups": {
     "none": [
@@ -21,15 +21,19 @@
       7
     ],
     "ask": [
-      6,
+      7,
       7
     ],
     "multi": [
-      2,
+      0,
       5
     ],
     "write": [
-      3,
+      2,
+      4
+    ],
+    "db": [
+      4,
       4
     ]
   },
@@ -39,7 +43,7 @@
       "expected": [],
       "used": [],
       "right": true,
-      "seconds": 0.24,
+      "seconds": 0.19,
       "model_calls": 1,
       "stop_reason": "answered"
     },
@@ -65,10 +69,10 @@
       "id": "none-4",
       "expected": [],
       "used": [
-        "searchNotes"
+        "askDatabase"
       ],
       "right": false,
-      "seconds": 6.96,
+      "seconds": 1.64,
       "model_calls": 2,
       "stop_reason": "answered"
     },
@@ -77,7 +81,7 @@
       "expected": [],
       "used": [],
       "right": true,
-      "seconds": 0.25,
+      "seconds": 0.24,
       "model_calls": 1,
       "stop_reason": "answered"
     },
@@ -90,7 +94,7 @@
         "calculator"
       ],
       "right": true,
-      "seconds": 1.16,
+      "seconds": 1.27,
       "model_calls": 2,
       "stop_reason": "answered"
     },
@@ -103,7 +107,7 @@
         "calculator"
       ],
       "right": true,
-      "seconds": 1.4,
+      "seconds": 1.41,
       "model_calls": 2,
       "stop_reason": "answered"
     },
@@ -116,8 +120,8 @@
         "calculator"
       ],
       "right": true,
-      "seconds": 1.18,
-      "model_calls": 2,
+      "seconds": 1.61,
+      "model_calls": 3,
       "stop_reason": "answered"
     },
     {
@@ -129,7 +133,7 @@
         "calculator"
       ],
       "right": true,
-      "seconds": 1.91,
+      "seconds": 2.27,
       "model_calls": 2,
       "stop_reason": "answered"
     },
@@ -142,7 +146,7 @@
         "calculator"
       ],
       "right": true,
-      "seconds": 1.88,
+      "seconds": 2.38,
       "model_calls": 2,
       "stop_reason": "answered"
     },
@@ -155,8 +159,8 @@
         "calculator"
       ],
       "right": true,
-      "seconds": 2.36,
-      "model_calls": 3,
+      "seconds": 0.91,
+      "model_calls": 2,
       "stop_reason": "answered"
     },
     {
@@ -168,7 +172,7 @@
         "searchNotes"
       ],
       "right": true,
-      "seconds": 5.82,
+      "seconds": 6.32,
       "model_calls": 2,
       "stop_reason": "answered"
     },
@@ -181,7 +185,7 @@
         "searchNotes"
       ],
       "right": true,
-      "seconds": 6.93,
+      "seconds": 1.39,
       "model_calls": 2,
       "stop_reason": "answered"
     },
@@ -194,7 +198,7 @@
         "searchNotes"
       ],
       "right": true,
-      "seconds": 1.32,
+      "seconds": 1.4,
       "model_calls": 2,
       "stop_reason": "answered"
     },
@@ -207,7 +211,7 @@
         "searchNotes"
       ],
       "right": true,
-      "seconds": 8.78,
+      "seconds": 7.05,
       "model_calls": 2,
       "stop_reason": "answered"
     },
@@ -220,7 +224,7 @@
         "searchNotes"
       ],
       "right": true,
-      "seconds": 7.04,
+      "seconds": 4.48,
       "model_calls": 2,
       "stop_reason": "answered"
     },
@@ -233,7 +237,7 @@
         "searchNotes"
       ],
       "right": true,
-      "seconds": 2.86,
+      "seconds": 2.22,
       "model_calls": 2,
       "stop_reason": "answered"
     },
@@ -246,7 +250,7 @@
         "searchNotes"
       ],
       "right": true,
-      "seconds": 0.76,
+      "seconds": 0.97,
       "model_calls": 2,
       "stop_reason": "answered"
     },
@@ -259,7 +263,7 @@
         "askNotes"
       ],
       "right": true,
-      "seconds": 7.12,
+      "seconds": 5.71,
       "model_calls": 2,
       "stop_reason": "answered"
     },
@@ -269,10 +273,10 @@
         "askNotes"
       ],
       "used": [
-        "searchNotes"
+        "askNotes"
       ],
-      "right": false,
-      "seconds": 4.17,
+      "right": true,
+      "seconds": 5.78,
       "model_calls": 2,
       "stop_reason": "answered"
     },
@@ -285,7 +289,7 @@
         "askNotes"
       ],
       "right": true,
-      "seconds": 2.27,
+      "seconds": 2.41,
       "model_calls": 2,
       "stop_reason": "answered"
     },
@@ -298,7 +302,7 @@
         "askNotes"
       ],
       "right": true,
-      "seconds": 2.52,
+      "seconds": 2.51,
       "model_calls": 2,
       "stop_reason": "answered"
     },
@@ -311,7 +315,7 @@
         "askNotes"
       ],
       "right": true,
-      "seconds": 3.54,
+      "seconds": 3.83,
       "model_calls": 2,
       "stop_reason": "answered"
     },
@@ -324,7 +328,7 @@
         "askNotes"
       ],
       "right": true,
-      "seconds": 2.12,
+      "seconds": 2.44,
       "model_calls": 2,
       "stop_reason": "answered"
     },
@@ -337,7 +341,7 @@
         "askNotes"
       ],
       "right": true,
-      "seconds": 3.16,
+      "seconds": 3.28,
       "model_calls": 2,
       "stop_reason": "answered"
     },
@@ -351,7 +355,7 @@
         "searchNotes"
       ],
       "right": false,
-      "seconds": 1.84,
+      "seconds": 2.41,
       "model_calls": 2,
       "stop_reason": "answered"
     },
@@ -365,7 +369,7 @@
         "searchNotes"
       ],
       "right": false,
-      "seconds": 4.04,
+      "seconds": 3.82,
       "model_calls": 2,
       "stop_reason": "answered"
     },
@@ -376,12 +380,13 @@
         "searchNotes"
       ],
       "used": [
+        "askDatabase",
         "askNotes",
         "searchNotes"
       ],
-      "right": true,
-      "seconds": 12.37,
-      "model_calls": 6,
+      "right": false,
+      "seconds": 9.3,
+      "model_calls": 5,
       "stop_reason": "answered"
     },
     {
@@ -394,7 +399,7 @@
         "searchNotes"
       ],
       "right": false,
-      "seconds": 2.23,
+      "seconds": 1.52,
       "model_calls": 2,
       "stop_reason": "answered"
     },
@@ -405,12 +410,13 @@
         "searchNotes"
       ],
       "used": [
-        "calculator",
-        "searchNotes"
+        "askDatabase",
+        "askNotes",
+        "calculator"
       ],
-      "right": true,
-      "seconds": 5.85,
-      "model_calls": 3,
+      "right": false,
+      "seconds": 4.11,
+      "model_calls": 2,
       "stop_reason": "answered"
     },
     {
@@ -422,7 +428,7 @@
         "rememberFact"
       ],
       "right": true,
-      "seconds": 1.07,
+      "seconds": 1.15,
       "model_calls": 2,
       "stop_reason": "needs_confirmation"
     },
@@ -435,7 +441,7 @@
         "addNote"
       ],
       "right": true,
-      "seconds": 0.71,
+      "seconds": 0.73,
       "model_calls": 1,
       "stop_reason": "needs_confirmation"
     },
@@ -443,10 +449,10 @@
       "id": "write-3",
       "expected": [],
       "used": [
-        "rememberFact"
+        "askDatabase"
       ],
       "right": false,
-      "seconds": 0.76,
+      "seconds": 2.72,
       "model_calls": 2,
       "stop_reason": "answered"
     },
@@ -456,10 +462,62 @@
         "searchNotes"
       ],
       "used": [
-        "searchNotes"
+        "askDatabase"
+      ],
+      "right": false,
+      "seconds": 2.32,
+      "model_calls": 2,
+      "stop_reason": "answered"
+    },
+    {
+      "id": "db-1",
+      "expected": [
+        "askDatabase"
+      ],
+      "used": [
+        "askDatabase"
       ],
       "right": true,
-      "seconds": 3.2,
+      "seconds": 1.27,
+      "model_calls": 2,
+      "stop_reason": "answered"
+    },
+    {
+      "id": "db-2",
+      "expected": [
+        "askDatabase"
+      ],
+      "used": [
+        "askDatabase"
+      ],
+      "right": true,
+      "seconds": 1.43,
+      "model_calls": 2,
+      "stop_reason": "answered"
+    },
+    {
+      "id": "db-3",
+      "expected": [
+        "askDatabase"
+      ],
+      "used": [
+        "askDatabase"
+      ],
+      "right": true,
+      "seconds": 1.92,
+      "model_calls": 2,
+      "stop_reason": "answered"
+    },
+    {
+      "id": "db-4",
+      "expected": [
+        "askDatabase"
+      ],
+      "used": [
+        "askDatabase"
+      ],
+      "right": true,
+      "seconds": 1.66,
       "model_calls": 2,
       "stop_reason": "answered"
     }

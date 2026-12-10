@@ -14,8 +14,9 @@ from app.assistant.tools import (
 )
 
 
-def test_default_registry_has_the_five_tools() -> None:
-    assert default_registry().names() == ["addNote", "askNotes", "calculator", "rememberFact", "searchNotes"]
+def test_default_registry_has_the_six_tools() -> None:
+    names = ["addNote", "askDatabase", "askNotes", "calculator", "rememberFact", "searchNotes"]
+    assert default_registry().names() == names
 
 
 def test_schema_is_in_the_format_ollama_expects() -> None:

@@ -11,6 +11,7 @@ from fastapi.testclient import TestClient
 from app.api import app
 from app.assistant import router as assistant_router
 from app.assistant.agent import AgentResult, EventFn, PendingWrite, ToolStep
+from app.assistant import chat as chat_module
 from app.assistant.chat import LEFT_PENDING, NOT_SAVED
 from app.assistant.conversations import Conversations
 from app.assistant.writes import STILL_RUNNING, WriteResult
@@ -196,3 +197,15 @@ def test_only_the_newest_conversations_are_kept() -> None:
     store.get("a")  # used again: now the newest
     store.get("c")
     assert store.find("a") is first and store.find("b") is None and store.find("c") is not None
+
+
+def test_cancelling_an_unsure_query_says_not_run(monkeypatch: pytest.MonkeyPatch) -> None:
+    class QueryAgent(FakeAgent):
+        def __call__(self, question: str, *, history: Sequence[Mapping[str, Any]], on_event: EventFn) -> AgentResult:
+            pending = PendingWrite("askDatabase", {"sql": "SELECT 1", "confidence": "low"}, str(uuid.uuid4()), writes=False)
+            return AgentResult("I'm not sure.", "needs_confirmation", 1, pending=pending)
+
+    use(monkeypatch, QueryAgent(), FakeConfirm())
+    conversation_id = str(uuid.uuid4())
+    key = ask("How bad was it?", conversation_id)[-1]["pending"]["key"]
+    assert decide(conversation_id, key, "cancel").json() == {"message": chat_module.NOT_RUN, "outcome": "cancelled"}

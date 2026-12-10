@@ -229,7 +229,7 @@ def test_an_unknown_tool_lists_the_real_ones() -> None:
     (step,) = result.steps
     assert step.status == "error"
     assert "Unknown tool 'deleteNotes'" in step.result
-    assert "addNote, askNotes, calculator, rememberFact, searchNotes" in step.result
+    assert "addNote, askDatabase, askNotes, calculator, rememberFact, searchNotes" in step.result
 
 
 def test_a_failing_tool_reports_the_error() -> None:
@@ -411,3 +411,36 @@ def test_a_write_the_user_asked_for_is_proposed(question: str) -> None:
     model = FakeModel(tool_call("rememberFact", fact="I am right-handed."))
     result = run_agent(question, chat=model)
     assert result.stop_reason == "needs_confirmation" and result.pending is not None
+
+
+def database_registry(ran: list[str]) -> ToolRegistry:
+    """askDatabase's real arguments and confirm rule, with a fake run (no database)."""
+    from app.assistant.tools import ASK_DATABASE
+
+    def run(args: Any) -> str:
+        ran.append(args.sql)
+        return "SQL: ...\n1 row:\nn\n23"
+
+    registry = ToolRegistry()
+    registry.register(Tool(ASK_DATABASE.name, ASK_DATABASE.description, ASK_DATABASE.args_model, run,
+                           confirm_if=ASK_DATABASE.confirm_if))
+    return registry
+
+
+def test_a_confident_query_runs_at_once() -> None:
+    ran: list[str] = []
+    model = FakeModel(tool_call("askDatabase", sql="SELECT count(*) FROM journal", confidence="high"),
+                      text("You have 23 notes."))
+    result = run_agent("How many notes do I have?", database_registry(ran), chat=model)
+    assert ran == ["SELECT count(*) FROM journal"] and result.answer == "You have 23 notes."
+
+
+def test_an_unsure_query_waits_for_the_user_and_shows_the_sql() -> None:
+    ran: list[str] = []
+    model = FakeModel(tool_call("askDatabase", sql="SELECT count(*) FROM journal", confidence="low"))
+    result = run_agent("How bad was it?", database_registry(ran), chat=model)
+
+    assert ran == [] and result.stop_reason == "needs_confirmation"
+    assert result.pending is not None and result.pending.writes is False
+    assert result.answer == ("I'm not sure this query answers your question:\nSELECT count(*) FROM journal\n"
+                             "It only reads. Confirm to run it.")
