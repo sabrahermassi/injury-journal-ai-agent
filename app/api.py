@@ -2,6 +2,7 @@ from fastapi import FastAPI, Request
 from fastapi.responses import JSONResponse
 
 from app.ask_notes.router import router as ask_notes_router
+from app.assistant.router import router as assistant_router
 from app.core.model_call import ModelUnavailableError
 from app.semantic_search.router import router as semantic_search_router
 
@@ -9,6 +10,7 @@ from app.semantic_search.router import router as semantic_search_router
 app = FastAPI(title="Injury AI service")
 app.include_router(semantic_search_router)
 app.include_router(ask_notes_router)
+app.include_router(assistant_router)
 
 
 @app.exception_handler(ModelUnavailableError)

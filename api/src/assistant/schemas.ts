@@ -1,0 +1,55 @@
+import { z } from "zod";
+
+// Project 4 step 8: what the Trace UI sends and what the agent streams back.
+const noNul = (text: string) => !text.includes("\u0000");
+const id = z.guid(); // any 8-4-4-4-12 hex id, like Python's UUID check
+
+// What React sends to POST /api/assistant/stream.
+export const AssistantRequest = z.object({
+  conversation_id: id,
+  question: z.string().trim().min(1).max(2000).refine(noNul, "must not contain NUL"),
+});
+export type AssistantRequest = z.infer<typeof AssistantRequest>;
+
+// What React sends to POST /api/assistant/confirm: only the key, never the write's arguments.
+export const ConfirmRequest = z.object({
+  conversation_id: id,
+  key: id,
+  decision: z.enum(["confirm", "cancel"]),
+});
+export type ConfirmRequest = z.infer<typeof ConfirmRequest>;
+
+export const ConfirmResult = z.object({
+  message: z.string(),
+  outcome: z.enum(["ran", "replayed", "still_running", "cancelled", "left_pending"]),
+});
+export type ConfirmResult = z.infer<typeof ConfirmResult>;
+
+const seconds = z.number().min(0);
+const args = z.record(z.string(), z.unknown());
+
+// One event of the agent's trace. Anything else from Python is rejected.
+export const AssistantEvent = z.discriminatedUnion("type", [
+  z.object({ type: z.literal("model_call"), n: z.number().int().min(1), seconds, tools: z.array(z.string()) }),
+  z.object({
+    type: z.literal("tool"),
+    tool: z.string(),
+    arguments: args,
+    result: z.string(),
+    status: z.enum(["ran", "repeated", "timed_out", "error"]),
+    seconds,
+  }),
+  z.object({
+    type: z.literal("done"),
+    answer: z.string(),
+    stop_reason: z.enum(["answered", "max_steps", "time_budget", "empty_reply", "needs_confirmation"]),
+    model_calls: z.number().int().min(0),
+    seconds,
+    pending: z.object({ key: id, tool: z.string(), arguments: args }).nullable(),
+  }),
+  z.object({ type: z.literal("error"), message: z.string() }),
+]);
+export type AssistantEvent = z.infer<typeof AssistantEvent>;
+
+// Python's error body, like {"detail": "No pending save with this key. Ask again."}
+export const PythonError = z.object({ detail: z.string() });

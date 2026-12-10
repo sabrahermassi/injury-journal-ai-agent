@@ -1,19 +1,21 @@
 """The tool-choice test set is well formed, and the scoring is right. The real run needs Ollama."""
 
+import json
 from collections import Counter
+from pathlib import Path
 
 import pytest
 
 from app.assistant import tool_choice
-from app.assistant.agent import AgentResult, ToolStep
+from app.assistant.agent import AgentResult, PendingWrite, ToolStep
 from app.assistant.tool_choice import Case, Row, is_right, load_cases, run_case, summarize, tools_used
 from app.assistant.tools import default_registry
 
 
-def test_thirty_cases_with_unique_ids() -> None:
+def test_thirty_four_cases_with_unique_ids() -> None:
     cases = load_cases()
-    assert len(cases) == 30
-    assert len({case.id for case in cases}) == 30
+    assert len(cases) == 34
+    assert len({case.id for case in cases}) == 34
 
 
 def test_every_expected_tool_exists() -> None:
@@ -23,7 +25,7 @@ def test_every_expected_tool_exists() -> None:
 
 def test_cases_need_none_one_or_several_tools() -> None:
     kinds = Counter(case.id.split("-")[0] for case in load_cases())
-    assert kinds == {"none": 5, "calc": 6, "search": 7, "ask": 7, "multi": 5}
+    assert kinds == {"none": 5, "calc": 6, "search": 7, "ask": 7, "multi": 5, "write": 4}
     assert all(len(case.expected) >= 2 for case in load_cases() if case.id.startswith("multi-"))
     assert all(case.expected == [] for case in load_cases() if case.id.startswith("none-"))
 
@@ -103,9 +105,36 @@ def test_main_prints_the_totals(monkeypatch: pytest.MonkeyPatch, capsys: pytest.
     ]
     monkeypatch.setattr(tool_choice, "run_agent", fake_agent)
     monkeypatch.setattr(tool_choice, "load_cases", lambda: cases)
-    tool_choice.main()
+    tool_choice.main([])
     out = capsys.readouterr().out
     assert "Right tools: 2/3 (67%)" in out
     assert "Crashed runs (model calls unknown): 1" in out
     assert "Average model calls (finished runs only): 1.5" in out
     assert "MISS calc-1" in out and "? calls error" in out
+
+
+def test_save_writes_ids_tools_and_numbers_only(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> None:
+    cases = [
+        Case(id="search-1", question="show my knee notes", expected=["searchNotes"]),
+        Case(id="none-1", question="hi", expected=[]),
+    ]
+    monkeypatch.setattr(tool_choice, "run_agent", fake_agent)
+    monkeypatch.setattr(tool_choice, "load_cases", lambda: cases)
+    monkeypatch.setenv("LLM_MODEL", "qwen2.5:3b")
+    saved = tmp_path / "results" / "baseline.json"
+    tool_choice.main(["--save", str(saved)])
+
+    data = json.loads(saved.read_text(encoding="utf-8"))
+    assert (data["model"], data["right"], data["total"], data["right_percent"]) == ("qwen2.5:3b", 2, 2, 100.0)
+    assert data["groups"] == {"none": [1, 1], "search": [1, 1]}
+    assert [case["id"] for case in data["cases"]] == ["search-1", "none-1"]
+    assert "knee" not in saved.read_text(encoding="utf-8")  # no question text
+
+
+def test_a_proposed_write_counts_as_a_used_tool() -> None:
+    pending = PendingWrite("rememberFact", {"fact": "I am right-handed."}, "k")
+    result = AgentResult("I can remember this.", "needs_confirmation", 1, pending=pending)
+    case = Case(id="write-1", question="Remember that I am right-handed.", expected=["rememberFact"])
+    assert tools_used(result) == {"rememberFact"}
+    assert is_right(case, tools_used(result), result.stop_reason)
+    assert not is_right(Case(id="write-3", question="What is my name?", expected=[]), tools_used(result), "needs_confirmation")

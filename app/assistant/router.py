@@ -1,0 +1,162 @@
+"""Project 4 step 8: the agent's web endpoints, for the Trace UI.
+
+POST /assistant/stream   ask a question. Server-Sent Events, one per step as it happens:
+                         model_call, tool, then done (or error).
+POST /assistant/confirm  Confirm or Cancel a write the agent proposed, by its idempotency key.
+
+The proposed write stays on the server (conversations.py). Confirm sends only the key, so what gets
+saved is exactly what the page showed. A double click or a retry sends the same key: confirm_write
+runs it once (step 7). Tool results can hold note text: they go to the user's own page, never to logs.
+"""
+
+import asyncio
+import json
+import logging
+import time
+from collections.abc import AsyncIterator
+from typing import Any, Literal
+from uuid import UUID
+
+from fastapi import APIRouter, HTTPException
+from fastapi.responses import StreamingResponse
+from pydantic import BaseModel, Field, field_validator
+from starlette.concurrency import run_in_threadpool
+
+from app.ask_notes.router import reject_nul
+from app.assistant.agent import AgentResult, Event, run_agent
+from app.assistant.chat import LEFT_PENDING, NOT_SAVED, recall
+from app.assistant.conversations import Conversation, Conversations, Proposal
+from app.assistant.writes import confirm_write
+from app.core.model_call import ModelUnavailableError
+
+logger = logging.getLogger(__name__)
+
+router = APIRouter(tags=["assistant"])
+conversations = Conversations()
+
+MAX_TRACE_CHARS = 2000  # a tool result longer than this is cut in the trace (the model still gets all of it)
+FAILED = "The assistant failed. Try again."
+
+
+class AssistantRequest(BaseModel):
+    conversation_id: UUID
+    question: str = Field(min_length=1, max_length=2000, pattern=r"\S")
+
+    @field_validator("question")
+    @classmethod
+    def no_nul_character(cls, question: str) -> str:
+        return reject_nul(question)
+
+
+class ConfirmRequest(BaseModel):
+    conversation_id: UUID
+    key: UUID
+    decision: Literal["confirm", "cancel"]
+
+
+class ConfirmResult(BaseModel):
+    message: str
+    outcome: Literal["ran", "replayed", "still_running", "cancelled", "left_pending"]
+
+
+def for_trace(event: Event) -> Event:
+    if event["type"] == "tool" and len(event["result"]) > MAX_TRACE_CHARS:
+        return {**event, "result": event["result"][:MAX_TRACE_CHARS] + " …(cut)"}
+    return event
+
+
+def answer(question: str, conversation: Conversation, emit: Any) -> AgentResult:
+    """Run the agent with this conversation's memory. A proposed write is kept until the user decides."""
+    with conversation.lock:
+        history = conversation.memory.context(recall(question))
+    result = run_agent(question, history=history, on_event=emit)
+    if result.pending is not None:
+        conversation.proposals[result.pending.key] = Proposal(result.pending, question)
+    else:
+        with conversation.lock:
+            conversation.memory.add(question, result.answer)
+    return result
+
+
+def done_event(result: AgentResult, seconds: float) -> Event:
+    pending = result.pending
+    return {
+        "type": "done",
+        "answer": result.answer,
+        "stop_reason": result.stop_reason,
+        "model_calls": result.model_calls,
+        "seconds": round(seconds, 3),
+        "pending": None if pending is None else {"key": pending.key, "tool": pending.tool,
+                                                 "arguments": pending.arguments},
+    }
+
+
+@router.post("/assistant/stream")
+async def assistant_stream(request: AssistantRequest) -> StreamingResponse:
+    """The agent runs in a worker thread; each step it reports is sent to the page right away.
+
+    If the user leaves, the run still finishes in the background: a thread can't be stopped, and the
+    agent's own limits (MAX_STEPS, time budget, tool timeouts) bound how long that takes.
+    """
+    conversation = conversations.get(str(request.conversation_id))
+    events: asyncio.Queue[Event] = asyncio.Queue()
+    loop = asyncio.get_running_loop()
+
+    def emit(event: Event) -> None:  # called from the worker thread
+        loop.call_soon_threadsafe(events.put_nowait, for_trace(event))
+
+    async def work() -> None:
+        started = time.monotonic()
+        try:
+            result = await run_in_threadpool(answer, request.question, conversation, emit)
+            last = done_event(result, time.monotonic() - started)
+        except ModelUnavailableError as error:
+            last = {"type": "error", "message": str(error)}
+        except Exception as error:
+            logger.warning("assistant run failed (%s)", type(error).__name__)
+            last = {"type": "error", "message": FAILED}
+        await events.put(last)
+
+    task = asyncio.create_task(work())
+
+    async def body() -> AsyncIterator[str]:
+        while True:
+            event = await events.get()
+            yield f"data: {json.dumps(event, default=str)}\n\n"
+            if event["type"] in ("done", "error"):
+                break
+        await task
+
+    return StreamingResponse(body(), media_type="text/event-stream")
+
+
+@router.post("/assistant/confirm")
+def confirm_endpoint(request: ConfirmRequest) -> ConfirmResult:
+    """Confirm or Cancel one proposed write. Runs in a worker thread (a plain def), like the save itself."""
+    key = str(request.key)
+    conversation = conversations.find(str(request.conversation_id))
+    proposal = conversation.proposals.get(key) if conversation else None
+    if conversation is None or proposal is None:
+        raise HTTPException(status_code=404, detail="No pending save with this key. Ask again.")
+    if request.decision == "cancel":
+        outcome: Literal["cancelled", "left_pending"] = "left_pending" if proposal.waiting else "cancelled"
+        return finish(conversation, key, proposal, LEFT_PENDING if proposal.waiting else NOT_SAVED, outcome)
+    try:
+        result = confirm_write(proposal.pending)
+    except Exception as error:  # nothing was saved and the key was released: Confirm again retries it
+        logger.warning("confirmed write %s failed (%s)", proposal.pending.tool, type(error).__name__)
+        raise HTTPException(status_code=503, detail=f"Saving failed ({type(error).__name__}). Try again: "
+                                                    "it can't save twice.") from error
+    if result.outcome == "still_running":  # keep the proposal and its key: Confirm again checks on it
+        proposal.waiting = True
+        return ConfirmResult(message=result.message, outcome="still_running")
+    return finish(conversation, key, proposal, result.message, result.outcome)
+
+
+def finish(conversation: Conversation, key: str, proposal: Proposal, message: str,
+           outcome: Literal["ran", "replayed", "cancelled", "left_pending"]) -> ConfirmResult:
+    """The user decided: forget the proposal and remember the real outcome, like the terminal chat."""
+    if conversation.proposals.pop(key, None) is not None:  # a double click only remembers it once
+        with conversation.lock:
+            conversation.memory.add(proposal.question, message)
+    return ConfirmResult(message=message, outcome=outcome)

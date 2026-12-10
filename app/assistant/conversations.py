@@ -1,0 +1,52 @@
+"""Project 4 step 8: the web chat's conversations, kept in this process like the terminal chat's memory.
+
+Each browser tab sends a conversation id. Its memory and its proposed writes live here, on the server:
+the browser never sends history or write arguments, so it can't plant fake earlier messages or change
+what a Confirm click saves. Nothing here is logged or written to disk. A restart forgets everything,
+like quitting the terminal chat. Only the newest MAX_CONVERSATIONS are kept.
+"""
+
+import threading
+from collections import OrderedDict
+from dataclasses import dataclass, field
+
+from app.assistant.agent import PendingWrite
+from app.assistant.memory import Memory
+
+MAX_CONVERSATIONS = 50
+
+
+@dataclass
+class Proposal:
+    """A write the agent proposed, waiting for the user's Confirm or Cancel."""
+
+    pending: PendingWrite
+    question: str  # remembered with the outcome once the user decides
+    waiting: bool = False  # a Confirm got "still running": cancelling now must not say "Not saved."
+
+
+@dataclass
+class Conversation:
+    memory: Memory = field(default_factory=Memory)
+    proposals: dict[str, Proposal] = field(default_factory=dict)  # idempotency key -> proposal
+    lock: threading.Lock = field(default_factory=threading.Lock)  # Memory is not thread-safe
+
+
+class Conversations:
+    def __init__(self, limit: int = MAX_CONVERSATIONS) -> None:
+        self.limit = limit
+        self.items: OrderedDict[str, Conversation] = OrderedDict()
+        self.lock = threading.Lock()
+
+    def get(self, conversation_id: str) -> Conversation:
+        """The conversation, made if new. The least recently used one is dropped past the limit."""
+        with self.lock:
+            conversation = self.items.pop(conversation_id, None) or Conversation()
+            self.items[conversation_id] = conversation
+            while len(self.items) > self.limit:
+                self.items.popitem(last=False)
+            return conversation
+
+    def find(self, conversation_id: str) -> Conversation | None:
+        with self.lock:
+            return self.items.get(conversation_id)

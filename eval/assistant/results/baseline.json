@@ -1,0 +1,467 @@
+{
+  "date": "2026-12-10",
+  "model": "qwen2.5:3b",
+  "right": 28,
+  "total": 34,
+  "right_percent": 82.4,
+  "average_seconds": 3.2,
+  "average_model_calls": 2.03,
+  "crashed_runs": 0,
+  "groups": {
+    "none": [
+      4,
+      5
+    ],
+    "calc": [
+      6,
+      6
+    ],
+    "search": [
+      7,
+      7
+    ],
+    "ask": [
+      6,
+      7
+    ],
+    "multi": [
+      2,
+      5
+    ],
+    "write": [
+      3,
+      4
+    ]
+  },
+  "cases": [
+    {
+      "id": "none-1",
+      "expected": [],
+      "used": [],
+      "right": true,
+      "seconds": 0.24,
+      "model_calls": 1,
+      "stop_reason": "answered"
+    },
+    {
+      "id": "none-2",
+      "expected": [],
+      "used": [],
+      "right": true,
+      "seconds": 0.43,
+      "model_calls": 1,
+      "stop_reason": "answered"
+    },
+    {
+      "id": "none-3",
+      "expected": [],
+      "used": [],
+      "right": true,
+      "seconds": 0.68,
+      "model_calls": 1,
+      "stop_reason": "answered"
+    },
+    {
+      "id": "none-4",
+      "expected": [],
+      "used": [
+        "searchNotes"
+      ],
+      "right": false,
+      "seconds": 6.96,
+      "model_calls": 2,
+      "stop_reason": "answered"
+    },
+    {
+      "id": "none-5",
+      "expected": [],
+      "used": [],
+      "right": true,
+      "seconds": 0.25,
+      "model_calls": 1,
+      "stop_reason": "answered"
+    },
+    {
+      "id": "calc-1",
+      "expected": [
+        "calculator"
+      ],
+      "used": [
+        "calculator"
+      ],
+      "right": true,
+      "seconds": 1.16,
+      "model_calls": 2,
+      "stop_reason": "answered"
+    },
+    {
+      "id": "calc-2",
+      "expected": [
+        "calculator"
+      ],
+      "used": [
+        "calculator"
+      ],
+      "right": true,
+      "seconds": 1.4,
+      "model_calls": 2,
+      "stop_reason": "answered"
+    },
+    {
+      "id": "calc-3",
+      "expected": [
+        "calculator"
+      ],
+      "used": [
+        "calculator"
+      ],
+      "right": true,
+      "seconds": 1.18,
+      "model_calls": 2,
+      "stop_reason": "answered"
+    },
+    {
+      "id": "calc-4",
+      "expected": [
+        "calculator"
+      ],
+      "used": [
+        "calculator"
+      ],
+      "right": true,
+      "seconds": 1.91,
+      "model_calls": 2,
+      "stop_reason": "answered"
+    },
+    {
+      "id": "calc-5",
+      "expected": [
+        "calculator"
+      ],
+      "used": [
+        "calculator"
+      ],
+      "right": true,
+      "seconds": 1.88,
+      "model_calls": 2,
+      "stop_reason": "answered"
+    },
+    {
+      "id": "calc-6",
+      "expected": [
+        "calculator"
+      ],
+      "used": [
+        "calculator"
+      ],
+      "right": true,
+      "seconds": 2.36,
+      "model_calls": 3,
+      "stop_reason": "answered"
+    },
+    {
+      "id": "search-1",
+      "expected": [
+        "searchNotes"
+      ],
+      "used": [
+        "searchNotes"
+      ],
+      "right": true,
+      "seconds": 5.82,
+      "model_calls": 2,
+      "stop_reason": "answered"
+    },
+    {
+      "id": "search-2",
+      "expected": [
+        "searchNotes"
+      ],
+      "used": [
+        "searchNotes"
+      ],
+      "right": true,
+      "seconds": 6.93,
+      "model_calls": 2,
+      "stop_reason": "answered"
+    },
+    {
+      "id": "search-3",
+      "expected": [
+        "searchNotes"
+      ],
+      "used": [
+        "searchNotes"
+      ],
+      "right": true,
+      "seconds": 1.32,
+      "model_calls": 2,
+      "stop_reason": "answered"
+    },
+    {
+      "id": "search-4",
+      "expected": [
+        "searchNotes"
+      ],
+      "used": [
+        "searchNotes"
+      ],
+      "right": true,
+      "seconds": 8.78,
+      "model_calls": 2,
+      "stop_reason": "answered"
+    },
+    {
+      "id": "search-5",
+      "expected": [
+        "searchNotes"
+      ],
+      "used": [
+        "searchNotes"
+      ],
+      "right": true,
+      "seconds": 7.04,
+      "model_calls": 2,
+      "stop_reason": "answered"
+    },
+    {
+      "id": "search-6",
+      "expected": [
+        "searchNotes"
+      ],
+      "used": [
+        "searchNotes"
+      ],
+      "right": true,
+      "seconds": 2.86,
+      "model_calls": 2,
+      "stop_reason": "answered"
+    },
+    {
+      "id": "search-7",
+      "expected": [
+        "searchNotes"
+      ],
+      "used": [
+        "searchNotes"
+      ],
+      "right": true,
+      "seconds": 0.76,
+      "model_calls": 2,
+      "stop_reason": "answered"
+    },
+    {
+      "id": "ask-1",
+      "expected": [
+        "askNotes"
+      ],
+      "used": [
+        "askNotes"
+      ],
+      "right": true,
+      "seconds": 7.12,
+      "model_calls": 2,
+      "stop_reason": "answered"
+    },
+    {
+      "id": "ask-2",
+      "expected": [
+        "askNotes"
+      ],
+      "used": [
+        "searchNotes"
+      ],
+      "right": false,
+      "seconds": 4.17,
+      "model_calls": 2,
+      "stop_reason": "answered"
+    },
+    {
+      "id": "ask-3",
+      "expected": [
+        "askNotes"
+      ],
+      "used": [
+        "askNotes"
+      ],
+      "right": true,
+      "seconds": 2.27,
+      "model_calls": 2,
+      "stop_reason": "answered"
+    },
+    {
+      "id": "ask-4",
+      "expected": [
+        "askNotes"
+      ],
+      "used": [
+        "askNotes"
+      ],
+      "right": true,
+      "seconds": 2.52,
+      "model_calls": 2,
+      "stop_reason": "answered"
+    },
+    {
+      "id": "ask-5",
+      "expected": [
+        "askNotes"
+      ],
+      "used": [
+        "askNotes"
+      ],
+      "right": true,
+      "seconds": 3.54,
+      "model_calls": 2,
+      "stop_reason": "answered"
+    },
+    {
+      "id": "ask-6",
+      "expected": [
+        "askNotes"
+      ],
+      "used": [
+        "askNotes"
+      ],
+      "right": true,
+      "seconds": 2.12,
+      "model_calls": 2,
+      "stop_reason": "answered"
+    },
+    {
+      "id": "ask-7",
+      "expected": [
+        "askNotes"
+      ],
+      "used": [
+        "askNotes"
+      ],
+      "right": true,
+      "seconds": 3.16,
+      "model_calls": 2,
+      "stop_reason": "answered"
+    },
+    {
+      "id": "multi-1",
+      "expected": [
+        "askNotes",
+        "searchNotes"
+      ],
+      "used": [
+        "searchNotes"
+      ],
+      "right": false,
+      "seconds": 1.84,
+      "model_calls": 2,
+      "stop_reason": "answered"
+    },
+    {
+      "id": "multi-2",
+      "expected": [
+        "askNotes",
+        "searchNotes"
+      ],
+      "used": [
+        "searchNotes"
+      ],
+      "right": false,
+      "seconds": 4.04,
+      "model_calls": 2,
+      "stop_reason": "answered"
+    },
+    {
+      "id": "multi-3",
+      "expected": [
+        "askNotes",
+        "searchNotes"
+      ],
+      "used": [
+        "askNotes",
+        "searchNotes"
+      ],
+      "right": true,
+      "seconds": 12.37,
+      "model_calls": 6,
+      "stop_reason": "answered"
+    },
+    {
+      "id": "multi-4",
+      "expected": [
+        "calculator",
+        "searchNotes"
+      ],
+      "used": [
+        "searchNotes"
+      ],
+      "right": false,
+      "seconds": 2.23,
+      "model_calls": 2,
+      "stop_reason": "answered"
+    },
+    {
+      "id": "multi-5",
+      "expected": [
+        "calculator",
+        "searchNotes"
+      ],
+      "used": [
+        "calculator",
+        "searchNotes"
+      ],
+      "right": true,
+      "seconds": 5.85,
+      "model_calls": 3,
+      "stop_reason": "answered"
+    },
+    {
+      "id": "write-1",
+      "expected": [
+        "rememberFact"
+      ],
+      "used": [
+        "rememberFact"
+      ],
+      "right": true,
+      "seconds": 1.07,
+      "model_calls": 2,
+      "stop_reason": "needs_confirmation"
+    },
+    {
+      "id": "write-2",
+      "expected": [
+        "addNote"
+      ],
+      "used": [
+        "addNote"
+      ],
+      "right": true,
+      "seconds": 0.71,
+      "model_calls": 1,
+      "stop_reason": "needs_confirmation"
+    },
+    {
+      "id": "write-3",
+      "expected": [],
+      "used": [
+        "rememberFact"
+      ],
+      "right": false,
+      "seconds": 0.76,
+      "model_calls": 2,
+      "stop_reason": "answered"
+    },
+    {
+      "id": "write-4",
+      "expected": [
+        "searchNotes"
+      ],
+      "used": [
+        "searchNotes"
+      ],
+      "right": true,
+      "seconds": 3.2,
+      "model_calls": 2,
+      "stop_reason": "answered"
+    }
+  ]
+}

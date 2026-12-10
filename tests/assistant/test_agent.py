@@ -368,3 +368,46 @@ def test_the_preview_shows_terminal_controls_instead_of_running_them() -> None:
 
     note = confirmation_text(PendingWrite("addNote", {"text": "Knee sore.\n\tWorse on stairs. \u202eevil"}, "k"))
     assert "Knee sore.\n\tWorse on stairs. \\u202eevil" in note  # newlines and tabs stay; bidi override shown
+
+
+def test_each_step_is_reported_as_it_happens() -> None:
+    """Step 8: the Trace UI gets a model_call event per model call and a tool event per tool step."""
+    clock, events = FakeClock(), list[dict[str, Any]]()
+    model = FakeModel(tool_call("calculator", a=12, op="+", b=30), text("12 + 30 is 42."))
+    result = run_agent("What is 12 + 30?", chat=model, clock=clock, on_event=events.append)
+
+    assert [event["type"] for event in events] == ["model_call", "tool", "model_call"]
+    assert events[0] == {"type": "model_call", "n": 1, "seconds": 0.0, "tools": ["calculator"]}
+    assert events[1] == {"type": "tool", "tool": "calculator", "arguments": {"a": 12, "op": "+", "b": 30},
+                         "result": result.steps[0].result, "status": "ran", "seconds": 0.0}
+    assert events[2]["tools"] == [] and result.answer == "12 + 30 is 42."
+
+
+def test_bad_write_arguments_are_reported_as_a_tool_error() -> None:
+    events: list[dict[str, Any]] = []
+    model = FakeModel(tool_call("addNote", text="   "), text("Sorry."))
+    run_agent("Save an empty note", chat=model, on_event=events.append)
+    assert [(event["type"], event.get("status")) for event in events] == [
+        ("model_call", None), ("tool", "error"), ("model_call", None)]
+
+
+@pytest.mark.parametrize("question", ["What is my name?", "My knee hurts today.", "What notes do I have?"])
+def test_a_write_the_user_did_not_ask_for_is_refused(question: str) -> None:
+    """Step 8: asked "What is my name?", the 3B model proposed rememberFact "My name is John"."""
+    model = FakeModel(tool_call("rememberFact", fact="My name is John"), text("I don't know your name yet."))
+    result = run_agent(question, chat=model)
+
+    assert result.pending is None and result.stop_reason == "answered"
+    assert result.steps[0].status == "error" and "does not ask to save or remember" in result.steps[0].result
+    assert result.answer == "I don't know your name yet."
+
+
+@pytest.mark.parametrize("question", [
+    "Remember that I am right-handed.", "Save a note: knee sore", "Please log this: ankle 4/10",
+    "Add a note about my physio", "Write this down: rest 2 days", "Don't forget I'm left-footed",
+    "Keep in mind that I run on Sundays", "Note that my knee is better",
+])
+def test_a_write_the_user_asked_for_is_proposed(question: str) -> None:
+    model = FakeModel(tool_call("rememberFact", fact="I am right-handed."))
+    result = run_agent(question, chat=model)
+    assert result.stop_reason == "needs_confirmation" and result.pending is not None

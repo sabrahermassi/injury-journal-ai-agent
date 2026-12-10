@@ -1,0 +1,198 @@
+"""Step 8: the agent's web endpoints. Fake agent and fake writes: no model, no database."""
+
+import json
+import uuid
+from collections.abc import Mapping, Sequence
+from typing import Any
+
+import pytest
+from fastapi.testclient import TestClient
+
+from app.api import app
+from app.assistant import router as assistant_router
+from app.assistant.agent import AgentResult, EventFn, PendingWrite, ToolStep
+from app.assistant.chat import LEFT_PENDING, NOT_SAVED
+from app.assistant.conversations import Conversations
+from app.assistant.writes import STILL_RUNNING, WriteResult
+from app.core.model_call import ModelUnavailableError
+
+client = TestClient(app)
+NOTE = PendingWrite("addNote", {"text": "My knee hurts."}, str(uuid.uuid4()))
+
+
+class FakeAgent:
+    """Reports one model call and one tool step, then answers (or proposes NOTE). Records the history."""
+
+    def __init__(self, propose: bool = False, fail: Exception | None = None, result_text: str = "42") -> None:
+        self.propose, self.fail, self.result_text = propose, fail, result_text
+        self.histories: list[list[dict[str, Any]]] = []
+
+    def __call__(self, question: str, *, history: Sequence[Mapping[str, Any]], on_event: EventFn) -> AgentResult:
+        self.histories.append([dict(m) for m in history])
+        if self.fail:
+            raise self.fail
+        on_event({"type": "model_call", "n": 1, "seconds": 0.5, "tools": ["calculator"]})
+        step = ToolStep("calculator", {"a": 40, "op": "+", "b": 2}, self.result_text, "ran", 0.01)
+        on_event({"type": "tool", "tool": step.tool, "arguments": step.arguments, "result": step.result,
+                  "status": step.status, "seconds": step.seconds})
+        if self.propose:
+            pending = PendingWrite(NOTE.tool, dict(NOTE.arguments), str(uuid.uuid4()))
+            return AgentResult("I can save this note.", "needs_confirmation", 1, [step], pending=pending)
+        return AgentResult(f"The answer is {question}.", "answered", 2, [step])
+
+
+class FakeConfirm:
+    def __init__(self, *results: WriteResult | Exception) -> None:
+        self.results = list(results)
+        self.calls: list[PendingWrite] = []
+
+    def __call__(self, pending: PendingWrite) -> WriteResult:
+        self.calls.append(pending)
+        result = self.results.pop(0)
+        if isinstance(result, Exception):
+            raise result
+        return result
+
+
+@pytest.fixture(autouse=True)
+def fresh(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setattr(assistant_router, "conversations", Conversations())
+    monkeypatch.setattr(assistant_router, "recall", lambda question: [])
+
+
+def use(monkeypatch: pytest.MonkeyPatch, agent: FakeAgent, confirm: FakeConfirm | None = None) -> None:
+    monkeypatch.setattr(assistant_router, "run_agent", agent)
+    if confirm is not None:
+        monkeypatch.setattr(assistant_router, "confirm_write", confirm)
+
+
+def ask(question: str, conversation_id: str) -> list[dict[str, Any]]:
+    body = {"conversation_id": conversation_id, "question": question}
+    with client.stream("POST", "/assistant/stream", json=body) as response:
+        assert response.status_code == 200
+        text = "".join(response.iter_text())
+    return [json.loads(line.removeprefix("data: ")) for line in text.split("\n\n") if line]
+
+
+def decide(conversation_id: str, key: str, decision: str = "confirm") -> Any:
+    return client.post("/assistant/confirm", json={"conversation_id": conversation_id, "key": key, "decision": decision})
+
+
+def test_the_stream_sends_each_step_then_done(monkeypatch: pytest.MonkeyPatch) -> None:
+    use(monkeypatch, FakeAgent())
+    events = ask("40 + 2", str(uuid.uuid4()))
+
+    assert [event["type"] for event in events] == ["model_call", "tool", "done"]
+    assert events[1]["arguments"] == {"a": 40, "op": "+", "b": 2} and events[1]["result"] == "42"
+    done = events[2]
+    assert (done["answer"], done["stop_reason"], done["model_calls"], done["pending"]) == (
+        "The answer is 40 + 2.", "answered", 2, None)
+
+
+def test_a_long_tool_result_is_cut_in_the_trace(monkeypatch: pytest.MonkeyPatch) -> None:
+    use(monkeypatch, FakeAgent(result_text="x" * 5000))
+    tool = ask("long", str(uuid.uuid4()))[1]
+    assert len(tool["result"]) < 2100 and tool["result"].endswith("…(cut)")
+
+
+@pytest.mark.parametrize("question", ["", "   ", "knee\x00pain", "x" * 2001])
+def test_bad_questions_are_rejected(question: str, monkeypatch: pytest.MonkeyPatch) -> None:
+    agent = FakeAgent()
+    use(monkeypatch, agent)
+    response = client.post("/assistant/stream", json={"conversation_id": str(uuid.uuid4()), "question": question})
+    assert response.status_code == 422 and agent.histories == []
+
+
+def test_memory_is_kept_per_conversation_on_the_server(monkeypatch: pytest.MonkeyPatch) -> None:
+    agent = FakeAgent()
+    use(monkeypatch, agent)
+    first, other = str(uuid.uuid4()), str(uuid.uuid4())
+    ask("My name is Sam", first)
+    ask("What is my name?", first)
+    ask("What is my name?", other)
+
+    assert agent.histories[1] == [{"role": "user", "content": "My name is Sam"},
+                                  {"role": "assistant", "content": "The answer is My name is Sam."}]
+    assert agent.histories[2] == []  # another conversation remembers nothing
+
+
+def test_the_model_being_down_is_an_error_event(monkeypatch: pytest.MonkeyPatch) -> None:
+    use(monkeypatch, FakeAgent(fail=ModelUnavailableError("The language model is not responding.")))
+    assert ask("hi", str(uuid.uuid4())) == [{"type": "error", "message": "The language model is not responding."}]
+
+
+def test_another_failure_sends_no_details(monkeypatch: pytest.MonkeyPatch) -> None:
+    use(monkeypatch, FakeAgent(fail=RuntimeError("secret note text")))
+    assert ask("hi", str(uuid.uuid4())) == [{"type": "error", "message": assistant_router.FAILED}]
+
+
+def propose(monkeypatch: pytest.MonkeyPatch, confirm: FakeConfirm) -> tuple[str, str]:
+    use(monkeypatch, FakeAgent(propose=True), confirm)
+    conversation_id = str(uuid.uuid4())
+    done = ask("Save: my knee hurts", conversation_id)[-1]
+    assert done["stop_reason"] == "needs_confirmation"
+    assert done["pending"]["tool"] == "addNote" and done["pending"]["arguments"] == {"text": "My knee hurts."}
+    return conversation_id, done["pending"]["key"]
+
+
+def test_confirm_saves_the_server_copy_once(monkeypatch: pytest.MonkeyPatch) -> None:
+    confirm = FakeConfirm(WriteResult("Saved as note 7 (1 chunk).", "ran"))
+    conversation_id, key = propose(monkeypatch, confirm)
+
+    response = decide(conversation_id, key)
+    assert response.json() == {"message": "Saved as note 7 (1 chunk).", "outcome": "ran"}
+    assert [(p.tool, p.arguments, p.key) for p in confirm.calls] == [("addNote", {"text": "My knee hurts."}, key)]
+    assert decide(conversation_id, key).status_code == 404  # decided already: nothing left to confirm
+
+
+def test_the_browser_cannot_change_what_is_saved(monkeypatch: pytest.MonkeyPatch) -> None:
+    confirm = FakeConfirm(WriteResult("Saved.", "ran"))
+    conversation_id, key = propose(monkeypatch, confirm)
+    body = {"conversation_id": conversation_id, "key": key, "decision": "confirm", "arguments": {"text": "evil"}}
+    client.post("/assistant/confirm", json=body)
+    assert confirm.calls[0].arguments == {"text": "My knee hurts."}  # extra fields are ignored
+
+
+def test_unknown_keys_and_other_conversations_get_404(monkeypatch: pytest.MonkeyPatch) -> None:
+    confirm = FakeConfirm()
+    conversation_id, key = propose(monkeypatch, confirm)
+    assert decide(conversation_id, str(uuid.uuid4())).status_code == 404
+    assert decide(str(uuid.uuid4()), key).status_code == 404
+    assert decide(conversation_id, "not-a-uuid").status_code == 422
+    assert confirm.calls == []
+
+
+def test_cancel_saves_nothing_and_is_remembered(monkeypatch: pytest.MonkeyPatch) -> None:
+    confirm = FakeConfirm()
+    conversation_id, key = propose(monkeypatch, confirm)
+    assert decide(conversation_id, key, "cancel").json() == {"message": NOT_SAVED, "outcome": "cancelled"}
+    assert confirm.calls == []
+    memory = assistant_router.conversations.get(conversation_id).memory
+    assert memory.recent[-1] == {"role": "assistant", "content": NOT_SAVED}
+
+
+def test_a_failed_save_keeps_the_key_for_a_retry(monkeypatch: pytest.MonkeyPatch) -> None:
+    confirm = FakeConfirm(ConnectionError("database down"), WriteResult("Saved as note 7 (1 chunk).", "ran"))
+    conversation_id, key = propose(monkeypatch, confirm)
+
+    failed = decide(conversation_id, key)
+    assert failed.status_code == 503 and "ConnectionError" in failed.json()["detail"]
+    assert decide(conversation_id, key).json()["outcome"] == "ran"
+    assert [p.key for p in confirm.calls] == [key, key]
+
+
+def test_still_running_keeps_the_proposal_and_cancel_does_not_say_not_saved(monkeypatch: pytest.MonkeyPatch) -> None:
+    confirm = FakeConfirm(WriteResult(STILL_RUNNING, "still_running"))
+    conversation_id, key = propose(monkeypatch, confirm)
+
+    assert decide(conversation_id, key).json() == {"message": STILL_RUNNING, "outcome": "still_running"}
+    assert decide(conversation_id, key, "cancel").json() == {"message": LEFT_PENDING, "outcome": "left_pending"}
+
+
+def test_only_the_newest_conversations_are_kept() -> None:
+    store = Conversations(limit=2)
+    first = store.get("a")
+    store.get("b")
+    store.get("a")  # used again: now the newest
+    store.get("c")
+    assert store.find("a") is first and store.find("b") is None and store.find("c") is not None
