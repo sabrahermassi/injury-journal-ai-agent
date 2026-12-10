@@ -8,7 +8,7 @@ import pytest
 from ollama import Message
 from pydantic import BaseModel
 
-from app.assistant.agent import EMPTY_NUDGE, GAVE_UP, MAX_STEPS, SYSTEM_PROMPT, run_agent
+from app.assistant.agent import EMPTY_NUDGE, GAVE_UP, MAX_STEPS, SYSTEM_PROMPT, PendingWrite, run_agent
 from app.assistant.tools import Tool, ToolRegistry, default_registry
 
 
@@ -288,3 +288,59 @@ def test_history_with_a_system_message_is_refused() -> None:
     with pytest.raises(ValueError, match="system message"):
         run_agent("What is my name?", chat=model, history=history)
     assert model.calls == []  # refused before any model call
+
+
+class NoteArgs(BaseModel):
+    text: str
+
+
+def write_registry(saved: list[str]) -> ToolRegistry:
+    """The calculator plus a write tool that records what it would save."""
+    registry = default_registry()
+
+    def save(args: NoteArgs) -> str:
+        saved.append(args.text)
+        return "saved"
+
+    registry.register(Tool("saveThing", "Save a thing.", NoteArgs, save, writes=True))
+    return registry
+
+
+def test_a_write_stops_the_loop_and_waits_for_the_user() -> None:
+    saved: list[str] = []
+    model = FakeModel(tool_call("calculator", a=6, op="+", b=2), tool_call("saveThing", text="8 push-ups"))
+    result = run_agent("Add 6 and 2, then save it", registry=write_registry(saved), chat=model)
+
+    assert result.stop_reason == "needs_confirmation"
+    assert saved == []  # proposed, never run
+    assert [step.tool for step in result.steps] == ["calculator"]  # the read tool before it did run
+    assert result.model_calls == 2  # no model call after the proposal
+    pending = result.pending
+    assert isinstance(pending, PendingWrite)
+    assert (pending.tool, pending.arguments) == ("saveThing", {"text": "8 push-ups"})
+    assert len(pending.key) == 36  # a UUID made by our code, not by the model
+    assert "Nothing changes until you confirm" in result.answer
+
+
+def test_each_proposal_gets_a_new_key() -> None:
+    keys = {
+        run_agent("save", registry=write_registry([]), chat=FakeModel(tool_call("saveThing", text="x"))).pending.key  # type: ignore[union-attr]
+        for _ in range(2)
+    }
+    assert len(keys) == 2
+
+
+def test_add_note_proposal_shows_the_note() -> None:
+    result = run_agent("Save: my knee hurts", chat=FakeModel(tool_call("addNote", text="My knee hurts.")))
+    assert result.stop_reason == "needs_confirmation"
+    assert result.answer == 'I can save this note:\n"My knee hurts."\nNothing is saved until you confirm.'
+
+
+def test_a_write_with_bad_arguments_goes_back_to_the_model() -> None:
+    saved: list[str] = []
+    model = FakeModel(tool_call("saveThing", wrong="x"), text("I could not save it."))
+    result = run_agent("save", registry=write_registry(saved), chat=model)
+
+    assert result.stop_reason == "answered" and result.pending is None and saved == []
+    (step,) = result.steps
+    assert step.status == "error" and step.result.startswith("Error: invalid arguments for saveThing")

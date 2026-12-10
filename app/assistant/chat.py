@@ -3,26 +3,47 @@
     uv run --env-file .env python -m app.assistant.chat
 
 Type a question and press Enter. /memory shows what it remembers. An empty line quits.
+When the assistant wants to save a note (step 7), it shows the note and asks. Only "y" saves it.
+If the save fails, "y" again retries with the same idempotency key, so it can never save twice.
 """
 
 import time
 from collections.abc import Callable
 
-from app.assistant.agent import AgentResult, run_agent
+from app.assistant.agent import AgentResult, PendingWrite, run_agent
 from app.assistant.memory import Memory
+from app.assistant.writes import WriteResult, confirm_write
 
 Ask = Callable[[str, Memory], AgentResult]
+Read = Callable[[str], str]
+Confirm = Callable[[PendingWrite], WriteResult]
+NOT_SAVED = "Not saved."
 
 
 def ask(question: str, memory: Memory) -> AgentResult:
     return run_agent(question, history=memory.context())
 
 
-def chat_once(question: str, memory: Memory, ask_fn: Ask = ask) -> AgentResult:
-    """One turn: answer with the memory, then remember the exchange."""
+def decide(pending: PendingWrite, read: Read, confirm: Confirm) -> str:
+    """Ask the user about a proposed write. Every retry reuses the pending write's key."""
+    while read("Save it? (y/n): ").strip().lower() in ("y", "yes"):
+        try:
+            return confirm(pending).message
+        except Exception as error:  # the database or Ollama was down: nothing was saved
+            print(f"Saving failed ({type(error).__name__}). Type y to try again, n to cancel.")
+    return NOT_SAVED
+
+
+def chat_once(question: str, memory: Memory, ask_fn: Ask = ask, read: Read = input,
+              confirm: Confirm = confirm_write) -> tuple[AgentResult, str]:
+    """One turn: answer with the memory, ask before any write, then remember the exchange."""
     result = ask_fn(question, memory)
-    memory.add(question, result.answer)
-    return result
+    answer = result.answer
+    if result.pending is not None:
+        print(f"Assistant: {answer}")
+        answer = decide(result.pending, read, confirm)
+    memory.add(question, answer)
+    return result, answer
 
 
 def describe(memory: Memory) -> str:
@@ -30,7 +51,7 @@ def describe(memory: Memory) -> str:
     return f"memory: {len(memory.recent)} recent, {len(memory.said_earlier)} earlier lines, summary {words} words"
 
 
-def main(read: Callable[[str], str] = input, ask_fn: Ask = ask) -> None:
+def main(read: Read = input, ask_fn: Ask = ask, confirm: Confirm = confirm_write) -> None:
     memory = Memory()
     print("Ask about your injury journal. /memory shows what I remember. Empty line to quit.")
     while True:
@@ -44,9 +65,12 @@ def main(read: Callable[[str], str] = input, ask_fn: Ask = ask) -> None:
             print(f"Recent messages: {len(memory.recent)}")
             continue
         started = time.monotonic()
-        result = chat_once(question, memory, ask_fn)
-        tools = ", ".join(step.tool for step in result.steps) or "none"
-        print(f"Assistant: {result.answer}")
+        result, answer = chat_once(question, memory, ask_fn, read, confirm)
+        used = [step.tool for step in result.steps]
+        if result.pending is not None:
+            used.append(f"{result.pending.tool} (proposed)")
+        tools = ", ".join(used) or "none"
+        print(f"Assistant: {answer}")
         print(f"[{result.stop_reason}, tools: {tools}, {time.monotonic() - started:.1f}s | {describe(memory)}]")
 
 

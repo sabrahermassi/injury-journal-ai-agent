@@ -1,11 +1,21 @@
 import pytest
 from pydantic import BaseModel, ValidationError
 
-from app.assistant.tools import CALCULATOR, Tool, ToolRegistry, UnknownToolError, default_registry
+from app.ask_notes.ingest import IngestResult
+from app.assistant import tools
+from app.assistant.tools import (
+    ADD_NOTE,
+    CALCULATOR,
+    NeedsConfirmationError,
+    Tool,
+    ToolRegistry,
+    UnknownToolError,
+    default_registry,
+)
 
 
-def test_default_registry_has_the_three_tools() -> None:
-    assert default_registry().names() == ["askNotes", "calculator", "searchNotes"]
+def test_default_registry_has_the_four_tools() -> None:
+    assert default_registry().names() == ["addNote", "askNotes", "calculator", "searchNotes"]
 
 
 def test_schema_is_in_the_format_ollama_expects() -> None:
@@ -92,3 +102,42 @@ def test_any_tool_can_be_registered() -> None:
     registry.register(Tool("echo", "Repeat the text.", EchoArgs, lambda args: args.text))
     assert registry.run("echo", {"text": "hi"}) == "hi"
     assert CALCULATOR.writes is False
+
+
+def test_only_add_note_writes() -> None:
+    writers = [s["function"]["name"] for s in default_registry().schemas() if default_registry().get(s["function"]["name"]).writes]
+    assert writers == ["addNote"]
+
+
+def test_run_refuses_a_tool_that_writes(monkeypatch: pytest.MonkeyPatch) -> None:
+    saved: list[str] = []
+    monkeypatch.setattr(tools, "ingest_note", lambda text, model: saved.append(text))
+    with pytest.raises(NeedsConfirmationError):
+        default_registry().run("addNote", {"text": "My knee hurts."})
+    assert saved == []  # refused before anything ran
+
+
+def test_check_validates_without_running() -> None:
+    assert default_registry().check("addNote", {"text": "My knee hurts."}) == ADD_NOTE.args_model(text="My knee hurts.")
+    for bad in ({"text": ""}, {"text": "   "}, {"text": "a\x00b"}, {"text": "x" * 20_001}, {"text": "ok", "extra": 1}):
+        with pytest.raises(ValidationError):
+            default_registry().check("addNote", bad)
+
+
+@pytest.mark.parametrize(
+    ("created", "expected"),
+    [(True, "Saved as note 42 (3 chunks)."), (False, "This note was already saved as note 42.")],
+)
+def test_add_note_saves_with_ingest_after_confirmation(
+    monkeypatch: pytest.MonkeyPatch, created: bool, expected: str
+) -> None:
+    calls: list[tuple[str, str]] = []
+
+    def fake_ingest(text: str, embed_model: str) -> IngestResult:
+        calls.append((text, embed_model))
+        return IngestResult(note_id=42, chunks=3, created=created)
+
+    monkeypatch.setattr(tools, "ingest_note", fake_ingest)
+    monkeypatch.setenv("EMBED_MODEL", "nomic-embed-text")
+    assert default_registry().run_confirmed("addNote", {"text": "My knee hurts."}) == expected
+    assert calls == [("My knee hurts.", "nomic-embed-text")]

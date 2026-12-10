@@ -14,9 +14,10 @@ from collections.abc import Callable
 from dataclasses import dataclass
 from typing import Any, Literal
 
-from pydantic import BaseModel, ConfigDict, Field
+from pydantic import BaseModel, ConfigDict, Field, field_validator
 
 from app.ask_notes.answer import MIN_SCORE, ask
+from app.ask_notes.ingest import ingest_note
 from app.ask_notes.retrieve import retrieve
 from app.core.env import require_env
 from app.semantic_search.search import SearchFilters
@@ -26,13 +27,17 @@ class UnknownToolError(Exception):
     """The model asked for a tool that is not in the registry."""
 
 
+class NeedsConfirmationError(Exception):
+    """A tool that changes data was run without the user's confirmation."""
+
+
 @dataclass(frozen=True)
 class Tool:
     name: str
     description: str
     args_model: type[BaseModel]
     run: Callable[[Any], str]  # gets the checked arguments, returns a short text result
-    writes: bool = False  # True for tools that change data: they will need a confirm step
+    writes: bool = False  # True for tools that change data: they run only after the user confirms (step 7)
 
 
 class ToolRegistry:
@@ -69,15 +74,23 @@ class ToolRegistry:
             for tool in self._tools.values()
         ]
 
-    def run(self, name: str, raw_args: dict[str, Any]) -> str:
-        """Check the model's arguments against the tool's Pydantic model, then run the tool.
+    def check(self, name: str, raw_args: dict[str, Any]) -> BaseModel:
+        """The model's arguments checked against the tool's Pydantic model, without running anything.
 
-        Raises UnknownToolError or pydantic.ValidationError. Turning these into messages the
-        model can read and fix comes later (step 5, error handling).
+        Raises UnknownToolError or pydantic.ValidationError (the agent turns them into tool results).
         """
-        tool = self.get(name)
-        args = tool.args_model.model_validate(raw_args)
-        return tool.run(args)
+        return self.get(name).args_model.model_validate(raw_args)
+
+    def run(self, name: str, raw_args: dict[str, Any]) -> str:
+        """Check the arguments, then run a tool that only reads. A tool that writes is refused here:
+        it runs only through run_confirmed, after the user said yes (app/assistant/writes.py)."""
+        if self.get(name).writes:
+            raise NeedsConfirmationError(f"{name} changes data and runs only after the user confirms")
+        return self.get(name).run(self.check(name, raw_args))
+
+    def run_confirmed(self, name: str, raw_args: dict[str, Any]) -> str:
+        """Run a tool after the user confirmed it. Only confirm_write calls this, never the agent loop."""
+        return self.get(name).run(self.check(name, raw_args))
 
 
 # ---------- tool 1: calculator ----------
@@ -210,12 +223,53 @@ ASK_NOTES = Tool(
 )
 
 
+# ---------- tool 4: addNote, the first tool that writes (step 7) ----------
+# The model only proposes the note. The agent stops, shows it to the user, and the note is saved
+# only after the user says yes, with an idempotency key (app/assistant/writes.py).
+
+
+class AddNoteArgs(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    # The same limits as POST /notes: one place in the app accepts notes, the rules match.
+    text: str = Field(min_length=1, max_length=20_000, pattern=r"\S", description="The note, in the user's own words")
+
+    @field_validator("text")
+    @classmethod
+    def no_nul_character(cls, text: str) -> str:
+        if "\x00" in text:
+            raise ValueError("must not contain the NUL character")
+        return text
+
+
+def add_note(args: AddNoteArgs) -> str:
+    """Save the note with Project 2's ingest: fields, chunks, vectors. The same text saves once."""
+    result = ingest_note(args.text, require_env("EMBED_MODEL"))
+    if not result.created:
+        return f"This note was already saved as note {result.note_id}."
+    return f"Saved as note {result.note_id} ({result.chunks} chunks)."
+
+
+ADD_NOTE = Tool(
+    name="addNote",
+    description=(
+        "Save a new note in the user's injury journal. Use it only when the user asks in their message "
+        "to save, add, log or write down a note. Pass the note in the user's own words. "
+        "Nothing is saved until the user confirms."
+    ),
+    args_model=AddNoteArgs,
+    run=add_note,
+    writes=True,
+)
+
+
 def default_registry() -> ToolRegistry:
-    """The registry the assistant uses. Later steps add the search, ask and database tools here."""
+    """The registry the assistant uses. Later steps add the database tool here."""
     registry = ToolRegistry()
     registry.register(CALCULATOR)
     registry.register(SEARCH_NOTES)
     registry.register(ASK_NOTES)
+    registry.register(ADD_NOTE)
     return registry
 
 
