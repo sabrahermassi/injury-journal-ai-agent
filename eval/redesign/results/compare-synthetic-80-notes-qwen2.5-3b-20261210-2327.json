@@ -1,0 +1,932 @@
+[
+ {
+  "case_id": "q01",
+  "kind": "count",
+  "strategy": "sql",
+  "correct": true,
+  "seconds": 1.05,
+  "calls": 2,
+  "context_tokens": 233,
+  "answer": "You hurt your lower back 3 times according to your journal.",
+  "error": null,
+  "sql": [
+   "SELECT COUNT(*) FROM journal WHERE LOWER(body_part) ILIKE '%lower back%' OR LOWER(injury) ILIKE '%lower back%'"
+  ]
+ },
+ {
+  "case_id": "q02",
+  "kind": "count",
+  "strategy": "sql",
+  "correct": false,
+  "seconds": 0.92,
+  "calls": 2,
+  "context_tokens": 218,
+  "answer": "You did not run any races that are recorded in your injury journal.",
+  "error": null,
+  "sql": [
+   "SELECT COUNT(*) FROM journal WHERE injury ILIKE '%run%' AND severity IS NOT NULL;"
+  ]
+ },
+ {
+  "case_id": "q03",
+  "kind": "count",
+  "strategy": "sql",
+  "correct": false,
+  "seconds": 1.24,
+  "calls": 2,
+  "context_tokens": 233,
+  "answer": "You mentioned Dr. Okafor in your journal 5 times.",
+  "error": null,
+  "sql": [
+   "SELECT COUNT(*) FROM journal WHERE text ILIKE '%dr. okafor%' OR text ILIKE '%Dr. Okafor%' OR text ILIKE '%Dr. okafor%'"
+  ]
+ },
+ {
+  "case_id": "q04",
+  "kind": "count",
+  "strategy": "sql",
+  "correct": true,
+  "seconds": 0.64,
+  "calls": 2,
+  "context_tokens": 220,
+  "answer": "You went to urgent care 2 times according to your journal.",
+  "error": null,
+  "sql": [
+   "SELECT COUNT(*) FROM journal WHERE text ILIKE '%urgent care%'"
+  ]
+ },
+ {
+  "case_id": "q05",
+  "kind": "count",
+  "strategy": "sql",
+  "correct": false,
+  "seconds": 1.23,
+  "calls": 2,
+  "context_tokens": 224,
+  "answer": "You wrote 37 notes in your journal in 2022.",
+  "error": null,
+  "sql": [
+   "SELECT COUNT(*) FROM journal WHERE note_date BETWEEN '2022-01-01' AND '2022-12-31'"
+  ]
+ },
+ {
+  "case_id": "q06",
+  "kind": "date",
+  "strategy": "sql",
+  "correct": false,
+  "seconds": 2.02,
+  "calls": 2,
+  "context_tokens": 241,
+  "answer": "You did not report a sprain to your journal. The query result shows no rows found for any entries containing \"sprain right ankle\", \"sprain ankle right\", or \"right ankle sprain\" in the dates and notes you've recorded.",
+  "error": null,
+  "sql": [
+   "SELECT * FROM journal WHERE text ILIKE '%sprain right ankle%' OR text ILIKE '%sprain ankle right%' OR text ILIKE '%right ankle sprain%' ORDER BY note_date ASC"
+  ]
+ },
+ {
+  "case_id": "q07",
+  "kind": "date",
+  "strategy": "sql",
+  "correct": true,
+  "seconds": 1.34,
+  "calls": 2,
+  "context_tokens": 241,
+  "answer": "The half marathon was mentioned on September 19, 2021, as indicated by the note dates 2021-09-19 in the journal.",
+  "error": null,
+  "sql": [
+   "SELECT id, note_date FROM journal WHERE text ILIKE '%half marathon%'"
+  ]
+ },
+ {
+  "case_id": "q08",
+  "kind": "date",
+  "strategy": "sql",
+  "correct": true,
+  "seconds": 0.88,
+  "calls": 2,
+  "context_tokens": 306,
+  "answer": "The skiing accident occurred on December 28, 2021.",
+  "error": null,
+  "sql": [
+   "SELECT * FROM journal WHERE text ILIKE '%skiing accident%'"
+  ]
+ },
+ {
+  "case_id": "q09",
+  "kind": "date",
+  "strategy": "sql",
+  "correct": false,
+  "seconds": 0.7,
+  "calls": 2,
+  "context_tokens": 214,
+  "answer": "You did not slip on the ice according to your journal entries.",
+  "error": null,
+  "sql": [
+   "SELECT * FROM journal WHERE text ILIKE '%slip on the ice%'"
+  ]
+ },
+ {
+  "case_id": "q10",
+  "kind": "date",
+  "strategy": "sql",
+  "correct": true,
+  "seconds": 1.05,
+  "calls": 2,
+  "context_tokens": 296,
+  "answer": "Your first marathon is on April 16, 2023.",
+  "error": null,
+  "sql": [
+   "SELECT * FROM journal WHERE text ILIKE '%first marathon%' ORDER BY note_date ASC LIMIT 1"
+  ]
+ },
+ {
+  "case_id": "q11",
+  "kind": "value",
+  "strategy": "sql",
+  "correct": true,
+  "seconds": 0.61,
+  "calls": 2,
+  "context_tokens": 573,
+  "answer": "Your half marathon time was 1:52:40.",
+  "error": null,
+  "sql": [
+   "SELECT * FROM journal WHERE text ILIKE '%half marathon%'"
+  ]
+ },
+ {
+  "case_id": "q12",
+  "kind": "value",
+  "strategy": "sql",
+  "correct": true,
+  "seconds": 1.76,
+  "calls": 2,
+  "context_tokens": 306,
+  "answer": "Your 10K race time was 49:58, which is under 50 minutes. Your toe injury was rated a 2 out of 10, and you taped it before the race.",
+  "error": null,
+  "sql": [
+   "SELECT * FROM journal WHERE text ILIKE '%10K race%' AND severity IS NOT NULL ORDER BY note_date DESC LIMIT 1"
+  ]
+ },
+ {
+  "case_id": "q13",
+  "kind": "value",
+  "strategy": "sql",
+  "correct": false,
+  "seconds": 1.46,
+  "calls": 2,
+  "context_tokens": 239,
+  "answer": "I could not find it. There are no entries in your journal that match the query criteria of writing about a longest run.",
+  "error": null,
+  "sql": [
+   "SELECT id, body_part, injury, cause, severity, text FROM journal WHERE text ILIKE '%write about%longest run%' ORDER BY severity DESC LIMIT 1"
+  ]
+ },
+ {
+  "case_id": "q14",
+  "kind": "value",
+  "strategy": "sql",
+  "correct": false,
+  "seconds": 1.22,
+  "calls": 2,
+  "context_tokens": 224,
+  "answer": "The worst pain level you wrote down was not recorded as it did not match any entries containing the phrase \"worst pain\" in the text field of your journal.",
+  "error": null,
+  "sql": [
+   "SELECT MAX(severity) FROM journal WHERE text ILIKE '%worst pain%';"
+  ]
+ },
+ {
+  "case_id": "q15",
+  "kind": "value",
+  "strategy": "sql",
+  "correct": false,
+  "seconds": 1.74,
+  "calls": 2,
+  "context_tokens": 313,
+  "answer": "The query result does not provide the severity of the left knee on the day of the ski accident. It only gives the average severity for a specific entry in February 7, 2022.",
+  "error": null,
+  "sql": [
+   "SELECT AVG(severity) AS avg_severity, text FROM journal WHERE text ILIKE '%left knee%' AND text ILIKE '%ski accident%' AND body_part ILIKE '%left knee%' GROUP BY text"
+  ]
+ },
+ {
+  "case_id": "q16",
+  "kind": "value",
+  "strategy": "sql",
+  "correct": true,
+  "seconds": 2.2,
+  "calls": 2,
+  "context_tokens": 584,
+  "answer": "The name of the physiotherapist mentioned in your journal is Ines.",
+  "error": null,
+  "sql": [
+   "SELECT text FROM journal WHERE text ILIKE '%physio%' OR text ILIKE '%physical therapist%' OR text ILIKE '%physical%therapist%' OR text ILIKE '%physical%therapist%' OR text ILIKE '%physician%' OR text ILIKE '%doctor%' OR text ILIKE '%medical%assistant%' OR text ILIKE '%nurse%' OR text ILIKE '%chiropractor%' OR text ILIKE '%osteopath%'"
+  ]
+ },
+ {
+  "case_id": "q17",
+  "kind": "value",
+  "strategy": "sql",
+  "correct": false,
+  "seconds": 1.32,
+  "calls": 2,
+  "context_tokens": 224,
+  "answer": "Could not find. There are no entries in the journal that match the criteria of mentioning a knee injury related to skiing and having a severity level.",
+  "error": null,
+  "sql": [
+   "SELECT * FROM journal WHERE text ILIKE '%knee%' AND injury ILIKE '%ski%' AND severity IS NOT NULL;"
+  ]
+ },
+ {
+  "case_id": "q18",
+  "kind": "value",
+  "strategy": "sql",
+  "correct": false,
+  "seconds": 2.73,
+  "calls": 2,
+  "context_tokens": 322,
+  "answer": "The query failed twice.",
+  "error": "UndefinedFunction",
+  "sql": [
+   "SELECT id, note_date, body_part, injury, cause, severity, text FROM journal WHERE text ILIKE '%Achilles%' AND note_date LIKE '2022-%' AND body_part ILIKE '%side%' GROUP BY id, note_date, body_part, injury, cause, severity, text",
+   "SELECT id, note_date, body_part, injury, cause, severity, text FROM journal WHERE text LIKE '%Achilles%' AND note_date LIKE '2022-%' AND body_part LIKE '%side%' GROUP BY id, note_date, body_part, injury, cause, severity, text"
+  ]
+ },
+ {
+  "case_id": "q19",
+  "kind": "advice",
+  "strategy": "sql",
+  "correct": false,
+  "seconds": 1.28,
+  "calls": 2,
+  "context_tokens": 239,
+  "answer": "Could not find any entries in your journal related to fixing your Achilles.",
+  "error": null,
+  "sql": [
+   "SELECT * FROM journal WHERE text ILIKE '%fixed my achilles%' OR text ILIKE '%achilles fixed%' OR text ILIKE '%achilles injury%' OR text ILIKE '%achilles injury fixed%'"
+  ]
+ },
+ {
+  "case_id": "q20",
+  "kind": "advice",
+  "strategy": "sql",
+  "correct": false,
+  "seconds": 1.12,
+  "calls": 2,
+  "context_tokens": 303,
+  "answer": "Could not find. The provided query result does not contain information about what helped the shin splints.",
+  "error": null,
+  "sql": [
+   "SELECT * FROM journal WHERE text ILIKE '%shin splints%' AND severity IS NOT NULL"
+  ]
+ },
+ {
+  "case_id": "q21",
+  "kind": "advice",
+  "strategy": "sql",
+  "correct": false,
+  "seconds": 0.9,
+  "calls": 2,
+  "context_tokens": 227,
+  "answer": "Could not find. There are no entries in the journal related to knee pain during the cycling holiday.",
+  "error": null,
+  "sql": [
+   "SELECT * FROM journal WHERE text ILIKE '%knee pain cycling holiday%'"
+  ]
+ },
+ {
+  "case_id": "q22",
+  "kind": "advice",
+  "strategy": "sql",
+  "correct": false,
+  "seconds": 1.32,
+  "calls": 2,
+  "context_tokens": 247,
+  "answer": "Could not find. There are no rows in the journal that match the criteria provided.",
+  "error": null,
+  "sql": [
+   "SELECT text FROM journal WHERE body_part ILIKE '%plantar fasciitis%' AND injury ILIKE '%Dr. Okafor%' AND text ILIKE '%recommendation%'"
+  ]
+ },
+ {
+  "case_id": "q23",
+  "kind": "advice",
+  "strategy": "sql",
+  "correct": false,
+  "seconds": 1.68,
+  "calls": 2,
+  "context_tokens": 246,
+  "answer": "I could not find it. There were no rows returned that match all the criteria including the mention of a deadlift form, a gym trainer, and severity in the journal entries.",
+  "error": null,
+  "sql": [
+   "SELECT * FROM journal WHERE text ILIKE '%deadlift form%' AND text ILIKE '%gym trainer%' AND text ILIKE '%severity%' ORDER BY note_date ASC"
+  ]
+ },
+ {
+  "case_id": "q24",
+  "kind": "advice",
+  "strategy": "sql",
+  "correct": false,
+  "seconds": 1.12,
+  "calls": 2,
+  "context_tokens": 317,
+  "answer": "Could not find a specific diagnosis in the provided journal entry.",
+  "error": null,
+  "sql": [
+   "SELECT * FROM journal WHERE text ILIKE '%finger%' OR text ILIKE '%right finger%' OR text ILIKE '%left finger%' LIMIT 1"
+  ]
+ },
+ {
+  "case_id": "q25",
+  "kind": "advice",
+  "strategy": "sql",
+  "correct": true,
+  "seconds": 1.91,
+  "calls": 2,
+  "context_tokens": 324,
+  "answer": "You experienced a cramp in your right calf on July 10, 2022, due to excessive heat exposure and dehydration during a long run.",
+  "error": null,
+  "sql": [
+   "SELECT * FROM journal WHERE text ILIKE '%right calf%' AND text ILIKE '%cramp%' AND note_date BETWEEN '2022-07-01' AND '2022-07-31'"
+  ]
+ },
+ {
+  "case_id": "q26",
+  "kind": "trend",
+  "strategy": "sql",
+  "correct": false,
+  "seconds": 21.75,
+  "calls": 2,
+  "context_tokens": 749,
+  "answer": "The query failed twice.",
+  "error": "UnsafeQueryError",
+  "sql": [
+   "SELECT * FROM journal WHERE text ILIKE '%second aches heal faster%' OR text ILIKE '%second aches heal faster% heal%' OR text ILIKE '%second aches heal faster% first%' OR text ILIKE '%second aches heal faster% first heal%' OR text ILIKE '%second aches heal faster% first% heal%' OR text ILIKE '%second aches heal faster% first% first%' OR text ILIKE '%second aches heal faster% first% first% heal%' OR text ILIKE '%second aches heal faster% first% first% first%' OR text ILIKE '%second aches heal faster% first% first% first% heal%' OR text ILIKE '%second aches heal faster% first% first% first% first%' OR text ILIKE '%second aches heal faster% first% first% first% first% heal%' OR text ILIKE '%second aches heal faster% first% first% first% first% first%' OR text ILIKE '%second aches heal faster% first% first% first% first% first% heal%' OR text ILIKE '%second aches heal faster% first% first% first% first% first% first%' OR text ILIKE '%second aches heal faster% first% first% first% first% first% first% heal%' OR text ILIKE '%second aches heal faster% first% first% first% first% first% first% first%' OR text ILIKE '%second aches heal faster% first% first% first% first% first% first% first% heal%' OR text ILIKE '%second aches heal faster% first% first% first% first% first% first% first% first%' OR text ILIKE '%second aches heal faster% first% first% first% first% first% first% first% first% heal%' OR text ILIKE '%second aches heal faster% first% first% first% first% first% first% first% first% first%' OR text ILIKE '%second aches heal faster% first% first% first% first% first% first% first% first% first% heal%' OR text ILIKE '%second aches heal faster% first% first% first% first% first% first% first% first% first% first%' OR text ILIKE '%second aches heal faster% first% first% first% first% first% first% first% first% first% first% heal%' OR text ILIKE '%second aches heal faster",
+   "Certainly! Here is the corrected SQL query:\n\n```sql\nSELECT * FROM journal\nWHERE text ILIKE '%second aches heal faster%' \n   OR text ILIKE '%second aches heal faster% heal%'\n   OR text ILIKE '%second aches heal faster% first%'\n   OR text ILIKE '%second aches heal faster% first heal%'\n   OR text ILIKE '%second aches heal faster% first% heal%'\n   OR text ILIKE '%second aches heal faster% first% first%'\n   OR text ILIKE '%second aches heal faster% first% first% heal%'\n   OR text ILIKE '%second aches heal faster% first% first% first%'\n   OR text ILIKE '%second aches heal faster% first% first% first% heal%'\n   OR text ILIKE '%second aches heal faster% first% first% first% first%'\n   OR text ILIKE '%second aches heal faster% first% first% first% first% heal%'\n   OR text ILIKE '%second aches heal faster% first% first% first% first% first%'\n   OR text ILIKE '%second aches heal faster% first% first% first% first% first% heal%'\n   OR text ILIKE '%second aches heal faster% first% first% first% first% first% first%'\n   OR text ILIKE '%second aches heal faster% first% first% first% first% first% first% heal%'\n   OR text ILIKE '%second aches heal faster% first% first% first% first% first% first% first%'\n   OR text ILIKE '%second aches heal faster% first% first% first% first% first% first% first% heal%'\n   OR text ILIKE '%second aches heal faster% first% first% first% first% first% first% first% first%'\n   OR text ILIKE '%second aches heal faster% first% first% first% first% first% first% first% first% heal%'\n   OR text ILIKE '%second aches heal faster% first% first% first% first% first% first% first% first% first%'\n   OR text ILIKE '%second aches heal faster% first% first% first% first% first% first% first% first% first% heal%'\n   OR text ILIKE '%second aches heal faster% first% first% first% first% first% first% first% first% first% first%'\n   OR text ILIKE '%second a"
+  ]
+ },
+ {
+  "case_id": "q27",
+  "kind": "trend",
+  "strategy": "sql",
+  "correct": false,
+  "seconds": 2.05,
+  "calls": 2,
+  "context_tokens": 320,
+  "answer": "The query failed twice.",
+  "error": "DatetimeFieldOverflow",
+  "sql": [
+   "SELECT * FROM journal WHERE text ILIKE '%left knee%' AND text ILIKE '%ski accident%' AND note_date < '2022-02-29' ORDER BY note_date DESC",
+   "SELECT * FROM journal \nWHERE text ILIKE '%left knee%' \nAND text ILIKE '%ski accident%' \nAND note_date < '2022-02-29' \nORDER BY note_date DESC;"
+  ]
+ },
+ {
+  "case_id": "q28",
+  "kind": "quote",
+  "strategy": "sql",
+  "correct": false,
+  "seconds": 0.78,
+  "calls": 2,
+  "context_tokens": 217,
+  "answer": "Could not find any entries in your journal related to an X-ray of your wrist.",
+  "error": null,
+  "sql": [
+   "SELECT * FROM journal WHERE text ILIKE '%x-ray%wrist%'"
+  ]
+ },
+ {
+  "case_id": "q29",
+  "kind": "quote",
+  "strategy": "sql",
+  "correct": false,
+  "seconds": 1.53,
+  "calls": 2,
+  "context_tokens": 242,
+  "answer": "Could not find the specific entries that match your query about X-rays for your ankle where no need was indicated.",
+  "error": null,
+  "sql": [
+   "SELECT * FROM journal WHERE text ILIKE '%X-ray%' AND text ILIKE '%no need%' AND text ILIKE '%ankle%' AND severity IS NULL AND body_part ILIKE '%ankle%'"
+  ]
+ },
+ {
+  "case_id": "q30",
+  "kind": "none",
+  "strategy": "sql",
+  "correct": false,
+  "seconds": 21.63,
+  "calls": 2,
+  "context_tokens": 684,
+  "answer": "The query failed twice.",
+  "error": "UnsafeQueryError",
+  "sql": [
+   "SELECT * FROM journal WHERE text ILIKE '%break a bone%' OR text ILIKE '%broke a bone%' OR text ILIKE '%broken bone%' OR text ILIKE '%bone%' OR text ILIKE '%fracture%' OR text ILIKE '%fractured%' OR text ILIKE '%fractured bone%' OR text ILIKE '%fractured limb%' OR text ILIKE '%broken limb%' OR text ILIKE '%broken%' OR text ILIKE '%fracture%' OR text ILIKE '%broken bone%' OR text ILIKE '%fractured bone%' OR text ILIKE '%fractured limb%' OR text ILIKE '%broken limb%' OR text ILIKE '%fractured%' OR text ILIKE '%broken%' OR text ILIKE '%broken bone%' OR text ILIKE '%fractured bone%' OR text ILIKE '%fractured limb%' OR text ILIKE '%broken limb%' OR text ILIKE '%fractured%' OR text ILIKE '%broken%' OR text ILIKE '%fracture%' OR text ILIKE '%fractured bone%' OR text ILIKE '%fractured limb%' OR text ILIKE '%broken limb%' OR text ILIKE '%fractured%' OR text ILIKE '%broken%' OR text ILIKE '%fracture%' OR text ILIKE '%fractured bone%' OR text ILIKE '%fractured limb%' OR text ILIKE '%broken limb%' OR text ILIKE '%fractured%' OR text ILIKE '%broken%' OR text ILIKE '%fracture%' OR text ILIKE '%fractured bone%' OR text ILIKE '%fractured limb%' OR text ILIKE '%broken limb%' OR text ILIKE '%fractured%' OR text ILIKE '%broken%' OR text ILIKE '%fracture%' OR text ILIKE '%fractured bone%' OR text ILIKE '%fractured limb%' OR text ILIKE '%broken limb%' OR text ILIKE '%fractured%' OR text ILIKE '%broken%' OR text ILIKE '%fracture%' OR text ILIKE '%fractured bone%' OR text ILIKE '%fractured limb%' OR text ILIKE '%broken limb%' OR text ILIKE '%fractured%' OR text ILIKE '%broken%' OR text ILIKE '%fracture%' OR text ILIKE '%fractured bone%' OR text ILIKE '%fractured limb%' OR text ILIKE '%broken limb%' OR text ILIKE '%fr",
+   "Certainly! Here is the corrected SQL query:\n\n```sql\nSELECT * FROM journal\nWHERE text ILIKE '%break a bone%' \n   OR text ILIKE '%broke a bone%' \n   OR text ILIKE '%broken bone%' \n   OR text ILIKE '%bone%' \n   OR text ILIKE '%fracture%' \n   OR text ILIKE '%fractured%' \n   OR text ILIKE '%fractured bone%' \n   OR text ILIKE '%fractured limb%' \n   OR text ILIKE '%broken limb%' \n   OR text ILIKE '%broken%' \n   OR text ILIKE '%fracture%' \n   OR text ILIKE '%fractured bone%' \n   OR text ILIKE '%fractured limb%' \n   OR text ILIKE '%broken limb%' \n   OR text ILIKE '%fracture%' \n   OR text ILIKE '%fractured bone%' \n   OR text ILIKE '%fractured limb%' \n   OR text ILIKE '%broken limb%' \n   OR text ILIKE '%fracture%' \n   OR text ILIKE '%fractured bone%' \n   OR text ILIKE '%fractured limb%' \n   OR text ILIKE '%broken limb%' \n   OR text ILIKE '%fracture%' \n   OR text ILIKE '%fractured bone%' \n   OR text ILIKE '%fractured limb%' \n   OR text ILIKE '%broken limb%' \n   OR text ILIKE '%fracture%' \n   OR text ILIKE '%fractured bone%' \n   OR text ILIKE '%fractured limb%' \n   OR text ILIKE '%broken limb%' \n   OR text ILIKE '%fracture%' \n   OR text ILIKE '%fractured bone%' \n   OR text ILIKE '%fractured limb%' \n   OR text ILIKE '%broken limb%' \n   OR text ILIKE '%fracture%' \n   OR text ILIKE '%fractured bone%' \n   OR text ILIKE '%fractured limb%' \n   OR text ILIKE '%broken limb%' \n   OR text ILIKE '%fracture%' \n   OR text ILIKE '%fractured bone%' \n   OR text ILIKE '%fractured limb%' \n   OR text ILIKE '%broken limb%' \n   OR text ILIKE '%fracture%' \n   OR text ILIKE '%fractured bone%' \n   OR text ILIKE '%"
+  ]
+ },
+ {
+  "case_id": "q31",
+  "kind": "none",
+  "strategy": "sql",
+  "correct": true,
+  "seconds": 1.05,
+  "calls": 2,
+  "context_tokens": 220,
+  "answer": "You could not find it. There are no entries in your journal related to your left ankle injury.",
+  "error": null,
+  "sql": [
+   "SELECT * FROM journal WHERE text ILIKE '%left ankle%' OR text ILIKE '%left foot%';"
+  ]
+ },
+ {
+  "case_id": "q32",
+  "kind": "aggregate",
+  "strategy": "sql",
+  "correct": false,
+  "seconds": 2.54,
+  "calls": 2,
+  "context_tokens": 298,
+  "answer": "Your average pain level for the lower back in April 2021 was None.",
+  "error": null,
+  "sql": [
+   "SELECT AVG(severity) AS average_pain_level FROM journal WHERE LOWER(body_part) ILIKE '%lower back%' AND LOWER(injury) ILIKE '%back%' AND text ILIKE '%April 2021%'::TEXT AND severity IS NOT NULL AND LOWER(body_part) LIKE '%back%' AND DATE_PART('month', note_date) = 4 AND DATE_PART('year', note_date) = 2021;"
+  ]
+ },
+ {
+  "case_id": "q33",
+  "kind": "count",
+  "strategy": "sql",
+  "correct": false,
+  "seconds": 0.73,
+  "calls": 2,
+  "context_tokens": 220,
+  "answer": "You did not fall off your bike according to your journal entries.",
+  "error": null,
+  "sql": [
+   "SELECT COUNT(*) FROM journal WHERE text ILIKE '%fall off my bike%'"
+  ]
+ },
+ {
+  "case_id": "q34",
+  "kind": "count",
+  "strategy": "sql",
+  "correct": true,
+  "seconds": 1.15,
+  "calls": 2,
+  "context_tokens": 240,
+  "answer": "You hurt your right wrist 2 times according to your journal.",
+  "error": null,
+  "sql": [
+   "SELECT COUNT(*) FROM journal WHERE LOWER(body_part) ILIKE '%right wrist%' AND LOWER(injury) ILIKE '%right wrist%' AND severity IS NOT NULL"
+  ]
+ },
+ {
+  "case_id": "q35",
+  "kind": "count",
+  "strategy": "sql",
+  "correct": false,
+  "seconds": 0.92,
+  "calls": 2,
+  "context_tokens": 226,
+  "answer": "You did not have any Achilles problems recorded in your journal.",
+  "error": null,
+  "sql": [
+   "SELECT COUNT(*) FROM journal WHERE injury ILIKE '%achilles%' AND body_part ILIKE '%leg%'"
+  ]
+ },
+ {
+  "case_id": "q36",
+  "kind": "count",
+  "strategy": "sql",
+  "correct": false,
+  "seconds": 1.27,
+  "calls": 2,
+  "context_tokens": 224,
+  "answer": "You wrote 37 notes in your journal in 2021.",
+  "error": null,
+  "sql": [
+   "SELECT COUNT(*) FROM journal WHERE note_date BETWEEN '2021-01-01' AND '2021-12-31'"
+  ]
+ },
+ {
+  "case_id": "q37",
+  "kind": "count",
+  "strategy": "sql",
+  "correct": false,
+  "seconds": 1.83,
+  "calls": 2,
+  "context_tokens": 251,
+  "answer": "You had 3 X-rays according to your journal entries.",
+  "error": null,
+  "sql": [
+   "SELECT COUNT(*) FROM journal WHERE text ILIKE '%x-ray%' OR text ILIKE '%radiograph%' OR text ILIKE '%xray%' OR text ILIKE '%imaging% xray%' OR text ILIKE '%imaging% radiograph%' OR text ILIKE '%imaging% xray%';"
+  ]
+ },
+ {
+  "case_id": "q38",
+  "kind": "date",
+  "strategy": "sql",
+  "correct": false,
+  "seconds": 1.55,
+  "calls": 2,
+  "context_tokens": 553,
+  "answer": "You hurt your hamstring on July 21, 2021.",
+  "error": null,
+  "sql": [
+   "SELECT * FROM journal WHERE text ILIKE '%hamstring%' ORDER BY note_date ASC"
+  ]
+ },
+ {
+  "case_id": "q39",
+  "kind": "date",
+  "strategy": "sql",
+  "correct": false,
+  "seconds": 0.79,
+  "calls": 2,
+  "context_tokens": 214,
+  "answer": "You did not fall off your bike according to the entries in your journal.",
+  "error": null,
+  "sql": [
+   "SELECT * FROM journal WHERE text ILIKE '%fall off my bike%'"
+  ]
+ },
+ {
+  "case_id": "q40",
+  "kind": "date",
+  "strategy": "sql",
+  "correct": false,
+  "seconds": 1.22,
+  "calls": 2,
+  "context_tokens": 218,
+  "answer": "You did not jam your finger according to your journal entries, as there are no rows returned for the query \"jam my finger\" in your journal.",
+  "error": null,
+  "sql": [
+   "SELECT * FROM journal WHERE text ILIKE '%jam my finger%' ORDER BY note_date ASC"
+  ]
+ },
+ {
+  "case_id": "q41",
+  "kind": "date",
+  "strategy": "sql",
+  "correct": false,
+  "seconds": 0.81,
+  "calls": 2,
+  "context_tokens": 222,
+  "answer": "You did not sign up for the marathon according to your journal entries.",
+  "error": null,
+  "sql": [
+   "SELECT note_date FROM journal WHERE text ILIKE '%sign up for the marathon%'"
+  ]
+ },
+ {
+  "case_id": "q42",
+  "kind": "date",
+  "strategy": "sql",
+  "correct": false,
+  "seconds": 1.72,
+  "calls": 2,
+  "context_tokens": 257,
+  "answer": "Could not find. There are no entries in the journal that match the criteria of heel pain from plantar fasciitis.",
+  "error": null,
+  "sql": [
+   "SELECT note_date FROM journal WHERE text ILIKE '%heel pain%' AND text ILIKE '%plantar fasciitis%' AND body_part ILIKE '%heel%' AND severity IS NOT NULL ORDER BY note_date ASC LIMIT 1"
+  ]
+ },
+ {
+  "case_id": "q43",
+  "kind": "value",
+  "strategy": "sql",
+  "correct": false,
+  "seconds": 1.19,
+  "calls": 2,
+  "context_tokens": 237,
+  "answer": "Could not find the answer as there are no rows returned from the query related to the test run over the half marathon distance in your journal.",
+  "error": null,
+  "sql": [
+   "SELECT * FROM journal WHERE text ILIKE '%test run over the half marathon%';"
+  ]
+ },
+ {
+  "case_id": "q44",
+  "kind": "value",
+  "strategy": "sql",
+  "correct": false,
+  "seconds": 1.78,
+  "calls": 2,
+  "context_tokens": 265,
+  "answer": "Could not find the specific entry about the right ankle injury and its severity when you went to urgent care.",
+  "error": null,
+  "sql": [
+   "SELECT id, note_date, body_part, injury, cause, severity, text FROM journal WHERE text ILIKE '%right ankle%' AND text ILIKE '%urgent care%' AND body_part ILIKE '%right ankle%' AND injury ILIKE 'right ankle'"
+  ]
+ },
+ {
+  "case_id": "q45",
+  "kind": "value",
+  "strategy": "sql",
+  "correct": false,
+  "seconds": 1.82,
+  "calls": 2,
+  "context_tokens": 314,
+  "answer": "The worst hamstring pain you wrote down occurred on September 19, 2021, with a severity rating of 8. Your note mentioned that the hamstring held up the whole race, with the last 3 km being particularly hard.",
+  "error": null,
+  "sql": [
+   "SELECT * FROM journal WHERE injury ILIKE '%hamstring%' ORDER BY severity DESC LIMIT 1"
+  ]
+ },
+ {
+  "case_id": "q46",
+  "kind": "value",
+  "strategy": "sql",
+  "correct": false,
+  "seconds": 2.73,
+  "calls": 2,
+  "context_tokens": 307,
+  "answer": "I could not find it. The provided SQL query did not return any results, so there is no information about the healing time provided in the journal entries.",
+  "error": null,
+  "sql": [
+   "SELECT AVG(Severity) AS average_severity, MIN(note_date) AS earliest_date, MAX(note_date) AS latest_date FROM journal WHERE text ILIKE '%Achilles%' AND text ILIKE '%heal%' AND text ILIKE '%doctor%' AND text ILIKE '%takes%' AND text ILIKE '%to%' AND body_part ILIKE '%Achilles%' AND injury ILIKE '%side%';"
+  ]
+ },
+ {
+  "case_id": "q47",
+  "kind": "value",
+  "strategy": "sql",
+  "correct": false,
+  "seconds": 2.24,
+  "calls": 2,
+  "context_tokens": 262,
+  "answer": "Dr. Okafor suggested that the condition of plantar fasciitis can take an average of 3.67 weeks to months to recover, based on the journal entries.",
+  "error": null,
+  "sql": [
+   "SELECT AVG(Severity) FROM journal WHERE text ILIKE '%Dr. Okafor%' AND text ILIKE '%plantar fasciitis%' AND text ILIKE '%can take%' AND text ILIKE '%weeks%' OR text ILIKE '%months%';"
+  ]
+ },
+ {
+  "case_id": "q48",
+  "kind": "value",
+  "strategy": "sql",
+  "correct": false,
+  "seconds": 1.57,
+  "calls": 2,
+  "context_tokens": 254,
+  "answer": "Could not find. The provided SQL query does not contain the distance information for the bike commute.",
+  "error": null,
+  "sql": [
+   "SELECT id, note_date, body_part ILIKE 'bike%' AND injury ILIKE 'commute%' FROM journal WHERE text ILIKE '%each way%' GROUP BY id, note_date, body_part, injury"
+  ]
+ },
+ {
+  "case_id": "q49",
+  "kind": "value",
+  "strategy": "sql",
+  "correct": false,
+  "seconds": 2.2,
+  "calls": 2,
+  "context_tokens": 308,
+  "answer": "Your biggest week of running was on 2023-04-17 with a severity level of 7, where you noted the tightness in your right hip and the pain it caused during running.",
+  "error": null,
+  "sql": [
+   "SELECT id, MAX(severity) AS max_severity, note_date, text FROM journal WHERE text ILIKE '%running%' GROUP BY id, note_date, text ORDER BY max_severity DESC LIMIT 1"
+  ]
+ },
+ {
+  "case_id": "q50",
+  "kind": "value",
+  "strategy": "sql",
+  "correct": false,
+  "seconds": 2.22,
+  "calls": 2,
+  "context_tokens": 246,
+  "answer": "Could not find. There are no rows in the journal where the text contains 'doctor' and the text also contains 'name' with a severity level.",
+  "error": null,
+  "sql": [
+   "SELECT DISTINCT t1.text FROM journal AS t1 JOIN journal AS t2 ON t1.id = t2.id WHERE t1.text ILIKE '%doctor%' AND t2.text ILIKE '%name%' AND t2.severity IS NOT NULL AND t1.severity IS NOT NULL"
+  ]
+ },
+ {
+  "case_id": "q51",
+  "kind": "value",
+  "strategy": "sql",
+  "correct": false,
+  "seconds": 0.79,
+  "calls": 2,
+  "context_tokens": 213,
+  "answer": "You did not play tennis with anyone based on the entries in your journal.",
+  "error": null,
+  "sql": [
+   "SELECT * FROM journal WHERE text ILIKE '%play tennis%';"
+  ]
+ },
+ {
+  "case_id": "q52",
+  "kind": "value",
+  "strategy": "sql",
+  "correct": true,
+  "seconds": 1.03,
+  "calls": 2,
+  "context_tokens": 311,
+  "answer": "You landed on your right hand when you slipped on the ice.",
+  "error": null,
+  "sql": [
+   "SELECT * FROM journal WHERE text ILIKE '%right hand%' OR text ILIKE '%left hand%'"
+  ]
+ },
+ {
+  "case_id": "q53",
+  "kind": "advice",
+  "strategy": "sql",
+  "correct": false,
+  "seconds": 1.74,
+  "calls": 2,
+  "context_tokens": 321,
+  "answer": "The physio saw Ines noted that it's a grade 1 strain and advised appropriate exercises and stretches to manage the hamstring injury.",
+  "error": null,
+  "sql": [
+   "SELECT * FROM journal WHERE text ILIKE '%hamstring%' OR text ILIKE '%right hamstring%' OR text ILIKE '%left hamstring%' LIMIT 1"
+  ]
+ },
+ {
+  "case_id": "q54",
+  "kind": "advice",
+  "strategy": "sql",
+  "correct": false,
+  "seconds": 1.14,
+  "calls": 2,
+  "context_tokens": 233,
+  "answer": "Could not find. There are no entries in your journal related to a stiff neck.",
+  "error": null,
+  "sql": [
+   "SELECT * FROM journal WHERE text ILIKE '%stiff neck%' AND severity IS NOT NULL ORDER BY note_date DESC LIMIT 1"
+  ]
+ },
+ {
+  "case_id": "q55",
+  "kind": "advice",
+  "strategy": "sql",
+  "correct": false,
+  "seconds": 1.12,
+  "calls": 2,
+  "context_tokens": 228,
+  "answer": "Could not find. There are no entries in the journal related to tennis elbow.",
+  "error": null,
+  "sql": [
+   "SELECT * FROM journal WHERE text ILIKE '%tennis elbow%' AND severity IS NOT NULL ORDER BY severity ASC LIMIT 1;"
+  ]
+ },
+ {
+  "case_id": "q56",
+  "kind": "advice",
+  "strategy": "sql",
+  "correct": true,
+  "seconds": 3.44,
+  "calls": 2,
+  "context_tokens": 825,
+  "answer": "You bought electrolyte tablets so the calf cramp would not happen again. This information is from the note on July 10, 2022, where you mentioned buying electrolyte tablets after experiencing a calf cramp during a run.",
+  "error": null,
+  "sql": [
+   "SELECT * FROM journal WHERE text ILIKE '%calf cramp%' OR text ILIKE '%cramp calf%' OR text ILIKE '%calf%' OR text ILIKE '%cramp%' ORDER BY note_date DESC"
+  ]
+ },
+ {
+  "case_id": "q57",
+  "kind": "advice",
+  "strategy": "sql",
+  "correct": false,
+  "seconds": 1.26,
+  "calls": 2,
+  "context_tokens": 309,
+  "answer": "Could not find. The provided query result does not contain information about what the ski patrol doctor gave the user.",
+  "error": null,
+  "sql": [
+   "SELECT * FROM journal WHERE text ILIKE '%ski patrol doctor%';"
+  ]
+ },
+ {
+  "case_id": "q58",
+  "kind": "advice",
+  "strategy": "sql",
+  "correct": false,
+  "seconds": 1.19,
+  "calls": 2,
+  "context_tokens": 229,
+  "answer": "Could not find. There are no entries in your journal related to a stubbed toe.",
+  "error": null,
+  "sql": [
+   "SELECT * FROM journal WHERE text ILIKE '%stubbed toe%' OR text ILIKE '%left toe%' OR text ILIKE '%right toe%'"
+  ]
+ },
+ {
+  "case_id": "q59",
+  "kind": "trend",
+  "strategy": "sql",
+  "correct": false,
+  "seconds": 3.74,
+  "calls": 2,
+  "context_tokens": 426,
+  "answer": "The right heel was worse in early November 2021 than in mid October 2021, as the severity rating was 5 out of 10 on October 12, 2021, and it was worse on November 2, 2021.",
+  "error": null,
+  "sql": [
+   "SELECT * FROM journal WHERE text ILIKE '%right heel%' AND (note_date BETWEEN '2021-10-01' AND '2021-10-31' OR note_date BETWEEN '2021-11-01' AND '2021-11-30') ORDER BY note_date ASC;"
+  ]
+ },
+ {
+  "case_id": "q60",
+  "kind": "trend",
+  "strategy": "sql",
+  "correct": false,
+  "seconds": 4.85,
+  "calls": 3,
+  "context_tokens": 428,
+  "answer": "Could not find. There were no entries in the journal for the right ankle pain between April 3 and May 8, 2022.",
+  "error": null,
+  "sql": [
+   "SELECT * FROM journal WHERE text ILIKE '%right ankle pain% AND note_date BETWEEN '2022-04-03' AND '2022-05-08' ORDER BY note_date ASC;",
+   "SELECT *\nFROM journal\nWHERE text ILIKE '%right ankle pain%' AND note_date BETWEEN '2022-04-03' AND '2022-05-08'\nORDER BY note_date ASC;"
+  ]
+ },
+ {
+  "case_id": "q61",
+  "kind": "trend",
+  "strategy": "sql",
+  "correct": false,
+  "seconds": 8.39,
+  "calls": 3,
+  "context_tokens": 592,
+  "answer": "Could not find. There are no rows in the result that match the criteria provided in the SQL query.",
+  "error": null,
+  "sql": [
+   "SELECT id, note_date, body_part, injury, cause, severity, text FROM journal WHERE text ILIKE '%left%' AND body_part ILIKE '%Achilles%' AND injury ILIKE 'hurt' AND cause ILIKE 'left' AND text ILIKE '%was hurt%' ORDER BY note_date ASC LIMIT 1\nUNION\nSELECT id, note_date, body_part, injury, cause, severity, text FROM journal WHERE text ILIKE '%right%' AND body_part ILIKE '%Achilles%' AND injury ILIKE 'hurt' AND cause ILIKE 'right' AND text ILIKE '%was hurt%' ORDER BY note_date ASC LIMIT 1",
+   "SELECT id, note_date, body_part, injury, cause, severity, text \nFROM journal \nWHERE \n    (text ILIKE '%left%' AND body_part ILIKE '%Achilles%' AND injury ILIKE 'hurt' AND cause ILIKE 'left' AND text ILIKE '%was hurt%')\nUNION \nSELECT id, note_date, body_part, injury, cause, severity, text \nFROM journal \nWHERE \n    (text ILIKE '%right%' AND body_part ILIKE '%Achilles%' AND injury ILIKE 'hurt' AND cause ILIKE 'right' AND text ILIKE '%was hurt%')\nORDER BY note_date ASC;"
+  ]
+ },
+ {
+  "case_id": "q62",
+  "kind": "none",
+  "strategy": "sql",
+  "correct": true,
+  "seconds": 1.14,
+  "calls": 2,
+  "context_tokens": 225,
+  "answer": "Based on the query result, there are no entries in your journal that mention surgery.",
+  "error": null,
+  "sql": [
+   "SELECT * FROM journal WHERE injury ILIKE '%surgery%' OR body_part ILIKE '%surgery%' OR text ILIKE '%surgery%'"
+  ]
+ },
+ {
+  "case_id": "q63",
+  "kind": "none",
+  "strategy": "sql",
+  "correct": true,
+  "seconds": 0.91,
+  "calls": 2,
+  "context_tokens": 215,
+  "answer": "Based on the query result, there are no entries in your journal related to finishing the marathon.",
+  "error": null,
+  "sql": [
+   "SELECT * FROM journal WHERE text ILIKE '%did i finish the marathon%';"
+  ]
+ },
+ {
+  "case_id": "q64",
+  "kind": "none",
+  "strategy": "sql",
+  "correct": true,
+  "seconds": 0.86,
+  "calls": 2,
+  "context_tokens": 209,
+  "answer": "I could not find it. There were no rows returned that match the query about MRI results.",
+  "error": null,
+  "sql": [
+   "SELECT * FROM journal WHERE text ILIKE '%mri%showed%'"
+  ]
+ },
+ {
+  "case_id": "q65",
+  "kind": "aggregate",
+  "strategy": "sql",
+  "correct": false,
+  "seconds": 3.09,
+  "calls": 2,
+  "context_tokens": 422,
+  "answer": "The average pain level in 2022, based on the notes that provide a pain level, was 3.50.",
+  "error": null,
+  "sql": [
+   "SELECT AVG(severity) AS average_pain_level\nFROM journal\nWHERE note_date BETWEEN '2022-01-01' AND '2022-12-31'\nGROUP BY id\nHAVING COUNT(id) > 0;"
+  ]
+ },
+ {
+  "case_id": "q66",
+  "kind": "aggregate",
+  "strategy": "sql",
+  "correct": true,
+  "seconds": 2.11,
+  "calls": 2,
+  "context_tokens": 262,
+  "answer": "In December 2021, you wrote the most notes, with a total count of 5.",
+  "error": null,
+  "sql": [
+   "SELECT TO_CHAR(note_date, 'Month') AS month, COUNT(*) AS note_count\nFROM journal\nWHERE note_date BETWEEN '2021-01-01' AND '2021-12-31'\nGROUP BY month\nORDER BY note_count DESC\nLIMIT 1;"
+  ]
+ }
+]

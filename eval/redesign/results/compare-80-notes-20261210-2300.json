@@ -1,0 +1,2520 @@
+[
+ {
+  "case_id": "q01",
+  "kind": "count",
+  "strategy": "rag",
+  "correct": true,
+  "seconds": 1.59,
+  "calls": 1,
+  "context_tokens": 399,
+  "answer": "You hurt your lower back three times according to the passages: once in April 2021, once in March 2022, and once in December 2022.",
+  "error": null,
+  "sql": []
+ },
+ {
+  "case_id": "q02",
+  "kind": "count",
+  "strategy": "rag",
+  "correct": false,
+  "seconds": 0.98,
+  "calls": 1,
+  "context_tokens": 181,
+  "answer": "You ran 10 km on March 6, 2022, which was your first double digits of the year. So, you ran 1 race.",
+  "error": null,
+  "sql": []
+ },
+ {
+  "case_id": "q03",
+  "kind": "count",
+  "strategy": "rag",
+  "correct": false,
+  "seconds": 0.05,
+  "calls": 0,
+  "context_tokens": 0,
+  "answer": "I could not find that in your notes.",
+  "error": null,
+  "sql": []
+ },
+ {
+  "case_id": "q04",
+  "kind": "count",
+  "strategy": "rag",
+  "correct": false,
+  "seconds": 0.04,
+  "calls": 0,
+  "context_tokens": 0,
+  "answer": "I could not find that in your notes.",
+  "error": null,
+  "sql": []
+ },
+ {
+  "case_id": "q05",
+  "kind": "count",
+  "strategy": "rag",
+  "correct": false,
+  "seconds": 0.03,
+  "calls": 0,
+  "context_tokens": 0,
+  "answer": "I could not find that in your notes.",
+  "error": null,
+  "sql": []
+ },
+ {
+  "case_id": "q06",
+  "kind": "date",
+  "strategy": "rag",
+  "correct": true,
+  "seconds": 1.12,
+  "calls": 1,
+  "context_tokens": 400,
+  "answer": "You sprained your right ankle on April 3, 2022.",
+  "error": null,
+  "sql": []
+ },
+ {
+  "case_id": "q07",
+  "kind": "date",
+  "strategy": "rag",
+  "correct": true,
+  "seconds": 1.25,
+  "calls": 1,
+  "context_tokens": 428,
+  "answer": "The half marathon was on September 19, 2021.",
+  "error": null,
+  "sql": []
+ },
+ {
+  "case_id": "q08",
+  "kind": "date",
+  "strategy": "rag",
+  "correct": true,
+  "seconds": 0.97,
+  "calls": 1,
+  "context_tokens": 277,
+  "answer": "The skiing accident occurred on December 28, 2021.",
+  "error": null,
+  "sql": []
+ },
+ {
+  "case_id": "q09",
+  "kind": "date",
+  "strategy": "rag",
+  "correct": true,
+  "seconds": 0.61,
+  "calls": 1,
+  "context_tokens": 137,
+  "answer": "You slipped on the ice on February 8, 2021.",
+  "error": null,
+  "sql": []
+ },
+ {
+  "case_id": "q10",
+  "kind": "date",
+  "strategy": "rag",
+  "correct": true,
+  "seconds": 1.07,
+  "calls": 1,
+  "context_tokens": 398,
+  "answer": "Your first marathon is on April 16, 2023.",
+  "error": null,
+  "sql": []
+ },
+ {
+  "case_id": "q11",
+  "kind": "value",
+  "strategy": "rag",
+  "correct": true,
+  "seconds": 1.08,
+  "calls": 1,
+  "context_tokens": 422,
+  "answer": "Your half marathon time was 1:52:40.",
+  "error": null,
+  "sql": []
+ },
+ {
+  "case_id": "q12",
+  "kind": "value",
+  "strategy": "rag",
+  "correct": true,
+  "seconds": 1.16,
+  "calls": 1,
+  "context_tokens": 237,
+  "answer": "Your 10K race time was 49:58, as mentioned in the June 12, 2022 passage.",
+  "error": null,
+  "sql": []
+ },
+ {
+  "case_id": "q13",
+  "kind": "value",
+  "strategy": "rag",
+  "correct": false,
+  "seconds": 1.24,
+  "calls": 1,
+  "context_tokens": 332,
+  "answer": "The longest run you wrote about is 60 km in November 6, 2022, as part of a week-long total of 60 km running.",
+  "error": null,
+  "sql": []
+ },
+ {
+  "case_id": "q14",
+  "kind": "value",
+  "strategy": "rag",
+  "correct": false,
+  "seconds": 0.92,
+  "calls": 1,
+  "context_tokens": 122,
+  "answer": "The worst pain level you wrote down was a 4 out of 10, which you experienced on December 13, 2022.",
+  "error": null,
+  "sql": []
+ },
+ {
+  "case_id": "q15",
+  "kind": "value",
+  "strategy": "rag",
+  "correct": true,
+  "seconds": 1.31,
+  "calls": 1,
+  "context_tokens": 387,
+  "answer": "On December 28, 2021, the left knee was painful with a rating of 6 out of 10 and had some swelling.",
+  "error": null,
+  "sql": []
+ },
+ {
+  "case_id": "q16",
+  "kind": "value",
+  "strategy": "rag",
+  "correct": true,
+  "seconds": 0.41,
+  "calls": 1,
+  "context_tokens": 143,
+  "answer": "The name of the physio is Ines.",
+  "error": null,
+  "sql": []
+ },
+ {
+  "case_id": "q17",
+  "kind": "value",
+  "strategy": "rag",
+  "correct": true,
+  "seconds": 1.43,
+  "calls": 1,
+  "context_tokens": 350,
+  "answer": "The skiing injury was to the left knee, as indicated in Passage 1 where it states \"Skiing accident. Caught an edge on a slow red run, my left ski went outwards and the knee twisted inwards.\"",
+  "error": null,
+  "sql": []
+ },
+ {
+  "case_id": "q18",
+  "kind": "value",
+  "strategy": "rag",
+  "correct": true,
+  "seconds": 2.0,
+  "calls": 1,
+  "context_tokens": 394,
+  "answer": "In 2022, the Achilles problem was in the right side, as indicated by the mention of \"right Achilles\" in both September 18, 2022 and September 25, 2022 passages.",
+  "error": null,
+  "sql": []
+ },
+ {
+  "case_id": "q19",
+  "kind": "advice",
+  "strategy": "rag",
+  "correct": true,
+  "seconds": 1.67,
+  "calls": 1,
+  "context_tokens": 422,
+  "answer": "The passage does not specify what exactly fixed the Achilles injury. It mentions that the heel drops were restarted and continued, as recommended by Dr. Okafor, but does not state that they were the cure.",
+  "error": null,
+  "sql": []
+ },
+ {
+  "case_id": "q20",
+  "kind": "advice",
+  "strategy": "rag",
+  "correct": false,
+  "seconds": 1.57,
+  "calls": 1,
+  "context_tokens": 404,
+  "answer": "May 30, 2021, my friend showed me how to massage the inside of the calf with a ball, and that helped the most with the shin splints.",
+  "error": null,
+  "sql": []
+ },
+ {
+  "case_id": "q21",
+  "kind": "advice",
+  "strategy": "rag",
+  "correct": false,
+  "seconds": 2.02,
+  "calls": 1,
+  "context_tokens": 381,
+  "answer": "The knee pain on the cycling holiday was caused by the outside of the left knee starting to ache, with a pain level of 4 out of 10, when pushing the pedal down. This pain was not in the inside of the knee, unlike the ski injury.",
+  "error": null,
+  "sql": []
+ },
+ {
+  "case_id": "q22",
+  "kind": "advice",
+  "strategy": "rag",
+  "correct": false,
+  "seconds": 1.25,
+  "calls": 1,
+  "context_tokens": 122,
+  "answer": "Dr. Okafor recommended treatment for plantar fasciitis, which is typically associated with rest, stretching exercises, and possibly orthotics to support the foot. She noted this is common after a significant period of training.",
+  "error": null,
+  "sql": []
+ },
+ {
+  "case_id": "q23",
+  "kind": "advice",
+  "strategy": "rag",
+  "correct": true,
+  "seconds": 1.58,
+  "calls": 1,
+  "context_tokens": 203,
+  "answer": "On December 20, 2022, the gym trainer noted that your deadlift form was incorrect, with your hips too high and the bar too far from your legs, resulting in a back pain of 2 out of 10.",
+  "error": null,
+  "sql": []
+ },
+ {
+  "case_id": "q24",
+  "kind": "advice",
+  "strategy": "rag",
+  "correct": true,
+  "seconds": 1.63,
+  "calls": 1,
+  "context_tokens": 300,
+  "answer": "Your finger got a diagnosis of a volar plate sprain, an injury to the ligament on the palm side of the middle joint, as mentioned in the October 24, 2022 passage.",
+  "error": null,
+  "sql": []
+ },
+ {
+  "case_id": "q25",
+  "kind": "advice",
+  "strategy": "rag",
+  "correct": true,
+  "seconds": 2.0,
+  "calls": 1,
+  "context_tokens": 390,
+  "answer": "In July 2022, your right calf cramped hard during a long run in the heat at km 14, causing you to stop and stretch it against a lamppost. It let go after a minute but remained tender for the rest of the day.",
+  "error": null,
+  "sql": []
+ },
+ {
+  "case_id": "q26",
+  "kind": "trend",
+  "strategy": "rag",
+  "correct": true,
+  "seconds": 2.26,
+  "calls": 1,
+  "context_tokens": 398,
+  "answer": "The second Achilles problem (January 2021) seemed to heal faster than the first one (September 2022), as the Achilles was down to a mild 2 out of 10 and only on cold mornings by October 9, 2022, two weeks after starting heel drops, which was already better than the first time.",
+  "error": null,
+  "sql": []
+ },
+ {
+  "case_id": "q27",
+  "kind": "trend",
+  "strategy": "rag",
+  "correct": true,
+  "seconds": 3.14,
+  "calls": 1,
+  "context_tokens": 385,
+  "answer": "Between the ski accident on December 28, 2021, and the end of February 2022, the left knee pain decreased from a 6 out of 10 to a 2 out of 10, and there was no swelling. Additionally, the knee started to feel more comfortable, as indicated by the runner's description of it feeling like \"learning to run again.\"",
+  "error": null,
+  "sql": []
+ },
+ {
+  "case_id": "q28",
+  "kind": "quote",
+  "strategy": "rag",
+  "correct": true,
+  "seconds": 1.21,
+  "calls": 1,
+  "context_tokens": 409,
+  "answer": "The X-ray showed no fracture, just a sprain for your right wrist.",
+  "error": null,
+  "sql": []
+ },
+ {
+  "case_id": "q29",
+  "kind": "quote",
+  "strategy": "rag",
+  "correct": true,
+  "seconds": 1.33,
+  "calls": 1,
+  "context_tokens": 379,
+  "answer": "No X-ray was needed because the doctor pressed on the bones and watched you walk, and you could take four steps on it, indicating no fractures.",
+  "error": null,
+  "sql": []
+ },
+ {
+  "case_id": "q30",
+  "kind": "none",
+  "strategy": "rag",
+  "correct": true,
+  "seconds": 0.05,
+  "calls": 0,
+  "context_tokens": 0,
+  "answer": "I could not find that in your notes.",
+  "error": null,
+  "sql": []
+ },
+ {
+  "case_id": "q31",
+  "kind": "none",
+  "strategy": "rag",
+  "correct": false,
+  "seconds": 2.07,
+  "calls": 1,
+  "context_tokens": 372,
+  "answer": "On December 28, 2021, you had a skiing accident where you caught an edge on a slow red run, and your left ski went outwards, twisting your left knee inwards. This caused pain on the inside of your left knee, which was rated as a 6 out of 10, with some swelling.",
+  "error": null,
+  "sql": []
+ },
+ {
+  "case_id": "q32",
+  "kind": "aggregate",
+  "strategy": "rag",
+  "correct": false,
+  "seconds": 1.51,
+  "calls": 1,
+  "context_tokens": 415,
+  "answer": "The pain level in April 2021 was a 7 out of 10, as mentioned in the passage describing the incident with helping a sister move flats.",
+  "error": null,
+  "sql": []
+ },
+ {
+  "case_id": "q33",
+  "kind": "count",
+  "strategy": "rag",
+  "correct": true,
+  "seconds": 0.8,
+  "calls": 1,
+  "context_tokens": 210,
+  "answer": "You fell off your bike once, on November 20, 2021.",
+  "error": null,
+  "sql": []
+ },
+ {
+  "case_id": "q34",
+  "kind": "count",
+  "strategy": "rag",
+  "correct": true,
+  "seconds": 2.02,
+  "calls": 1,
+  "context_tokens": 397,
+  "answer": "You hurt your right wrist twice. The first time was in February 2021 when you slipped on the ice and landed on your right hand, resulting in a sprain. The second time was in June 2022 when you started a push-up challenge at work, leading to a twinge in your right wrist.",
+  "error": null,
+  "sql": []
+ },
+ {
+  "case_id": "q35",
+  "kind": "count",
+  "strategy": "rag",
+  "correct": true,
+  "seconds": 1.65,
+  "calls": 1,
+  "context_tokens": 392,
+  "answer": "You had two Achilles problems. The first one was on the right side starting September 18, 2022, and the second one was on the left side starting January 11, 2021.",
+  "error": null,
+  "sql": []
+ },
+ {
+  "case_id": "q36",
+  "kind": "count",
+  "strategy": "rag",
+  "correct": false,
+  "seconds": 0.06,
+  "calls": 0,
+  "context_tokens": 0,
+  "answer": "I could not find that in your notes.",
+  "error": null,
+  "sql": []
+ },
+ {
+  "case_id": "q37",
+  "kind": "count",
+  "strategy": "rag",
+  "correct": false,
+  "seconds": 0.04,
+  "calls": 0,
+  "context_tokens": 0,
+  "answer": "I could not find that in your notes.",
+  "error": null,
+  "sql": []
+ },
+ {
+  "case_id": "q38",
+  "kind": "date",
+  "strategy": "rag",
+  "correct": true,
+  "seconds": 1.45,
+  "calls": 1,
+  "context_tokens": 392,
+  "answer": "You hurt your hamstring on July 18, 2021, when you felt a sharp grab in the back of your right thigh during a track session.",
+  "error": null,
+  "sql": []
+ },
+ {
+  "case_id": "q39",
+  "kind": "date",
+  "strategy": "rag",
+  "correct": true,
+  "seconds": 0.75,
+  "calls": 1,
+  "context_tokens": 343,
+  "answer": "You fell off your bike on November 20, 2021.",
+  "error": null,
+  "sql": []
+ },
+ {
+  "case_id": "q40",
+  "kind": "date",
+  "strategy": "rag",
+  "correct": true,
+  "seconds": 0.73,
+  "calls": 1,
+  "context_tokens": 207,
+  "answer": "You jammed your finger on October 23, 2022, during the office volleyball tournament.",
+  "error": null,
+  "sql": []
+ },
+ {
+  "case_id": "q41",
+  "kind": "date",
+  "strategy": "rag",
+  "correct": true,
+  "seconds": 0.52,
+  "calls": 1,
+  "context_tokens": 208,
+  "answer": "You signed up for the marathon on September 4, 2022.",
+  "error": null,
+  "sql": []
+ },
+ {
+  "case_id": "q42",
+  "kind": "date",
+  "strategy": "rag",
+  "correct": true,
+  "seconds": 1.49,
+  "calls": 1,
+  "context_tokens": 400,
+  "answer": "The heel pain from plantar fasciitis started on October 3, 2021, when the user first experienced pain in the morning for the first steps after running.",
+  "error": null,
+  "sql": []
+ },
+ {
+  "case_id": "q43",
+  "kind": "value",
+  "strategy": "rag",
+  "correct": true,
+  "seconds": 1.11,
+  "calls": 1,
+  "context_tokens": 410,
+  "answer": "On the test run over the race distance, you completed 21.1 km in 1:58.",
+  "error": null,
+  "sql": []
+ },
+ {
+  "case_id": "q44",
+  "kind": "value",
+  "strategy": "rag",
+  "correct": true,
+  "seconds": 1.66,
+  "calls": 1,
+  "context_tokens": 401,
+  "answer": "When you went to urgent care on April 4, 2022, your right ankle had a Grade 2 sprain of the outer ligaments with a partial tear, and the pain was rated at a 6 out of 10.",
+  "error": null,
+  "sql": []
+ },
+ {
+  "case_id": "q45",
+  "kind": "value",
+  "strategy": "rag",
+  "correct": false,
+  "seconds": 1.48,
+  "calls": 1,
+  "context_tokens": 388,
+  "answer": "The worst hamstring pain recorded was a 10 out of 10 on July 18, 2021, during a track session where the user felt a sharp grab in the back of their right thigh.",
+  "error": null,
+  "sql": []
+ },
+ {
+  "case_id": "q46",
+  "kind": "value",
+  "strategy": "rag",
+  "correct": false,
+  "seconds": 1.14,
+  "calls": 1,
+  "context_tokens": 398,
+  "answer": "The passages do not contain information about how long the doctor said the Achilles usually takes to heal.",
+  "error": null,
+  "sql": []
+ },
+ {
+  "case_id": "q47",
+  "kind": "value",
+  "strategy": "rag",
+  "correct": false,
+  "seconds": 1.21,
+  "calls": 1,
+  "context_tokens": 386,
+  "answer": "Dr. Okafor said it usually takes 6 to 12 weeks for plantar fasciitis to heal.",
+  "error": null,
+  "sql": []
+ },
+ {
+  "case_id": "q48",
+  "kind": "value",
+  "strategy": "rag",
+  "correct": false,
+  "seconds": 1.37,
+  "calls": 1,
+  "context_tokens": 365,
+  "answer": "According to Passage 1, the cyclist rode about 70 km each day during the cycling holiday along the river. Since this was a round trip, the commute each way was 35 km.",
+  "error": null,
+  "sql": []
+ },
+ {
+  "case_id": "q49",
+  "kind": "value",
+  "strategy": "rag",
+  "correct": true,
+  "seconds": 1.29,
+  "calls": 1,
+  "context_tokens": 377,
+  "answer": "November 6, 2022 was your biggest week of running, when you completed 60 km, including a 25 km long run.",
+  "error": null,
+  "sql": []
+ },
+ {
+  "case_id": "q50",
+  "kind": "value",
+  "strategy": "rag",
+  "correct": false,
+  "seconds": 0.05,
+  "calls": 0,
+  "context_tokens": 0,
+  "answer": "I could not find that in your notes.",
+  "error": null,
+  "sql": []
+ },
+ {
+  "case_id": "q51",
+  "kind": "value",
+  "strategy": "rag",
+  "correct": false,
+  "seconds": 0.04,
+  "calls": 0,
+  "context_tokens": 0,
+  "answer": "I could not find that in your notes.",
+  "error": null,
+  "sql": []
+ },
+ {
+  "case_id": "q52",
+  "kind": "value",
+  "strategy": "rag",
+  "correct": true,
+  "seconds": 0.29,
+  "calls": 1,
+  "context_tokens": 143,
+  "answer": "You landed on your right hand when you slipped on the ice.",
+  "error": null,
+  "sql": []
+ },
+ {
+  "case_id": "q53",
+  "kind": "advice",
+  "strategy": "rag",
+  "correct": true,
+  "seconds": 1.62,
+  "calls": 1,
+  "context_tokens": 405,
+  "answer": "The physio, Ines, advised no stretching the hamstring hard and suggested doing glute bridges and gentle walking. She also recommended Nordic curls in a few weeks, but only when walking fast doesn't hurt.",
+  "error": null,
+  "sql": []
+ },
+ {
+  "case_id": "q54",
+  "kind": "advice",
+  "strategy": "rag",
+  "correct": true,
+  "seconds": 1.0,
+  "calls": 1,
+  "context_tokens": 144,
+  "answer": "To fix the stiff neck, I changed the monitor height by putting two books under it to set the top at eye level. I also do chin tucks every hour.",
+  "error": null,
+  "sql": []
+ },
+ {
+  "case_id": "q55",
+  "kind": "advice",
+  "strategy": "rag",
+  "correct": false,
+  "seconds": 1.62,
+  "calls": 1,
+  "context_tokens": 406,
+  "answer": "The physio session with Ines helped the tennis elbow. She provided exercises like wrist circles, prayer stretch, and squeezing therapy putty, and advised avoiding push-ups and planks on the hand for two more weeks.",
+  "error": null,
+  "sql": []
+ },
+ {
+  "case_id": "q56",
+  "kind": "advice",
+  "strategy": "rag",
+  "correct": true,
+  "seconds": 0.82,
+  "calls": 1,
+  "context_tokens": 200,
+  "answer": "You bought electrolyte tablets and a running belt that holds two bottles so the calf cramp would not happen again.",
+  "error": null,
+  "sql": []
+ },
+ {
+  "case_id": "q57",
+  "kind": "advice",
+  "strategy": "rag",
+  "correct": false,
+  "seconds": 0.06,
+  "calls": 0,
+  "context_tokens": 0,
+  "answer": "I could not find that in your notes.",
+  "error": null,
+  "sql": []
+ },
+ {
+  "case_id": "q58",
+  "kind": "advice",
+  "strategy": "rag",
+  "correct": true,
+  "seconds": 1.59,
+  "calls": 1,
+  "context_tokens": 296,
+  "answer": "On June 5, 2022, you taped your right big toe to the second toe to support it. Later, you continued to use supportive shoes and did exercises like writing the alphabet with your foot and standing on one leg while brushing your teeth.",
+  "error": null,
+  "sql": []
+ },
+ {
+  "case_id": "q59",
+  "kind": "trend",
+  "strategy": "rag",
+  "correct": false,
+  "seconds": 2.08,
+  "calls": 1,
+  "context_tokens": 418,
+  "answer": "In early November 2021, the right heel was worse as it was a 5 out of 10 in the morning on October 12, 2021, compared to a 4 out of 10 on October 3, 2021.",
+  "error": null,
+  "sql": []
+ },
+ {
+  "case_id": "q60",
+  "kind": "trend",
+  "strategy": "rag",
+  "correct": false,
+  "seconds": 1.56,
+  "calls": 1,
+  "context_tokens": 400,
+  "answer": "I could not find the specific information about how the right ankle pain changed from April 3 to May 8, 2022, based on the provided passages.",
+  "error": null,
+  "sql": []
+ },
+ {
+  "case_id": "q61",
+  "kind": "trend",
+  "strategy": "rag",
+  "correct": true,
+  "seconds": 1.64,
+  "calls": 1,
+  "context_tokens": 394,
+  "answer": "The passage from September 18, 2022, indicates that the right Achilles was the first to be injured, as it mentions the right side being back after being injured on the left side in January 2021.",
+  "error": null,
+  "sql": []
+ },
+ {
+  "case_id": "q62",
+  "kind": "none",
+  "strategy": "rag",
+  "correct": true,
+  "seconds": 0.06,
+  "calls": 0,
+  "context_tokens": 0,
+  "answer": "I could not find that in your notes.",
+  "error": null,
+  "sql": []
+ },
+ {
+  "case_id": "q63",
+  "kind": "none",
+  "strategy": "rag",
+  "correct": true,
+  "seconds": 0.63,
+  "calls": 1,
+  "context_tokens": 143,
+  "answer": "No, you did not finish the marathon. You ran 18 km in 1 hour 47 minutes.",
+  "error": null,
+  "sql": []
+ },
+ {
+  "case_id": "q64",
+  "kind": "none",
+  "strategy": "rag",
+  "correct": true,
+  "seconds": 0.07,
+  "calls": 0,
+  "context_tokens": 0,
+  "answer": "I could not find that in your notes.",
+  "error": null,
+  "sql": []
+ },
+ {
+  "case_id": "q65",
+  "kind": "aggregate",
+  "strategy": "rag",
+  "correct": false,
+  "seconds": 1.7,
+  "calls": 1,
+  "context_tokens": 191,
+  "answer": "Based on the notes, in 2022 your pain levels ranged from 1 to 10, with some days noting a 4 out of 10 for your back. However, without specific daily pain levels, it's not possible to calculate an average pain level for the entire year.",
+  "error": null,
+  "sql": []
+ },
+ {
+  "case_id": "q66",
+  "kind": "aggregate",
+  "strategy": "rag",
+  "correct": false,
+  "seconds": 0.07,
+  "calls": 0,
+  "context_tokens": 0,
+  "answer": "I could not find that in your notes.",
+  "error": null,
+  "sql": []
+ },
+ {
+  "case_id": "q01",
+  "kind": "count",
+  "strategy": "cag",
+  "correct": false,
+  "seconds": 14.96,
+  "calls": 1,
+  "context_tokens": 5866,
+  "answer": "You hurt your lower back twice: once in April 2021 after sitting at a desk for a long time, and again in December 2022 after a deadlift exercise.",
+  "error": null,
+  "sql": []
+ },
+ {
+  "case_id": "q02",
+  "kind": "count",
+  "strategy": "cag",
+  "correct": true,
+  "seconds": 1.08,
+  "calls": 1,
+  "context_tokens": 5862,
+  "answer": "You ran in the 10K race on June 12, and the marathon on April 16, 2023. So you ran a total of 2 races.",
+  "error": null,
+  "sql": []
+ },
+ {
+  "case_id": "q03",
+  "kind": "count",
+  "strategy": "cag",
+  "correct": false,
+  "seconds": 0.63,
+  "calls": 1,
+  "context_tokens": 5865,
+  "answer": "You saw Dr. Okafor three times for Achilles issues and once for a finger injury.",
+  "error": null,
+  "sql": []
+ },
+ {
+  "case_id": "q04",
+  "kind": "count",
+  "strategy": "cag",
+  "correct": false,
+  "seconds": 0.7,
+  "calls": 1,
+  "context_tokens": 5865,
+  "answer": "You went to urgent care once, on January 11, 2021, for your Achilles issue.",
+  "error": null,
+  "sql": []
+ },
+ {
+  "case_id": "q05",
+  "kind": "count",
+  "strategy": "cag",
+  "correct": false,
+  "seconds": 0.43,
+  "calls": 1,
+  "context_tokens": 5864,
+  "answer": "You wrote 80 notes in 2022.",
+  "error": null,
+  "sql": []
+ },
+ {
+  "case_id": "q06",
+  "kind": "date",
+  "strategy": "cag",
+  "correct": true,
+  "seconds": 0.53,
+  "calls": 1,
+  "context_tokens": 5864,
+  "answer": "You sprained your right ankle on April 3, 2022.",
+  "error": null,
+  "sql": []
+ },
+ {
+  "case_id": "q07",
+  "kind": "date",
+  "strategy": "cag",
+  "correct": true,
+  "seconds": 0.5,
+  "calls": 1,
+  "context_tokens": 5862,
+  "answer": "The half marathon was on September 19, 2021.",
+  "error": null,
+  "sql": []
+ },
+ {
+  "case_id": "q08",
+  "kind": "date",
+  "strategy": "cag",
+  "correct": true,
+  "seconds": 0.5,
+  "calls": 1,
+  "context_tokens": 5865,
+  "answer": "The skiing accident occurred on December 28, 2021.",
+  "error": null,
+  "sql": []
+ },
+ {
+  "case_id": "q09",
+  "kind": "date",
+  "strategy": "cag",
+  "correct": false,
+  "seconds": 0.41,
+  "calls": 1,
+  "context_tokens": 5862,
+  "answer": "You slipped on the ice on January 10th.",
+  "error": null,
+  "sql": []
+ },
+ {
+  "case_id": "q10",
+  "kind": "date",
+  "strategy": "cag",
+  "correct": true,
+  "seconds": 0.6,
+  "calls": 1,
+  "context_tokens": 5862,
+  "answer": "Your first marathon is scheduled for April 16, 2023.",
+  "error": null,
+  "sql": []
+ },
+ {
+  "case_id": "q11",
+  "kind": "value",
+  "strategy": "cag",
+  "correct": true,
+  "seconds": 0.48,
+  "calls": 1,
+  "context_tokens": 5863,
+  "answer": "Your half marathon time was 1:52:40.",
+  "error": null,
+  "sql": []
+ },
+ {
+  "case_id": "q12",
+  "kind": "value",
+  "strategy": "cag",
+  "correct": true,
+  "seconds": 0.54,
+  "calls": 1,
+  "context_tokens": 5862,
+  "answer": "Your 10K race time was 49:58.",
+  "error": null,
+  "sql": []
+ },
+ {
+  "case_id": "q13",
+  "kind": "value",
+  "strategy": "cag",
+  "correct": false,
+  "seconds": 0.97,
+  "calls": 1,
+  "context_tokens": 5865,
+  "answer": "The longest run you wrote about was 18 km on Saturday, December 5, 2021, as part of your half marathon training plan.",
+  "error": null,
+  "sql": []
+ },
+ {
+  "case_id": "q14",
+  "kind": "value",
+  "strategy": "cag",
+  "correct": false,
+  "seconds": 2.08,
+  "calls": 1,
+  "context_tokens": 5866,
+  "answer": "The worst pain level you wrote down was a 10 out of 10, which you experienced in the following scenarios:\n\n- When you slipped on ice and landed on your right hand, causing a wrist sprain (Note 5).\n- When you stubbed your right big toe on the bed frame at 3 AM, causing a toe injury (Note 56).",
+  "error": null,
+  "sql": []
+ },
+ {
+  "case_id": "q15",
+  "kind": "value",
+  "strategy": "cag",
+  "correct": true,
+  "seconds": 0.96,
+  "calls": 1,
+  "context_tokens": 5870,
+  "answer": "The left knee was a 6 out of 10 on the day of the ski accident, with pain spreading to the side of the foot and swelling developing.",
+  "error": null,
+  "sql": []
+ },
+ {
+  "case_id": "q16",
+  "kind": "value",
+  "strategy": "cag",
+  "correct": true,
+  "seconds": 0.33,
+  "calls": 1,
+  "context_tokens": 5863,
+  "answer": "The name of the physio is Ines.",
+  "error": null,
+  "sql": []
+ },
+ {
+  "case_id": "q17",
+  "kind": "value",
+  "strategy": "cag",
+  "correct": true,
+  "seconds": 0.29,
+  "calls": 1,
+  "context_tokens": 5863,
+  "answer": "You hurt your left knee skiing.",
+  "error": null,
+  "sql": []
+ },
+ {
+  "case_id": "q18",
+  "kind": "value",
+  "strategy": "cag",
+  "correct": true,
+  "seconds": 0.48,
+  "calls": 1,
+  "context_tokens": 5867,
+  "answer": "In 2022, the Achilles problem was on the right side.",
+  "error": null,
+  "sql": []
+ },
+ {
+  "case_id": "q19",
+  "kind": "advice",
+  "strategy": "cag",
+  "correct": true,
+  "seconds": 1.18,
+  "calls": 1,
+  "context_tokens": 5861,
+  "answer": "The Achilles tendinopathy was initially treated with heel drops, and Dr. Okafor advised continuing this exercise for a while after the tendon settled. The tendinopathy improved with heel drops and a reduced weekly mileage.",
+  "error": null,
+  "sql": []
+ },
+ {
+  "case_id": "q20",
+  "kind": "advice",
+  "strategy": "cag",
+  "correct": false,
+  "seconds": 1.42,
+  "calls": 1,
+  "context_tokens": 5863,
+  "answer": "The shin splints were helped by moving two of the four runs to the forest trail, which is softer, and by doing gentle exercises like wrist extension with a 1 kg water bottle, slow lowering, which seems to work similarly to the heel drops for the Achilles.",
+  "error": null,
+  "sql": []
+ },
+ {
+  "case_id": "q21",
+  "kind": "advice",
+  "strategy": "cag",
+  "correct": true,
+  "seconds": 1.47,
+  "calls": 1,
+  "context_tokens": 5868,
+  "answer": "The knee pain on the cycling holiday was caused by a grade 2 sprain of the outer ligaments, specifically the lateral collateral ligament (MCL), likely due to the saddle being too low for the user. This led to pain and swelling on the outside of the knee.",
+  "error": null,
+  "sql": []
+ },
+ {
+  "case_id": "q22",
+  "kind": "advice",
+  "strategy": "cag",
+  "correct": true,
+  "seconds": 1.69,
+  "calls": 1,
+  "context_tokens": 5870,
+  "answer": "Dr. Okafor recommended no barefoot walking at home, supportive shoes, keeping the calf stretches, and doing calf stretches against the wall three times a day. She also suggested using a night splint that keeps the foot flexed, and it can take 3 to 6 months for the condition to improve.",
+  "error": null,
+  "sql": []
+ },
+ {
+  "case_id": "q23",
+  "kind": "advice",
+  "strategy": "cag",
+  "correct": true,
+  "seconds": 1.09,
+  "calls": 1,
+  "context_tokens": 5869,
+  "answer": "The gym trainer noted that my deadlift form was incorrect, with my hips too high and the bar too far from my legs. They recommended using lighter weights until January to correct the form.",
+  "error": null,
+  "sql": []
+ },
+ {
+  "case_id": "q24",
+  "kind": "advice",
+  "strategy": "cag",
+  "correct": true,
+  "seconds": 0.42,
+  "calls": 1,
+  "context_tokens": 5864,
+  "answer": "Your finger got a volar plate sprain diagnosis.",
+  "error": null,
+  "sql": []
+ },
+ {
+  "case_id": "q25",
+  "kind": "advice",
+  "strategy": "cag",
+  "correct": true,
+  "seconds": 2.09,
+  "calls": 1,
+  "context_tokens": 5866,
+  "answer": "Your right calf cramped hard during a run of 14 km in the heat, causing you to stop and stretch it against a lamppost. It let go after a minute but remained tender for the rest of the run, which was 10 km long. You felt a 4 out of 10 pain walking home.",
+  "error": null,
+  "sql": []
+ },
+ {
+  "case_id": "q26",
+  "kind": "trend",
+  "strategy": "cag",
+  "correct": true,
+  "seconds": 2.95,
+  "calls": 1,
+  "context_tokens": 5871,
+  "answer": "The second Achilles problem did not seem to heal faster than the first one. The first Achilles issue was noted in January 2021 and resolved by March 2021. The second Achilles issue was noted in September 2022 and was still at a 3 out of 10 in the morning in October 2022, indicating it was taking longer to heal.",
+  "error": null,
+  "sql": []
+ },
+ {
+  "case_id": "q27",
+  "kind": "trend",
+  "strategy": "cag",
+  "correct": true,
+  "seconds": 2.69,
+  "calls": 1,
+  "context_tokens": 5876,
+  "answer": "The left knee pain decreased from a 6 out of 10 at the end of December 2021 to a 2 out of 10 by the end of February 2022, indicating significant improvement. The knee became less painful, especially when turning sideways or stepping sideways, and the swelling and bruising had reduced. By February, the knee was stable and no longer required a brace.",
+  "error": null,
+  "sql": []
+ },
+ {
+  "case_id": "q28",
+  "kind": "quote",
+  "strategy": "cag",
+  "correct": true,
+  "seconds": 0.57,
+  "calls": 1,
+  "context_tokens": 5865,
+  "answer": "The X-ray showed no fracture, just a sprain in your wrist.",
+  "error": null,
+  "sql": []
+ },
+ {
+  "case_id": "q29",
+  "kind": "quote",
+  "strategy": "cag",
+  "correct": true,
+  "seconds": 1.63,
+  "calls": 1,
+  "context_tokens": 5865,
+  "answer": "The ankle sprain was diagnosed as a grade 2 sprain of the outer ligaments, and since the doctor could assess that the bones were not broken by pressing on the bones and watching the patient walk, an X-ray was not needed.",
+  "error": null,
+  "sql": []
+ },
+ {
+  "case_id": "q30",
+  "kind": "none",
+  "strategy": "cag",
+  "correct": true,
+  "seconds": 0.47,
+  "calls": 1,
+  "context_tokens": 5862,
+  "answer": "No, you did not break a bone based on the notes provided.",
+  "error": null,
+  "sql": []
+ },
+ {
+  "case_id": "q31",
+  "kind": "none",
+  "strategy": "cag",
+  "correct": false,
+  "seconds": 2.0,
+  "calls": 1,
+  "context_tokens": 5863,
+  "answer": "You hurt your left ankle on April 3rd, 2022, when you rolled it on a tree root during a trail run. It caused a grade 2 sprain of the outer ligaments, with pain and swelling, and you had to use crutches for 3 days.",
+  "error": null,
+  "sql": []
+ },
+ {
+  "case_id": "q32",
+  "kind": "aggregate",
+  "strategy": "cag",
+  "correct": false,
+  "seconds": 0.99,
+  "calls": 1,
+  "context_tokens": 5872,
+  "answer": "Note 10 in April 2021 mentions that the lower back was a 6 out of 10 in April 2021.",
+  "error": null,
+  "sql": []
+ },
+ {
+  "case_id": "q33",
+  "kind": "count",
+  "strategy": "cag",
+  "correct": true,
+  "seconds": 0.66,
+  "calls": 1,
+  "context_tokens": 5865,
+  "answer": "You fell off your bike once, on December 28, 2021.",
+  "error": null,
+  "sql": []
+ },
+ {
+  "case_id": "q34",
+  "kind": "count",
+  "strategy": "cag",
+  "correct": false,
+  "seconds": 0.61,
+  "calls": 1,
+  "context_tokens": 5866,
+  "answer": "You hurt your right wrist once, specifically in February 2021.",
+  "error": null,
+  "sql": []
+ },
+ {
+  "case_id": "q35",
+  "kind": "count",
+  "strategy": "cag",
+  "correct": false,
+  "seconds": 0.53,
+  "calls": 1,
+  "context_tokens": 5865,
+  "answer": "You had one Achilles problem, which occurred in January 2021.",
+  "error": null,
+  "sql": []
+ },
+ {
+  "case_id": "q36",
+  "kind": "count",
+  "strategy": "cag",
+  "correct": false,
+  "seconds": 0.49,
+  "calls": 1,
+  "context_tokens": 5864,
+  "answer": "You wrote 24 notes in 2021.",
+  "error": null,
+  "sql": []
+ },
+ {
+  "case_id": "q37",
+  "kind": "count",
+  "strategy": "cag",
+  "correct": false,
+  "seconds": 0.64,
+  "calls": 1,
+  "context_tokens": 5862,
+  "answer": "You had one X-ray, which was done on your right wrist when you went to urgent care.",
+  "error": null,
+  "sql": []
+ },
+ {
+  "case_id": "q38",
+  "kind": "date",
+  "strategy": "cag",
+  "correct": true,
+  "seconds": 0.96,
+  "calls": 1,
+  "context_tokens": 5863,
+  "answer": "You hurt your hamstring on July 18, 2021, during a track session where you felt a sharp grab in the back of your right thigh.",
+  "error": null,
+  "sql": []
+ },
+ {
+  "case_id": "q39",
+  "kind": "date",
+  "strategy": "cag",
+  "correct": false,
+  "seconds": 0.54,
+  "calls": 1,
+  "context_tokens": 5863,
+  "answer": "You fell off your bike on December 21, 2021.",
+  "error": null,
+  "sql": []
+ },
+ {
+  "case_id": "q40",
+  "kind": "date",
+  "strategy": "cag",
+  "correct": true,
+  "seconds": 0.5,
+  "calls": 1,
+  "context_tokens": 5862,
+  "answer": "You jammed your finger on October 23, 2022.",
+  "error": null,
+  "sql": []
+ },
+ {
+  "case_id": "q41",
+  "kind": "date",
+  "strategy": "cag",
+  "correct": false,
+  "seconds": 0.53,
+  "calls": 1,
+  "context_tokens": 5865,
+  "answer": "You signed up for the marathon on April 16, 2023.",
+  "error": null,
+  "sql": []
+ },
+ {
+  "case_id": "q42",
+  "kind": "date",
+  "strategy": "cag",
+  "correct": true,
+  "seconds": 0.62,
+  "calls": 1,
+  "context_tokens": 5869,
+  "answer": "The heel pain from plantar fasciitis started on October 3, 2021.",
+  "error": null,
+  "sql": []
+ },
+ {
+  "case_id": "q43",
+  "kind": "value",
+  "strategy": "cag",
+  "correct": true,
+  "seconds": 0.75,
+  "calls": 1,
+  "context_tokens": 5872,
+  "answer": "Your test run over the half marathon distance was 21.1 km in 1:58:40.",
+  "error": null,
+  "sql": []
+ },
+ {
+  "case_id": "q44",
+  "kind": "value",
+  "strategy": "cag",
+  "correct": false,
+  "seconds": 0.97,
+  "calls": 1,
+  "context_tokens": 5869,
+  "answer": "The right ankle was painful with a grade 2 sprain of the outer ligaments, rated at a 7 out of 10 pain when you went to urgent care.",
+  "error": null,
+  "sql": []
+ },
+ {
+  "case_id": "q45",
+  "kind": "value",
+  "strategy": "cag",
+  "correct": true,
+  "seconds": 0.97,
+  "calls": 1,
+  "context_tokens": 5867,
+  "answer": "The worst hamstring pain you wrote down was a 5 out of 10, which occurred during a track session on July 18, 2021.",
+  "error": null,
+  "sql": []
+ },
+ {
+  "case_id": "q46",
+  "kind": "value",
+  "strategy": "cag",
+  "correct": true,
+  "seconds": 0.6,
+  "calls": 1,
+  "context_tokens": 5871,
+  "answer": "The doctor said the Achilles tendinopathy usually takes 6 to 12 weeks to heal.",
+  "error": null,
+  "sql": []
+ },
+ {
+  "case_id": "q47",
+  "kind": "value",
+  "strategy": "cag",
+  "correct": true,
+  "seconds": 0.63,
+  "calls": 1,
+  "context_tokens": 5869,
+  "answer": "Dr. Okafor said plantar fasciitis can take 3 to 6 months.",
+  "error": null,
+  "sql": []
+ },
+ {
+  "case_id": "q48",
+  "kind": "value",
+  "strategy": "cag",
+  "correct": true,
+  "seconds": 0.29,
+  "calls": 1,
+  "context_tokens": 5865,
+  "answer": "Your bike commute was 9 km each way.",
+  "error": null,
+  "sql": []
+ },
+ {
+  "case_id": "q49",
+  "kind": "value",
+  "strategy": "cag",
+  "correct": true,
+  "seconds": 0.86,
+  "calls": 1,
+  "context_tokens": 5865,
+  "answer": "Your longest week of running was when you completed 60 km in a single week on November 6, 2022.",
+  "error": null,
+  "sql": []
+ },
+ {
+  "case_id": "q50",
+  "kind": "value",
+  "strategy": "cag",
+  "correct": true,
+  "seconds": 0.74,
+  "calls": 1,
+  "context_tokens": 5862,
+  "answer": "Dr. Okafor is the name of the doctor mentioned in your notes.",
+  "error": null,
+  "sql": []
+ },
+ {
+  "case_id": "q51",
+  "kind": "value",
+  "strategy": "cag",
+  "correct": true,
+  "seconds": 0.34,
+  "calls": 1,
+  "context_tokens": 5862,
+  "answer": "You played tennis with Jonas from work.",
+  "error": null,
+  "sql": []
+ },
+ {
+  "case_id": "q52",
+  "kind": "value",
+  "strategy": "cag",
+  "correct": true,
+  "seconds": 0.65,
+  "calls": 1,
+  "context_tokens": 5868,
+  "answer": "You landed on your right hand when you slipped on the ice.",
+  "error": null,
+  "sql": []
+ },
+ {
+  "case_id": "q53",
+  "kind": "advice",
+  "strategy": "cag",
+  "correct": true,
+  "seconds": 2.31,
+  "calls": 1,
+  "context_tokens": 5869,
+  "answer": "Dr. Okafor advised gentle hamstring exercises such as glute bridges and gentle walking, and she recommended avoiding any stretching that could strain the muscle further. She also suggested using a hinged brace for the hamstring and doing Nordic curls with a foot on a sofa for strengthening. She advised to wait until the hamstring is completely quiet before resuming running.",
+  "error": null,
+  "sql": []
+ },
+ {
+  "case_id": "q54",
+  "kind": "advice",
+  "strategy": "cag",
+  "correct": true,
+  "seconds": 0.93,
+  "calls": 1,
+  "context_tokens": 5866,
+  "answer": "To fix the stiff neck, you changed the height of your monitor at work so it was at eye level, which reduced the strain on your neck.",
+  "error": null,
+  "sql": []
+ },
+ {
+  "case_id": "q55",
+  "kind": "advice",
+  "strategy": "cag",
+  "correct": true,
+  "seconds": 0.99,
+  "calls": 1,
+  "context_tokens": 5863,
+  "answer": "The tennis elbow was helped by doing wrist extension exercises with a 1 kg water bottle, slow lowering, similar to the heel drops for the Achilles tendon.",
+  "error": null,
+  "sql": []
+ },
+ {
+  "case_id": "q56",
+  "kind": "advice",
+  "strategy": "cag",
+  "correct": true,
+  "seconds": 0.9,
+  "calls": 1,
+  "context_tokens": 5870,
+  "answer": "You bought electrolyte tablets and a running belt that holds two bottles to avoid dehydration and electrolyte imbalance, which can contribute to cramps.",
+  "error": null,
+  "sql": []
+ },
+ {
+  "case_id": "q57",
+  "kind": "advice",
+  "strategy": "cag",
+  "correct": true,
+  "seconds": 0.56,
+  "calls": 1,
+  "context_tokens": 5865,
+  "answer": "The ski patrol doctor gave you a hinged brace for the left knee.",
+  "error": null,
+  "sql": []
+ },
+ {
+  "case_id": "q58",
+  "kind": "advice",
+  "strategy": "cag",
+  "correct": true,
+  "seconds": 1.88,
+  "calls": 1,
+  "context_tokens": 5864,
+  "answer": "You treated the stubbed toe by taping it to the second toe to stabilize it and reducing the pain. It was a purple and swollen toe, a 5 out of 10 when walking, and you taped it to help it heal. The toe was a 3 out of 10 by the next day.",
+  "error": null,
+  "sql": []
+ },
+ {
+  "case_id": "q59",
+  "kind": "trend",
+  "strategy": "cag",
+  "correct": false,
+  "seconds": 2.17,
+  "calls": 1,
+  "context_tokens": 5876,
+  "answer": "The right heel was worse in early November 2021 than in mid October 2021. In mid October 2021, the right heel was a 4 out of 10 in the morning, while in early November 2021, it was a 5 out of 10 in the morning.",
+  "error": null,
+  "sql": []
+ },
+ {
+  "case_id": "q60",
+  "kind": "trend",
+  "strategy": "cag",
+  "correct": true,
+  "seconds": 1.9,
+  "calls": 1,
+  "context_tokens": 5872,
+  "answer": "The right ankle pain changed from a 7 out of 10 with swelling and bruising to a 2 out of 10 with swelling but no specific sore spot by May 8, 2022. The pain was localized to the outside of the ankle, and the swelling had reduced significantly.",
+  "error": null,
+  "sql": []
+ },
+ {
+  "case_id": "q61",
+  "kind": "trend",
+  "strategy": "cag",
+  "correct": true,
+  "seconds": 1.17,
+  "calls": 1,
+  "context_tokens": 5869,
+  "answer": "The left Achilles was hurt first, as mentioned in Note 2 where the right Achilles is noted as getting worse. The left Achilles was initially injured in January 2021.",
+  "error": null,
+  "sql": []
+ },
+ {
+  "case_id": "q62",
+  "kind": "none",
+  "strategy": "cag",
+  "correct": true,
+  "seconds": 0.53,
+  "calls": 1,
+  "context_tokens": 5862,
+  "answer": "No, you did not have any surgery based on the notes provided.",
+  "error": null,
+  "sql": []
+ },
+ {
+  "case_id": "q63",
+  "kind": "none",
+  "strategy": "cag",
+  "correct": true,
+  "seconds": 1.43,
+  "calls": 1,
+  "context_tokens": 5862,
+  "answer": "Based on the notes provided, you have not yet finished the marathon as of December 31, 2022. The marathon is scheduled for April 16, 2023, and you are currently on your marathon plan.",
+  "error": null,
+  "sql": []
+ },
+ {
+  "case_id": "q64",
+  "kind": "none",
+  "strategy": "cag",
+  "correct": true,
+  "seconds": 0.5,
+  "calls": 1,
+  "context_tokens": 5861,
+  "answer": "Could not find. There is no information about an MRI in the provided notes.",
+  "error": null,
+  "sql": []
+ },
+ {
+  "case_id": "q65",
+  "kind": "aggregate",
+  "strategy": "cag",
+  "correct": false,
+  "seconds": 16.09,
+  "calls": 1,
+  "context_tokens": 5873,
+  "answer": "To calculate the average pain level in 2022 from the notes, I'll sum up all the pain levels and divide by the number of entries.\n\nHere are the relevant entries with their pain levels:\n- June 5, 2022: 5 out of 10\n- June 9, 2022: 2 out of 10\n- June 12, 2022: 2 out of 10\n- June 20, 2022: 2 out of 10\n- June 30, 2022: 1 out of 10\n- July 10, 2022: 4 out of 10\n- July 11, 2022: 4 out of 10\n- July 24, 2022: 1 out of 10\n- August 6, 2022: 4 out of 10\n- August 8, 2022: 2 out of 10\n- August 20, 2022: 1 out of 10\n- September 4, 2022: 1 out of 10\n- September 18, 2022: 3 out of 10\n- September 25, 2022: 2 out of 10\n- October 9, 2022: 2 out of 10\n- October 24, 2022: 4 out of 10\n- November 6, 2022: 3 out of 10\n- November 27, 2022: 3 out of 10\n- December 4, 2022: 1 out of 10\n- December 11, 2022: 2 out of 10\n- December 13, 2022: 4 out of 10\n- December 20, 2022: 2 out of 10\n\nSumming these up: 5 + 2 + 2 + 2 + 1 + 4 + 4 + 1 + 2 + 2 + 3 + 3 + 1 + 2 + 2 + 4 + 2 + 4 + 2 = 40\n\nThere are 19 entries in this period, so the average is 40 / 19 ≈ 2.11\n\nThe average pain level in 2022 was approximately 2.11 out of 10.",
+  "error": null,
+  "sql": []
+ },
+ {
+  "case_id": "q66",
+  "kind": "aggregate",
+  "strategy": "cag",
+  "correct": false,
+  "seconds": 0.77,
+  "calls": 1,
+  "context_tokens": 5868,
+  "answer": "The month of May 2021 had the most notes, with several entries related to running and training for the half marathon.",
+  "error": null,
+  "sql": []
+ },
+ {
+  "case_id": "q01",
+  "kind": "count",
+  "strategy": "sql",
+  "correct": false,
+  "seconds": 1.95,
+  "calls": 2,
+  "context_tokens": 235,
+  "answer": "You did not report any instances where you hurt your lower back according to your journal.",
+  "error": null,
+  "sql": [
+   "SELECT COUNT(*) FROM journal WHERE LOWER(body_part) LIKE '%lower back%' AND injury ILIKE '%hurt%' AND severity IS NOT NULL"
+  ]
+ },
+ {
+  "case_id": "q02",
+  "kind": "count",
+  "strategy": "sql",
+  "correct": false,
+  "seconds": 0.79,
+  "calls": 2,
+  "context_tokens": 211,
+  "answer": "You ran 16 races based on the query result.",
+  "error": null,
+  "sql": [
+   "SELECT COUNT(*) \nFROM journal \nWHERE text ILIKE '%race%';"
+  ]
+ },
+ {
+  "case_id": "q03",
+  "kind": "count",
+  "strategy": "sql",
+  "correct": false,
+  "seconds": 0.97,
+  "calls": 2,
+  "context_tokens": 218,
+  "answer": "You saw Dr. Okafor 5 times in your journal.",
+  "error": null,
+  "sql": [
+   "SELECT COUNT(*) \nFROM journal \nWHERE text ILIKE '%dr. okafor%';"
+  ]
+ },
+ {
+  "case_id": "q04",
+  "kind": "count",
+  "strategy": "sql",
+  "correct": true,
+  "seconds": 0.89,
+  "calls": 2,
+  "context_tokens": 220,
+  "answer": "You went to urgent care 2 times according to your journal entries.",
+  "error": null,
+  "sql": [
+   "SELECT COUNT(*) \nFROM journal \nWHERE text ILIKE '%urgent care%';"
+  ]
+ },
+ {
+  "case_id": "q05",
+  "kind": "count",
+  "strategy": "sql",
+  "correct": false,
+  "seconds": 1.45,
+  "calls": 2,
+  "context_tokens": 223,
+  "answer": "You wrote 37 notes in your journal in 2022.",
+  "error": null,
+  "sql": [
+   "SELECT COUNT(*) \nFROM journal \nWHERE note_date BETWEEN '2022-01-01' AND '2022-12-31';"
+  ]
+ },
+ {
+  "case_id": "q06",
+  "kind": "date",
+  "strategy": "sql",
+  "correct": false,
+  "seconds": 1.38,
+  "calls": 2,
+  "context_tokens": 237,
+  "answer": "You could not find a record that matches your query for a sprain of the right ankle in your journal.",
+  "error": null,
+  "sql": [
+   "SELECT note_date FROM journal WHERE body_part ILIKE '%right ankle%' AND injury ILIKE '%sprain%' AND severity IS NOT NULL ORDER BY note_date ASC"
+  ]
+ },
+ {
+  "case_id": "q07",
+  "kind": "date",
+  "strategy": "sql",
+  "correct": false,
+  "seconds": 0.99,
+  "calls": 2,
+  "context_tokens": 228,
+  "answer": "The half marathon was mentioned on September 19th, 2021, twice in the journal.",
+  "error": null,
+  "sql": [
+   "SELECT note_date FROM journal WHERE text ILIKE '%half marathon%'"
+  ]
+ },
+ {
+  "case_id": "q08",
+  "kind": "date",
+  "strategy": "sql",
+  "correct": false,
+  "seconds": 1.19,
+  "calls": 2,
+  "context_tokens": 228,
+  "answer": "You could not find a record matching the dates and conditions you specified in your query for the skiing accident involving your right knee.",
+  "error": null,
+  "sql": [
+   "SELECT note_date FROM journal WHERE body_part ILIKE '%right knee%' AND injury ILIKE '%skiing accident%'"
+  ]
+ },
+ {
+  "case_id": "q09",
+  "kind": "date",
+  "strategy": "sql",
+  "correct": false,
+  "seconds": 0.9,
+  "calls": 2,
+  "context_tokens": 216,
+  "answer": "You did not slip on the ice according to your journal entries.",
+  "error": null,
+  "sql": [
+   "SELECT note_date \nFROM journal \nWHERE text ILIKE '%slip on the ice%';"
+  ]
+ },
+ {
+  "case_id": "q10",
+  "kind": "date",
+  "strategy": "sql",
+  "correct": false,
+  "seconds": 1.19,
+  "calls": 2,
+  "context_tokens": 224,
+  "answer": "There are no entries in your journal that match the criteria of a first marathon for your right knee.",
+  "error": null,
+  "sql": [
+   "SELECT MIN(note_date) FROM journal WHERE text ILIKE '%first marathon%' AND body_part ILIKE '%right knee%'"
+  ]
+ },
+ {
+  "case_id": "q11",
+  "kind": "value",
+  "strategy": "sql",
+  "correct": true,
+  "seconds": 1.64,
+  "calls": 2,
+  "context_tokens": 573,
+  "answer": "Your half marathon time was 1:52:40.",
+  "error": null,
+  "sql": [
+   "SELECT note_date, body_part, injury, cause, severity, text FROM journal WHERE text ILIKE '%half marathon%'"
+  ]
+ },
+ {
+  "case_id": "q12",
+  "kind": "value",
+  "strategy": "sql",
+  "correct": false,
+  "seconds": 1.89,
+  "calls": 2,
+  "context_tokens": 309,
+  "answer": "Could not find the 10K race time in the provided journal entry.",
+  "error": null,
+  "sql": [
+   "SELECT note_date, body_part, injury, cause, severity, text \nFROM journal \nWHERE text ILIKE '%10K race%' AND body_part ILIKE '%ankle%' AND severity BETWEEN 1 AND 10;"
+  ]
+ },
+ {
+  "case_id": "q13",
+  "kind": "value",
+  "strategy": "sql",
+  "correct": false,
+  "seconds": 1.59,
+  "calls": 2,
+  "context_tokens": 235,
+  "answer": "There are no rows in the journal that match the criteria specified in the query, so it's not possible to determine the longest run from the provided data.",
+  "error": null,
+  "sql": [
+   "SELECT injury, cause, MAX(severity) AS max_severity FROM journal WHERE text ILIKE '%the longest run%' GROUP BY injury, cause"
+  ]
+ },
+ {
+  "case_id": "q14",
+  "kind": "value",
+  "strategy": "sql",
+  "correct": false,
+  "seconds": 2.19,
+  "calls": 2,
+  "context_tokens": 270,
+  "answer": "The worst pain level you wrote down for the injury to your right knee was 6.",
+  "error": null,
+  "sql": [
+   "SELECT MAX(severity) FROM journal WHERE body_part ILIKE '%right knee%' AND injury ILIKE '%pain%' AND cause ILIKE '%injury%' AND text ILIKE '%worst%' OR text ILIKE '%severe%' OR text ILIKE '%excruciating%' OR text ILIKE '%agonizing%' OR text ILIKE '%painful%'"
+  ]
+ },
+ {
+  "case_id": "q15",
+  "kind": "value",
+  "strategy": "sql",
+  "correct": false,
+  "seconds": 4.63,
+  "calls": 3,
+  "context_tokens": 472,
+  "answer": "Could not find the answer based on the provided query result. There are no rows returned for the specified conditions.",
+  "error": null,
+  "sql": [
+   "SELECT AVG(severity) AS avg_severity, injury \nFROM journal \nWHERE note_date IN \n    (SELECT note_date FROM journal WHERE body_part ILIKE '%left knee%' AND injury LIKE 'ski accident') \nGROUP BY injury, injury, avg_severity",
+   "SELECT AVG(j.severity) AS avg_severity, j.injury\nFROM journal j\nJOIN journal j2 ON j.note_date = j2.note_date\nWHERE j.body_part ILIKE '%left knee%' AND j2.body_part ILIKE '%left knee%' AND j2.injury LIKE 'ski accident'\nGROUP BY j.injury, j.severity;"
+  ]
+ },
+ {
+  "case_id": "q16",
+  "kind": "value",
+  "strategy": "sql",
+  "correct": false,
+  "seconds": 1.99,
+  "calls": 2,
+  "context_tokens": 240,
+  "answer": "Based on the provided SQL query result, there are no notes in the journal that contain both \"ankle\" and the name of your physiotherapist.",
+  "error": null,
+  "sql": [
+   "SELECT DISTINCT T2.text AS note FROM journal AS T1 JOIN journal AS T2 ON T1.id = T2.id WHERE T2.body_part ILIKE '%ankle%' AND T2.text ILIKE '%name of physio%';"
+  ]
+ },
+ {
+  "case_id": "q17",
+  "kind": "value",
+  "strategy": "sql",
+  "correct": false,
+  "seconds": 1.24,
+  "calls": 2,
+  "context_tokens": 221,
+  "answer": "Based on the query result, there are no entries in your journal that mention hurting your right knee while skiing.",
+  "error": null,
+  "sql": [
+   "SELECT * FROM journal WHERE text ILIKE '%hurt skiing%' AND body_part ILIKE '%right knee%'"
+  ]
+ },
+ {
+  "case_id": "q18",
+  "kind": "value",
+  "strategy": "sql",
+  "correct": false,
+  "seconds": 2.5,
+  "calls": 2,
+  "context_tokens": 308,
+  "answer": "The query failed twice.",
+  "error": "UndefinedFunction",
+  "sql": [
+   "SELECT id, note_date, body_part, injury, cause, severity, text\nFROM journal\nWHERE note_date ILIKE '%2022%' AND body_part ILIKE '%ankle%' AND injury ILIKE '%Achilles%';",
+   "SELECT id, note_date, body_part, injury, cause, severity, text\nFROM journal\nWHERE note_date LIKE '%2022%' AND body_part LIKE '%ankle%' AND injury LIKE '%Achilles%';"
+  ]
+ },
+ {
+  "case_id": "q19",
+  "kind": "advice",
+  "strategy": "sql",
+  "correct": false,
+  "seconds": 0.87,
+  "calls": 2,
+  "context_tokens": 219,
+  "answer": "Could not find a record in your journal that mentions fixing your Achilles.",
+  "error": null,
+  "sql": [
+   "SELECT * FROM journal WHERE text ILIKE '%fixed my achilles%' ORDER BY note_date ASC LIMIT 1"
+  ]
+ },
+ {
+  "case_id": "q20",
+  "kind": "advice",
+  "strategy": "sql",
+  "correct": false,
+  "seconds": 2.38,
+  "calls": 2,
+  "context_tokens": 248,
+  "answer": "There are no rows in the journal that match the criteria of having \"shin splints\" as a body part and \"helped\" as a cause.",
+  "error": null,
+  "sql": [
+   "SELECT DISTINCT t1.body_part, t1.cause FROM journal t1 JOIN journal t2 ON t1.note_date = t2.note_date WHERE t1.body_part ILIKE '%shin splints%' AND t1.cause IS NOT NULL AND t1.cause ILIKE '%helped%'"
+  ]
+ },
+ {
+  "case_id": "q21",
+  "kind": "advice",
+  "strategy": "sql",
+  "correct": false,
+  "seconds": 1.96,
+  "calls": 2,
+  "context_tokens": 303,
+  "answer": "The query failed twice.",
+  "error": "UndefinedFunction",
+  "sql": [
+   "SELECT * FROM journal WHERE note_date ILIKE '%cycling holiday%' AND body_part ILIKE '%right knee%' AND cause IS NOT NULL AND body_part ILIKE '%knee%'",
+   "SELECT * FROM journal WHERE note_date ILIKE '%cycling holiday%' AND LOWER(body_part) LIKE '%right knee%' AND cause IS NOT NULL AND LOWER(body_part) LIKE '%knee%'"
+  ]
+ },
+ {
+  "case_id": "q22",
+  "kind": "advice",
+  "strategy": "sql",
+  "correct": false,
+  "seconds": 5.61,
+  "calls": 2,
+  "context_tokens": 337,
+  "answer": "The query failed twice.",
+  "error": "InvalidColumnReference",
+  "sql": [
+   "SELECT DISTINCT t1.text FROM journal t1\nJOIN journal t2 ON t1.id = t2.id\nWHERE t1.body_part ILIKE '%plantar fasciitis%' AND t2.body_part ILIKE '%right foot%' AND t1.injury ILIKE 'plantar fasciitis%' AND t2.severity BETWEEN 1 AND 10\nORDER BY t2.note_date DESC LIMIT 1",
+   "SELECT DISTINCT t1.text \nFROM journal t1\nJOIN journal t2 ON t1.id = t2.id\nWHERE t1.body_part ILIKE '%plantar fasciitis%' \n  AND t2.body_part ILIKE '%right foot%' \n  AND t1.injury ILIKE 'plantar fasciitis%' \n  AND t2.severity BETWEEN 1 AND 10\nORDER BY t2.note_date DESC\nLIMIT 1;"
+  ]
+ },
+ {
+  "case_id": "q23",
+  "kind": "advice",
+  "strategy": "sql",
+  "correct": false,
+  "seconds": 1.09,
+  "calls": 2,
+  "context_tokens": 233,
+  "answer": "The query result shows there are no entries in your journal that mention your deadlift form specifically.",
+  "error": null,
+  "sql": [
+   "SELECT * FROM journal WHERE text ILIKE '%deadlift form%' AND body_part ILIKE '%right knee%'"
+  ]
+ },
+ {
+  "case_id": "q24",
+  "kind": "advice",
+  "strategy": "sql",
+  "correct": true,
+  "seconds": 1.5,
+  "calls": 2,
+  "context_tokens": 253,
+  "answer": "The diagnosis for your finger was a volar plate sprain, which occurred from contact with a volleyball ball. This information is from the entry dated when you had a finger injury due to contact with a volleyball ball.",
+  "error": null,
+  "sql": [
+   "SELECT DISTINCT injury, cause FROM journal WHERE body_part ILIKE '%finger%'"
+  ]
+ },
+ {
+  "case_id": "q25",
+  "kind": "advice",
+  "strategy": "sql",
+  "correct": false,
+  "seconds": 2.63,
+  "calls": 2,
+  "context_tokens": 305,
+  "answer": "The query failed twice.",
+  "error": "UndefinedFunction",
+  "sql": [
+   "SELECT note_date, body_part, injury, cause, severity, text\nFROM journal\nWHERE text ILIKE '%right calf%' AND note_date LIKE '2022-07-%' AND body_part ILIKE '%calf%';",
+   "SELECT note_date, body_part, injury, cause, severity, text\nFROM journal\nWHERE text ILIKE '%right calf%' AND note_date LIKE '2022-07-%' AND body_part ILIKE '%calf%'::TEXT;"
+  ]
+ },
+ {
+  "case_id": "q26",
+  "kind": "trend",
+  "strategy": "sql",
+  "correct": true,
+  "seconds": 3.1,
+  "calls": 2,
+  "context_tokens": 283,
+  "answer": "The provided SQL query does not contain the specific information needed to determine whether the second Achilles problem healed faster than the first one.",
+  "error": null,
+  "sql": [
+   "SELECT AVG(severity) AS avg_severity\nFROM journal\nWHERE text ILIKE '%second aches and pains%'\n  AND body_part ILIKE '%ankle%'\nUNION\nSELECT AVG(severity) AS avg_severity\nFROM journal\nWHERE text ILIKE '%first aches and pains%'\n  AND body_part ILIKE '%ankle%';"
+  ]
+ },
+ {
+  "case_id": "q27",
+  "kind": "trend",
+  "strategy": "sql",
+  "correct": false,
+  "seconds": 2.77,
+  "calls": 2,
+  "context_tokens": 343,
+  "answer": "The left knee severity rating changed from an unspecified initial severity to a 2 out of 10 at the end of February 2022, indicating a reduction in pain and swelling.",
+  "error": null,
+  "sql": [
+   "SELECT j1.*\nFROM journal j1\nWHERE j1.body_part ILIKE '%left knee%' AND j1.note_date <= '2022-02-28'\nORDER BY j1.note_date DESC\nLIMIT 1;"
+  ]
+ },
+ {
+  "case_id": "q28",
+  "kind": "quote",
+  "strategy": "sql",
+  "correct": false,
+  "seconds": 1.36,
+  "calls": 2,
+  "context_tokens": 311,
+  "answer": "The X-ray result is not provided in the given query result.",
+  "error": null,
+  "sql": [
+   "SELECT note_date, body_part, injury, cause, severity, text FROM journal WHERE body_part ILIKE '%wrist%' AND text ILIKE '%x-ray%';"
+  ]
+ },
+ {
+  "case_id": "q29",
+  "kind": "quote",
+  "strategy": "sql",
+  "correct": false,
+  "seconds": 2.46,
+  "calls": 2,
+  "context_tokens": 233,
+  "answer": "No X-ray was needed for your ankle based on the information in your journal, as indicated by the note_date and text from your journal entry. However, I could not find a specific entry that matches the exact phrase \"no X-ray needed for my ankle\" in your journal.",
+  "error": null,
+  "sql": [
+   "SELECT note_date, body_part, injury, cause, severity, text\nFROM journal\nWHERE text ILIKE '%no X-ray needed for my ankle%';"
+  ]
+ },
+ {
+  "case_id": "q30",
+  "kind": "none",
+  "strategy": "sql",
+  "correct": true,
+  "seconds": 1.66,
+  "calls": 2,
+  "context_tokens": 226,
+  "answer": "Based on the SQL query result, there were no entries in your journal where you mentioned breaking a bone, and thus no average severity could be calculated for those entries.",
+  "error": null,
+  "sql": [
+   "SELECT AVG(severity) AS avg_severity FROM journal WHERE text ILIKE '%break a bone%' AND severity IS NOT NULL;"
+  ]
+ },
+ {
+  "case_id": "q31",
+  "kind": "none",
+  "strategy": "sql",
+  "correct": true,
+  "seconds": 1.61,
+  "calls": 2,
+  "context_tokens": 240,
+  "answer": "Could not find. There are no entries in your journal related to a left ankle injury.",
+  "error": null,
+  "sql": [
+   "SELECT * FROM journal WHERE text ILIKE '%left ankle%' AND body_part ILIKE '%ankle%' AND injury IS NOT NULL AND body_part ILIKE '%left ankle%' ORDER BY note_date ASC"
+  ]
+ },
+ {
+  "case_id": "q32",
+  "kind": "aggregate",
+  "strategy": "sql",
+  "correct": false,
+  "seconds": 2.18,
+  "calls": 2,
+  "context_tokens": 260,
+  "answer": "Your average pain level for the lower back in April 2021 was 7.0.",
+  "error": null,
+  "sql": [
+   "SELECT AVG(severity) AS average_pain_level\nFROM journal\nWHERE body_part ILIKE '%lower back%' AND note_date BETWEEN '2021-04-01' AND '2021-04-30';"
+  ]
+ },
+ {
+  "case_id": "q33",
+  "kind": "count",
+  "strategy": "sql",
+  "correct": false,
+  "seconds": 1.03,
+  "calls": 2,
+  "context_tokens": 221,
+  "answer": "You did not fall off your bike according to your journal entries.",
+  "error": null,
+  "sql": [
+   "SELECT COUNT(*) \nFROM journal \nWHERE text ILIKE '%fall off my bike%';"
+  ]
+ },
+ {
+  "case_id": "q34",
+  "kind": "count",
+  "strategy": "sql",
+  "correct": false,
+  "seconds": 0.85,
+  "calls": 2,
+  "context_tokens": 221,
+  "answer": "You hurt your right wrist 3 times according to your journal.",
+  "error": null,
+  "sql": [
+   "SELECT COUNT(*) FROM journal WHERE body_part ILIKE '%right wrist%'"
+  ]
+ },
+ {
+  "case_id": "q35",
+  "kind": "count",
+  "strategy": "sql",
+  "correct": false,
+  "seconds": 2.31,
+  "calls": 2,
+  "context_tokens": 240,
+  "answer": "You had 3 problems with your Achilles tendon, as indicated by the SQL query result showing 3 entries in your journal where the body part is ankle and the injury involves Achilles, with severity levels between 1 and 10.",
+  "error": null,
+  "sql": [
+   "SELECT COUNT(*) FROM journal WHERE body_part ILIKE '%ankle%' AND injury ILIKE '%Achilles%' AND severity IS NOT NULL AND severity BETWEEN 1 AND 10"
+  ]
+ },
+ {
+  "case_id": "q36",
+  "kind": "count",
+  "strategy": "sql",
+  "correct": false,
+  "seconds": 1.44,
+  "calls": 2,
+  "context_tokens": 223,
+  "answer": "You wrote 37 notes in your journal in 2021.",
+  "error": null,
+  "sql": [
+   "SELECT COUNT(*) \nFROM journal \nWHERE note_date BETWEEN '2021-01-01' AND '2021-12-31';"
+  ]
+ },
+ {
+  "case_id": "q37",
+  "kind": "count",
+  "strategy": "sql",
+  "correct": false,
+  "seconds": 1.48,
+  "calls": 2,
+  "context_tokens": 237,
+  "answer": "You did not have any X-rays recorded in your journal.",
+  "error": null,
+  "sql": [
+   "SELECT COUNT(*) AS xray_count FROM journal WHERE text ILIKE '%xray%' OR text ILIKE '%xrays%' OR text ILIKE '%radiograph%' OR text ILIKE '%radiographs%'"
+  ]
+ },
+ {
+  "case_id": "q38",
+  "kind": "date",
+  "strategy": "sql",
+  "correct": false,
+  "seconds": 1.32,
+  "calls": 2,
+  "context_tokens": 226,
+  "answer": "You hurt your hamstring on 2021-07-21 and again on 2021-09-19.",
+  "error": null,
+  "sql": [
+   "SELECT note_date FROM journal WHERE text ILIKE '%hamstring%'"
+  ]
+ },
+ {
+  "case_id": "q39",
+  "kind": "date",
+  "strategy": "sql",
+  "correct": false,
+  "seconds": 0.91,
+  "calls": 2,
+  "context_tokens": 215,
+  "answer": "You did not record any incidents of falling off your bike in your journal.",
+  "error": null,
+  "sql": [
+   "SELECT note_date FROM journal WHERE text ILIKE '%fell off my bike%'"
+  ]
+ },
+ {
+  "case_id": "q40",
+  "kind": "date",
+  "strategy": "sql",
+  "correct": false,
+  "seconds": 1.38,
+  "calls": 2,
+  "context_tokens": 226,
+  "answer": "You could not find a record in your journal where you jammed your finger.",
+  "error": null,
+  "sql": [
+   "SELECT note_date \nFROM journal \nWHERE body_part ILIKE '%finger%' AND injury ILIKE '%jam%' AND note_date IS NOT NULL;"
+  ]
+ },
+ {
+  "case_id": "q41",
+  "kind": "date",
+  "strategy": "sql",
+  "correct": false,
+  "seconds": 1.73,
+  "calls": 2,
+  "context_tokens": 236,
+  "answer": "You could not find a record in your journal that matches the dates and conditions you specified, including signing up for a marathon related to your ankle injury.",
+  "error": null,
+  "sql": [
+   "SELECT note_date FROM journal WHERE body_part ILIKE '%ankle%' AND injury ILIKE '%marathon%' AND text ILIKE 'sign up for the marathon';"
+  ]
+ },
+ {
+  "case_id": "q42",
+  "kind": "date",
+  "strategy": "sql",
+  "correct": false,
+  "seconds": 1.59,
+  "calls": 2,
+  "context_tokens": 249,
+  "answer": "Could not find. There are no entries in the journal that match the specified conditions.",
+  "error": null,
+  "sql": [
+   "SELECT note_date FROM journal WHERE body_part ILIKE '%ankle%' AND injury ILIKE '%plantar fasciitis%' AND severity IS NOT NULL AND text ILIKE '%heel pain%'"
+  ]
+ },
+ {
+  "case_id": "q43",
+  "kind": "value",
+  "strategy": "sql",
+  "correct": false,
+  "seconds": 6.22,
+  "calls": 2,
+  "context_tokens": 315,
+  "answer": "The query failed twice.",
+  "error": "UndefinedColumn",
+  "sql": [
+   "SELECT AVG(body) AS average_time FROM journal WHERE text ILIKE '%test run over the half marathon distance%' AND severity IS NOT NULL AND body_part ILIKE '%right knee%'",
+   "SELECT AVG(body) AS average_time \nFROM journal \nWHERE text ILIKE '%test run over the half marathon distance%' \nAND severity IS NOT NULL \nAND body_part ILIKE '%right knee%';"
+  ]
+ },
+ {
+  "case_id": "q44",
+  "kind": "value",
+  "strategy": "sql",
+  "correct": false,
+  "seconds": 2.11,
+  "calls": 2,
+  "context_tokens": 265,
+  "answer": "The average severity of injuries to the right ankle when you went to urgent care in the last 7 days was None, indicating no reported severity.",
+  "error": null,
+  "sql": [
+   "SELECT AVG(severity) AS avg_severity FROM journal WHERE body_part ILIKE '%right ankle%' AND note_date >= CURRENT_DATE - INTERVAL '7 days' AND injury LIKE 'went to urgent care%' AND severity IS NOT NULL"
+  ]
+ },
+ {
+  "case_id": "q45",
+  "kind": "value",
+  "strategy": "sql",
+  "correct": false,
+  "seconds": 1.58,
+  "calls": 2,
+  "context_tokens": 282,
+  "answer": "The worst hamstring pain you wrote down had a severity of 8, and it was due to overuse and strain during the race.",
+  "error": null,
+  "sql": [
+   "SELECT MAX(severity), body_part, injury, cause FROM journal WHERE text ILIKE '%hamstring%' GROUP BY body_part, injury, cause"
+  ]
+ },
+ {
+  "case_id": "q46",
+  "kind": "value",
+  "strategy": "sql",
+  "correct": false,
+  "seconds": 1.93,
+  "calls": 2,
+  "context_tokens": 263,
+  "answer": "Could not find the answer as the provided SQL query and result do not contain information about healing times for Achilles injuries.",
+  "error": null,
+  "sql": [
+   "SELECT AVG(T1.severity) AS average_severity\nFROM journal AS T1\nWHERE T1.body_part ILIKE '%ankle%' AND T1.injury ILIKE '%Achilles%' AND T1.severity IS NOT NULL;"
+  ]
+ },
+ {
+  "case_id": "q47",
+  "kind": "value",
+  "strategy": "sql",
+  "correct": false,
+  "seconds": 1.96,
+  "calls": 2,
+  "context_tokens": 253,
+  "answer": "Could not find. The provided SQL query and result do not relate to Dr. Okafor's comments on the duration of plantar fasciitis.",
+  "error": null,
+  "sql": [
+   "SELECT AVG(severity) AS avg_severity\nFROM journal\nWHERE text ILIKE '%plantar fasciitis%' AND injury ILIKE 'plantar fasciitis' AND body_part ILIKE '%ankle%'"
+  ]
+ },
+ {
+  "case_id": "q48",
+  "kind": "value",
+  "strategy": "sql",
+  "correct": false,
+  "seconds": 2.44,
+  "calls": 2,
+  "context_tokens": 298,
+  "answer": "The query failed twice.",
+  "error": "UndefinedFunction",
+  "sql": [
+   "SELECT AVG(journal.body_part) AS average_body_part\nFROM journal\nWHERE journal.body_part ILIKE '%ankle%' AND journal.text ILIKE '%bike commute%';",
+   "SELECT AVG(journal.body_part) AS average_body_part\nFROM journal\nWHERE journal.body_part ILIKE '%ankle%' AND journal.text ILIKE '%bike commute%';"
+  ]
+ },
+ {
+  "case_id": "q49",
+  "kind": "value",
+  "strategy": "sql",
+  "correct": false,
+  "seconds": 2.51,
+  "calls": 2,
+  "context_tokens": 262,
+  "answer": "Could not find. There are no rows in the journal that match the criteria of having a right knee injury and contain a week date group.",
+  "error": null,
+  "sql": [
+   "SELECT MAX(severity) AS max_severity, DATE_TRUNC('week', note_date) AS week_date, body_part, injury, cause FROM journal WHERE body_part ILIKE '%right knee%' GROUP BY week_date, body_part, injury, cause ORDER BY max_severity DESC LIMIT 1"
+  ]
+ },
+ {
+  "case_id": "q50",
+  "kind": "value",
+  "strategy": "sql",
+  "correct": false,
+  "seconds": 9.37,
+  "calls": 2,
+  "context_tokens": 304,
+  "answer": "The query failed twice.",
+  "error": "UndefinedTable",
+  "sql": [
+   "SELECT DISTINCT T2.doctor_name FROM journal AS T1 JOIN patients AS T2 ON T1.patient_id = T2.patient_id WHERE T1.body_part ILIKE '%ankle%' OR T1.body_part ILIKE '%knee%' OR T1.body_part ILIKE '%right knee%'",
+   "SELECT DISTINCT T2.doctor_name \nFROM journal AS T1 \nJOIN patients AS T2 ON T1.patient_id = T2.patient_id \nWHERE T1.body_part ILIKE '%ankle%' OR T1.body_part ILIKE '%knee%' OR T1.body_part ILIKE '%right knee%';"
+  ]
+ },
+ {
+  "case_id": "q51",
+  "kind": "value",
+  "strategy": "sql",
+  "correct": false,
+  "seconds": 2.15,
+  "calls": 2,
+  "context_tokens": 242,
+  "answer": "Could not find. The provided SQL query did not return any results related to playing tennis, as there were no entries in the journal that matched the criteria of having an ankle injury caused by playing tennis.",
+  "error": null,
+  "sql": [
+   "SELECT DISTINCT text FROM journal WHERE text ILIKE '%play tennis%' AND body_part ILIKE '%ankle%' AND injury ILIKE '%play tennis%' AND cause ILIKE '%play tennis%' GROUP BY text"
+  ]
+ },
+ {
+  "case_id": "q52",
+  "kind": "value",
+  "strategy": "sql",
+  "correct": false,
+  "seconds": 1.17,
+  "calls": 2,
+  "context_tokens": 226,
+  "answer": "I could not find any entries in your journal that match the query \"landed on the hand\" with no specific date provided.",
+  "error": null,
+  "sql": [
+   "SELECT text FROM journal WHERE text ILIKE '%landed on the hand%'"
+  ]
+ },
+ {
+  "case_id": "q53",
+  "kind": "advice",
+  "strategy": "sql",
+  "correct": false,
+  "seconds": 1.67,
+  "calls": 2,
+  "context_tokens": 242,
+  "answer": "I could not find it. There are no entries in the journal that match the text \"tell me to do for the hamstring\".",
+  "error": null,
+  "sql": [
+   "SELECT note_date, body_part, injury, cause, severity, text\nFROM journal\nWHERE text ILIKE '%tell me to do for the hamstring%';"
+  ]
+ },
+ {
+  "case_id": "q54",
+  "kind": "advice",
+  "strategy": "sql",
+  "correct": false,
+  "seconds": 2.03,
+  "calls": 2,
+  "context_tokens": 240,
+  "answer": "Could not find. There are no entries in your journal that match the criteria of having \"stiff neck\" in the text and \"ankle\" in the body_part.",
+  "error": null,
+  "sql": [
+   "SELECT note_date, body_part, injury, cause, severity, text\nFROM journal\nWHERE text ILIKE '%stiff neck%' AND body_part ILIKE '%ankle%'::text;"
+  ]
+ },
+ {
+  "case_id": "q55",
+  "kind": "advice",
+  "strategy": "sql",
+  "correct": false,
+  "seconds": 2.38,
+  "calls": 2,
+  "context_tokens": 235,
+  "answer": "Could not find. There are no rows in the journal that match the criteria of having \"elbow\" in the body part and \"helped\" in the text.",
+  "error": null,
+  "sql": [
+   "SELECT DISTINCT t1.body_part, t1.injury, t1.cause, t1.severity FROM journal t1 WHERE t1.body_part ILIKE '%elbow%' AND t1.text ILIKE '%helped%';"
+  ]
+ },
+ {
+  "case_id": "q56",
+  "kind": "advice",
+  "strategy": "sql",
+  "correct": false,
+  "seconds": 1.51,
+  "calls": 2,
+  "context_tokens": 242,
+  "answer": "You could not find a record matching your query for the dates and numbers provided.",
+  "error": null,
+  "sql": [
+   "SELECT note_date, body_part, injury, cause, severity, text\nFROM journal\nWHERE text ILIKE '%buy%calves%cramp%again%';"
+  ]
+ },
+ {
+  "case_id": "q57",
+  "kind": "advice",
+  "strategy": "sql",
+  "correct": false,
+  "seconds": 1.1,
+  "calls": 2,
+  "context_tokens": 271,
+  "answer": "Could not find. The provided query result does not contain information about what the ski patrol doctor gave you.",
+  "error": null,
+  "sql": [
+   "SELECT DISTINCT text FROM journal WHERE text ILIKE '%ski patrol doctor%'"
+  ]
+ },
+ {
+  "case_id": "q58",
+  "kind": "advice",
+  "strategy": "sql",
+  "correct": false,
+  "seconds": 1.41,
+  "calls": 2,
+  "context_tokens": 231,
+  "answer": "Could not find the answer based on the provided query result.",
+  "error": null,
+  "sql": [
+   "SELECT DISTINCT t1.injury, t1.cause \nFROM journal t1\nWHERE t1.body_part ILIKE '%ankle%' AND t1.text ILIKE '%stubbed toe%';"
+  ]
+ },
+ {
+  "case_id": "q59",
+  "kind": "trend",
+  "strategy": "sql",
+  "correct": false,
+  "seconds": 7.28,
+  "calls": 2,
+  "context_tokens": 408,
+  "answer": "In mid October 2021, the right heel had an average severity of 5.0, indicating it was worse compared to early November 2021 where the right heel also had an average severity of 5.0, suggesting it was neither better nor worse.",
+  "error": null,
+  "sql": [
+   "SELECT AVG(severity) AS avg_severity\nFROM journal\nWHERE note_date BETWEEN '2021-10-01' AND '2021-10-31' AND body_part ILIKE '%right heel%' AND text ILIKE '%better%'\nUNION ALL\nSELECT AVG(severity) AS avg_severity\nFROM journal\nWHERE note_date BETWEEN '2021-11-01' AND '2021-11-30' AND body_part ILIKE '%right heel%' AND text ILIKE '%better%'\nUNION ALL\nSELECT AVG(severity) AS avg_severity\nFROM journal\nWHERE note_date BETWEEN '2021-10-01' AND '2021-10-31' AND body_part ILIKE '%right heel%' AND text ILIKE '%worse%'\nUNION ALL\nSELECT AVG(severity) AS avg_severity\nFROM journal\nWHERE note_date BETWEEN '2021-11-01' AND '2021-11-30' AND body_part ILIKE '%right heel%' AND text ILIKE '%worse%';"
+  ]
+ },
+ {
+  "case_id": "q60",
+  "kind": "trend",
+  "strategy": "sql",
+  "correct": false,
+  "seconds": 8.12,
+  "calls": 2,
+  "context_tokens": 383,
+  "answer": "The query failed twice.",
+  "error": "UndefinedTable",
+  "sql": [
+   "SELECT j1.body_part, j1.injury, j1.cause, j1.severity, j1.text\nFROM journal j1\nWHERE j1.note_date BETWEEN '2022-04-03' AND '2022-05-08' AND j1.body_part ILIKE '%ankle%' AND j1.body_part ILIKE '%right%'\nUNION\nSELECT j2.body_part, j2.injury, j2.cause, j2.severity, j2.text\nFROM journal j2\nWHERE j2.note_date BETWEEN '2022-04-03' AND '2022-05-08' AND j2.body_part ILIKE '%ankle%' AND j2.body_part ILIKE '%right%'\nORDER BY j2.note_date;",
+   "SELECT j1.body_part, j1.injury, j1.cause, j1.severity, j1.text\nFROM journal j1\nWHERE j1.note_date BETWEEN '2022-04-03' AND '2022-05-08' AND j1.body_part ILIKE '%ankle%' AND j1.body_part ILIKE '%right%'\nUNION\nSELECT j2.body_part, j2.injury, j2.cause, j2.severity, j2.text\nFROM journal j2\nWHERE j2.note_date BETWEEN '2022-04-03' AND '2022-05-08' AND j2.body_part ILIKE '%ankle%' AND j2.body_part ILIKE '%right%' AND j2.note_date != j1.note_date\nORDER BY j2.note_date;"
+  ]
+ },
+ {
+  "case_id": "q61",
+  "kind": "trend",
+  "strategy": "sql",
+  "correct": true,
+  "seconds": 2.45,
+  "calls": 2,
+  "context_tokens": 272,
+  "answer": "Could not find, as there are no rows in the result that match the specified conditions for the left or right ankle Achilles injuries.",
+  "error": null,
+  "sql": [
+   "SELECT MIN(note_date) AS first_hurt FROM journal WHERE body_part ILIKE '%ankle%' AND injury ILIKE '%Achilles%' AND note_date IS NOT NULL AND (LOWER(body_part) LIKE '%left ankle%' OR LOWER(body_part) LIKE '%right ankle%') GROUP BY LOWER(body_part)"
+  ]
+ },
+ {
+  "case_id": "q62",
+  "kind": "none",
+  "strategy": "sql",
+  "correct": true,
+  "seconds": 0.92,
+  "calls": 2,
+  "context_tokens": 216,
+  "answer": "No surgeries were found in your journal.",
+  "error": null,
+  "sql": [
+   "SELECT * FROM journal WHERE injury ILIKE '%surgery%' AND severity IS NOT NULL"
+  ]
+ },
+ {
+  "case_id": "q63",
+  "kind": "none",
+  "strategy": "sql",
+  "correct": true,
+  "seconds": 1.14,
+  "calls": 2,
+  "context_tokens": 213,
+  "answer": "No, you did not finish the marathon as there are no entries in your journal related to finishing a marathon.",
+  "error": null,
+  "sql": [
+   "SELECT * FROM journal WHERE text ILIKE '%finished marathon%'"
+  ]
+ },
+ {
+  "case_id": "q64",
+  "kind": "none",
+  "strategy": "sql",
+  "correct": true,
+  "seconds": 0.85,
+  "calls": 2,
+  "context_tokens": 212,
+  "answer": "Could not find. There are no entries in the journal that mention the MRI results.",
+  "error": null,
+  "sql": [
+   "SELECT DISTINCT text FROM journal WHERE text ILIKE '%mri%show%'"
+  ]
+ },
+ {
+  "case_id": "q65",
+  "kind": "aggregate",
+  "strategy": "sql",
+  "correct": false,
+  "seconds": 2.6,
+  "calls": 2,
+  "context_tokens": 267,
+  "answer": "Your average pain level in 2022 for notes mentioning \"one\" and related to the ankle was 4.4.",
+  "error": null,
+  "sql": [
+   "SELECT AVG(severity) AS average_pain_level\nFROM journal\nWHERE note_date BETWEEN '2022-01-01' AND '2022-12-31'\nAND body_part ILIKE '%ankle%'\nAND text ILIKE '%one%';"
+  ]
+ },
+ {
+  "case_id": "q66",
+  "kind": "aggregate",
+  "strategy": "sql",
+  "correct": false,
+  "seconds": 3.99,
+  "calls": 2,
+  "context_tokens": 321,
+  "answer": "The query failed twice.",
+  "error": "UndefinedObject",
+  "sql": [
+   "SELECT note_date::month AS month, COUNT(*) AS note_count\nFROM journal\nWHERE note_date >= '2021-01-01' AND note_date < '2022-01-01'\nAND body_part ILIKE '%ankle%'\nGROUP BY month\nORDER BY note_count DESC\nLIMIT 1;",
+   "SELECT note_date::month AS month, COUNT(*) AS note_count\nFROM journal\nWHERE note_date >= '2021-01-01' AND note_date < '2022-01-01'\nAND body_part ILIKE '%ankle%'\nGROUP BY month\nORDER BY note_count DESC\nLIMIT 1;"
+  ]
+ }
+]

@@ -10,6 +10,7 @@ from app.redesign import synthetic
 from app.redesign.synthetic import (
     NOTES_DIR,
     SYNTHETIC_USER,
+    TRUTH_USER,
     Saved,
     SyntheticNote,
     compare,
@@ -158,17 +159,20 @@ def test_an_undated_note_expects_no_date() -> None:
     assert "  body part: 1 of 1 right" in lines
 
 
-def test_load_saved_and_delete_all_read_only_the_synthetic_user(monkeypatch: pytest.MonkeyPatch) -> None:
+def test_load_saved_and_delete_all_touch_only_the_synthetic_users(monkeypatch: pytest.MonkeyPatch) -> None:
     conn = FakeConn([("h1", date(2021, 1, 4), "knee", 3)], [(1,), (2,)])
     monkeypatch.setattr(synthetic, "connect", lambda with_vectors=True: conn)
     saved = synthetic.load_saved()
     assert saved == {"h1": Saved(note_date=date(2021, 1, 4), body_part="knee", severity=3)}
     assert synthetic.delete_all() == 2
-    assert [params for _, params in conn.calls] == [(SYNTHETIC_USER,), (SYNTHETIC_USER,)]
-    assert all("user_id = %s" in query for query, _ in conn.calls)
+    assert [params for _, params in conn.calls] == [(SYNTHETIC_USER,), ([SYNTHETIC_USER, TRUTH_USER],)]
+    assert "user_id = %s" in conn.calls[0][0]
+    assert "user_id = ANY(%s)" in conn.calls[1][0]
 
 
-@pytest.mark.parametrize(("argv", "branch"), [([], "save"), (["--check"], "check"), (["--delete"], "delete")])
+@pytest.mark.parametrize(
+    ("argv", "branch"), [([], "save"), (["--check"], "check"), (["--delete"], "delete"), (["--truth"], "truth")]
+)
 def test_main_runs_one_branch(
     monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str], argv: list[str], branch: str
 ) -> None:
@@ -176,6 +180,7 @@ def test_main_runs_one_branch(
     note = make("x", A_TEXT, "2021-01-04", "left knee", 3)
     monkeypatch.setattr(synthetic, "load_batches", lambda: [note])
     monkeypatch.setattr(synthetic, "save_all", lambda notes: ran.append("save"))
+    monkeypatch.setattr(synthetic, "save_truth", lambda notes: ran.append("truth"))
 
     def fake_load_saved() -> dict[str, Saved]:
         ran.append("check")
@@ -195,3 +200,16 @@ def test_main_runs_one_branch(
         assert "Deleted 0 synthetic notes." in out
     if branch == "check":
         assert "1 not saved yet" in out
+
+
+def test_save_truth_writes_the_true_fields_under_its_own_user(monkeypatch: pytest.MonkeyPatch) -> None:
+    conn = FakeConn()
+    monkeypatch.setattr(synthetic, "setup_db", lambda: None)
+    monkeypatch.setattr(synthetic, "connect", lambda with_vectors=True: conn)
+    synthetic.save_truth([make("a", A_TEXT, "2021-01-04", "left knee", 3)])
+    (query, params), = conn.calls
+    assert "INSERT INTO notes" in query
+    assert params == {
+        "user_id": TRUTH_USER, "hash": content_hash(A_TEXT), "text": A_TEXT, "injury": "x",
+        "body_part": "left knee", "severity": 3, "date": date(2021, 1, 4),
+    }

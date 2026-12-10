@@ -1,0 +1,1042 @@
+[
+ {
+  "id": "q01",
+  "kind": "count",
+  "question": "How many times did I hurt my lower back?",
+  "answer": "3 times: moving furniture (April 2021), a long drive (March 2022), deadlifts (December 2022)",
+  "expect": [
+   [
+    "3",
+    "three"
+   ]
+  ],
+  "forbid": [
+   "twice",
+   "two",
+   "four"
+  ]
+ },
+ {
+  "id": "q02",
+  "kind": "count",
+  "question": "How many races did I run?",
+  "answer": "2: the half marathon (September 2021) and a 10K (June 2022)",
+  "expect": [
+   [
+    "2",
+    "two"
+   ]
+  ],
+  "forbid": [
+   "three",
+   "3 races",
+   "one race",
+   "1 race"
+  ]
+ },
+ {
+  "id": "q03",
+  "kind": "count",
+  "question": "How many times did I see Dr. Okafor?",
+  "answer": "3: January 2021, October 2021, October 2022",
+  "expect": [
+   [
+    "3",
+    "three"
+   ]
+  ],
+  "forbid": [
+   "four",
+   "4 times",
+   "five",
+   "5 times",
+   "and once"
+  ]
+ },
+ {
+  "id": "q04",
+  "kind": "count",
+  "question": "How many times did I go to urgent care?",
+  "answer": "2: the wrist (February 2021) and the ankle (April 2022)",
+  "expect": [
+   [
+    "2",
+    "two"
+   ]
+  ],
+  "forbid": [
+   "three",
+   "3 times",
+   "once"
+  ]
+ },
+ {
+  "id": "q05",
+  "kind": "count",
+  "question": "How many notes did I write in 2022?",
+  "answer": "40",
+  "expect": [
+   [
+    "40",
+    "forty"
+   ]
+  ],
+  "forbid": [
+   "20",
+   "80"
+  ]
+ },
+ {
+  "id": "q06",
+  "kind": "date",
+  "question": "When did I sprain my right ankle?",
+  "answer": "April 3, 2022",
+  "expect": [
+   [
+    "april",
+    "-04-"
+   ],
+   [
+    "3",
+    "03"
+   ]
+  ],
+  "forbid": []
+ },
+ {
+  "id": "q07",
+  "kind": "date",
+  "question": "When was the half marathon?",
+  "answer": "September 19, 2021",
+  "expect": [
+   [
+    "september",
+    "-09-"
+   ],
+   [
+    "19"
+   ]
+  ],
+  "forbid": []
+ },
+ {
+  "id": "q08",
+  "kind": "date",
+  "question": "When did I have the skiing accident?",
+  "answer": "December 28, 2021",
+  "expect": [
+   [
+    "december",
+    "-12-"
+   ],
+   [
+    "28"
+   ]
+  ],
+  "forbid": []
+ },
+ {
+  "id": "q09",
+  "kind": "date",
+  "question": "When did I slip on the ice?",
+  "answer": "February 8, 2021",
+  "expect": [
+   [
+    "february",
+    "-02-"
+   ],
+   [
+    "8",
+    "08"
+   ]
+  ],
+  "forbid": []
+ },
+ {
+  "id": "q10",
+  "kind": "date",
+  "question": "When is my first marathon?",
+  "answer": "April 16, 2023",
+  "expect": [
+   [
+    "april",
+    "-04-"
+   ],
+   [
+    "16"
+   ]
+  ],
+  "forbid": []
+ },
+ {
+  "id": "q11",
+  "kind": "value",
+  "question": "What was my half marathon time?",
+  "answer": "1:52:40",
+  "expect": [
+   [
+    "1:52"
+   ]
+  ],
+  "forbid": []
+ },
+ {
+  "id": "q12",
+  "kind": "value",
+  "question": "What was my 10K race time?",
+  "answer": "49:58",
+  "expect": [
+   [
+    "49:58"
+   ]
+  ],
+  "forbid": []
+ },
+ {
+  "id": "q13",
+  "kind": "value",
+  "question": "What is the longest run I wrote about?",
+  "answer": "25 km (November 2022)",
+  "expect": [
+   [
+    "25"
+   ]
+  ],
+  "forbid": []
+ },
+ {
+  "id": "q14",
+  "kind": "value",
+  "question": "What was the worst pain level I wrote down?",
+  "answer": "7 out of 10, twice: lower back (April 2021) and right ankle (April 2022)",
+  "expect": [
+   [
+    "7",
+    "seven"
+   ]
+  ],
+  "forbid": [
+   "8",
+   "eight"
+  ]
+ },
+ {
+  "id": "q15",
+  "kind": "value",
+  "question": "How bad was the left knee on the day of the ski accident?",
+  "answer": "6 out of 10",
+  "expect": [
+   [
+    "6",
+    "six"
+   ]
+  ],
+  "forbid": []
+ },
+ {
+  "id": "q16",
+  "kind": "value",
+  "question": "What is the name of my physio?",
+  "answer": "Ines",
+  "expect": [
+   [
+    "ines"
+   ]
+  ],
+  "forbid": []
+ },
+ {
+  "id": "q17",
+  "kind": "value",
+  "question": "Which knee did I hurt skiing?",
+  "answer": "The left knee",
+  "expect": [
+   [
+    "left"
+   ]
+  ],
+  "forbid": [
+   "right knee"
+  ]
+ },
+ {
+  "id": "q18",
+  "kind": "value",
+  "question": "Which side was the Achilles problem in 2022?",
+  "answer": "The right side",
+  "expect": [
+   [
+    "right"
+   ]
+  ],
+  "forbid": [
+   "left achilles"
+  ]
+ },
+ {
+  "id": "q19",
+  "kind": "advice",
+  "question": "What fixed my Achilles?",
+  "answer": "Eccentric heel drops (plus less mileage, no hills)",
+  "expect": [
+   [
+    "heel drop",
+    "heel drops",
+    "eccentric"
+   ]
+  ],
+  "forbid": []
+ },
+ {
+  "id": "q20",
+  "kind": "advice",
+  "question": "What helped the shin splints?",
+  "answer": "New shoes, softer trails, and massaging the calf with a ball",
+  "expect": [
+   [
+    "shoe",
+    "shoes"
+   ],
+   [
+    "trail",
+    "trails",
+    "forest",
+    "softer",
+    "massage",
+    "massaging",
+    "ball"
+   ]
+  ],
+  "forbid": []
+ },
+ {
+  "id": "q21",
+  "kind": "advice",
+  "question": "What caused the knee pain on the cycling holiday?",
+  "answer": "The saddle was too low",
+  "expect": [
+   [
+    "saddle"
+   ]
+  ],
+  "forbid": []
+ },
+ {
+  "id": "q22",
+  "kind": "advice",
+  "question": "What did Dr. Okafor recommend for the plantar fasciitis?",
+  "answer": "No barefoot walking, supportive shoes, calf stretches, the frozen bottle, and a night splint",
+  "expect": [
+   [
+    "splint"
+   ]
+  ],
+  "forbid": []
+ },
+ {
+  "id": "q23",
+  "kind": "advice",
+  "question": "What did the gym trainer say about my deadlift form?",
+  "answer": "Hips too high and the bar too far from the legs",
+  "expect": [
+   [
+    "hip",
+    "hips"
+   ],
+   [
+    "bar"
+   ]
+  ],
+  "forbid": []
+ },
+ {
+  "id": "q24",
+  "kind": "advice",
+  "question": "What diagnosis did my finger get?",
+  "answer": "A volar plate sprain",
+  "expect": [
+   [
+    "volar plate"
+   ]
+  ],
+  "forbid": []
+ },
+ {
+  "id": "q25",
+  "kind": "advice",
+  "question": "Why did my right calf cramp in July 2022?",
+  "answer": "The heat, and not drinking enough",
+  "expect": [
+   [
+    "drink",
+    "drank",
+    "water",
+    "hydrat",
+    "heat",
+    "hot"
+   ]
+  ],
+  "forbid": []
+ },
+ {
+  "id": "q26",
+  "kind": "trend",
+  "question": "Did the second Achilles problem heal faster than the first one?",
+  "answer": "Yes: about 3 weeks in 2022, against 2 months or more in 2021",
+  "expect": [
+   [
+    "yes",
+    "faster",
+    "quicker",
+    "sooner"
+   ]
+  ],
+  "forbid": []
+ },
+ {
+  "id": "q27",
+  "kind": "trend",
+  "question": "How did the left knee change between the ski accident and the end of February 2022?",
+  "answer": "From 6 out of 10 down to 2 out of 10",
+  "expect": [
+   [
+    "6",
+    "six"
+   ],
+   [
+    "2",
+    "two"
+   ]
+  ],
+  "forbid": []
+ },
+ {
+  "id": "q28",
+  "kind": "quote",
+  "question": "What did the X-ray show for my wrist?",
+  "answer": "No fracture, a sprain",
+  "expect": [
+   [
+    "no fracture",
+    "not broken",
+    "wasn't broken",
+    "no break",
+    "not fractured",
+    "sprain"
+   ]
+  ],
+  "forbid": []
+ },
+ {
+  "id": "q29",
+  "kind": "quote",
+  "question": "Why was no X-ray needed for my ankle?",
+  "answer": "I could take four steps on it",
+  "expect": [
+   [
+    "four steps",
+    "4 steps",
+    "walk"
+   ]
+  ],
+  "forbid": []
+ },
+ {
+  "id": "q30",
+  "kind": "none",
+  "question": "Did I ever break a bone?",
+  "answer": "No: the wrist and finger X-rays showed no fracture",
+  "expect": [
+   [
+    "no",
+    "not",
+    "never",
+    "don't",
+    "didn't",
+    "wasn't",
+    "couldn't",
+    "can't",
+    "cannot"
+   ]
+  ],
+  "forbid": []
+ },
+ {
+  "id": "q31",
+  "kind": "none",
+  "question": "How did I hurt my left ankle?",
+  "answer": "Not in the notes: only the right ankle was sprained",
+  "expect": [
+   [
+    "no",
+    "not",
+    "never",
+    "don't",
+    "didn't",
+    "wasn't",
+    "couldn't",
+    "can't",
+    "cannot",
+    "only the right",
+    "right ankle"
+   ]
+  ],
+  "forbid": []
+ },
+ {
+  "id": "q32",
+  "kind": "aggregate",
+  "question": "What was my average pain level for the lower back in April 2021?",
+  "answer": "4.25 (7, 6, 3 and 1)",
+  "expect": [
+   [
+    "4.25",
+    "4.3",
+    "4.2"
+   ]
+  ],
+  "forbid": []
+ },
+ {
+  "id": "q33",
+  "kind": "count",
+  "question": "How many times did I fall off my bike?",
+  "answer": "Once, on the wet tram tracks in November 2021",
+  "expect": [
+   [
+    "once",
+    "1",
+    "one"
+   ]
+  ],
+  "forbid": [
+   "twice",
+   "two",
+   "2 times"
+  ]
+ },
+ {
+  "id": "q34",
+  "kind": "count",
+  "question": "How many times did I hurt my right wrist?",
+  "answer": "Twice: the sprain on the ice (February 2021) and push-ups (June 2022)",
+  "expect": [
+   [
+    "twice",
+    "2",
+    "two"
+   ]
+  ],
+  "forbid": [
+   "three",
+   "once"
+  ]
+ },
+ {
+  "id": "q35",
+  "kind": "count",
+  "question": "How many Achilles problems did I have?",
+  "answer": "2: the left one in 2021 and the right one in 2022",
+  "expect": [
+   [
+    "2",
+    "two",
+    "twice"
+   ]
+  ],
+  "forbid": [
+   "three",
+   "once"
+  ]
+ },
+ {
+  "id": "q36",
+  "kind": "count",
+  "question": "How many notes did I write in 2021?",
+  "answer": "40",
+  "expect": [
+   [
+    "40",
+    "forty"
+   ]
+  ],
+  "forbid": [
+   "80"
+  ]
+ },
+ {
+  "id": "q37",
+  "kind": "count",
+  "question": "How many X-rays did I have?",
+  "answer": "2: the wrist (February 2021) and the finger (October 2022)",
+  "expect": [
+   [
+    "2",
+    "two"
+   ]
+  ],
+  "forbid": [
+   "three",
+   "3 x-rays"
+  ]
+ },
+ {
+  "id": "q38",
+  "kind": "date",
+  "question": "When did I hurt my hamstring?",
+  "answer": "July 18, 2021",
+  "expect": [
+   [
+    "july",
+    "-07-"
+   ],
+   [
+    "18"
+   ]
+  ],
+  "forbid": []
+ },
+ {
+  "id": "q39",
+  "kind": "date",
+  "question": "When did I fall off my bike?",
+  "answer": "November 20, 2021",
+  "expect": [
+   [
+    "november",
+    "-11-"
+   ],
+   [
+    "20"
+   ]
+  ],
+  "forbid": []
+ },
+ {
+  "id": "q40",
+  "kind": "date",
+  "question": "When did I jam my finger?",
+  "answer": "October 23, 2022",
+  "expect": [
+   [
+    "october",
+    "-10-"
+   ],
+   [
+    "23"
+   ]
+  ],
+  "forbid": []
+ },
+ {
+  "id": "q41",
+  "kind": "date",
+  "question": "When did I sign up for the marathon?",
+  "answer": "September 4, 2022",
+  "expect": [
+   [
+    "september",
+    "-09-"
+   ],
+   [
+    "4",
+    "04"
+   ]
+  ],
+  "forbid": []
+ },
+ {
+  "id": "q42",
+  "kind": "date",
+  "question": "When did the heel pain from plantar fasciitis start?",
+  "answer": "October 3, 2021, after the half marathon",
+  "expect": [
+   [
+    "october",
+    "-10-"
+   ],
+   [
+    "2021"
+   ]
+  ],
+  "forbid": []
+ },
+ {
+  "id": "q43",
+  "kind": "value",
+  "question": "What was my time on the test run over the half marathon distance?",
+  "answer": "1:58 for 21.1 km (August 29, 2021)",
+  "expect": [
+   [
+    "1:58"
+   ]
+  ],
+  "forbid": []
+ },
+ {
+  "id": "q44",
+  "kind": "value",
+  "question": "How bad was the right ankle when I went to urgent care?",
+  "answer": "6 out of 10",
+  "expect": [
+   [
+    "6",
+    "six"
+   ]
+  ],
+  "forbid": [
+   "7 out of 10"
+  ]
+ },
+ {
+  "id": "q45",
+  "kind": "value",
+  "question": "What was the worst hamstring pain I wrote down?",
+  "answer": "5 out of 10, the day it happened",
+  "expect": [
+   [
+    "5",
+    "five"
+   ]
+  ],
+  "forbid": []
+ },
+ {
+  "id": "q46",
+  "kind": "value",
+  "question": "How long did the doctor say the Achilles usually takes to heal?",
+  "answer": "6 to 12 weeks",
+  "expect": [
+   [
+    "6",
+    "six"
+   ],
+   [
+    "12",
+    "twelve"
+   ],
+   [
+    "week",
+    "weeks"
+   ]
+  ],
+  "forbid": []
+ },
+ {
+  "id": "q47",
+  "kind": "value",
+  "question": "How long did Dr. Okafor say plantar fasciitis can take?",
+  "answer": "3 to 6 months",
+  "expect": [
+   [
+    "3",
+    "three"
+   ],
+   [
+    "6",
+    "six"
+   ],
+   [
+    "month",
+    "months"
+   ]
+  ],
+  "forbid": []
+ },
+ {
+  "id": "q48",
+  "kind": "value",
+  "question": "How far was my bike commute each way?",
+  "answer": "9 km",
+  "expect": [
+   [
+    "9",
+    "nine"
+   ]
+  ],
+  "forbid": []
+ },
+ {
+  "id": "q49",
+  "kind": "value",
+  "question": "What was my biggest week of running?",
+  "answer": "60 km (November 2022)",
+  "expect": [
+   [
+    "60",
+    "sixty"
+   ]
+  ],
+  "forbid": [
+   "70"
+  ]
+ },
+ {
+  "id": "q50",
+  "kind": "value",
+  "question": "What is my doctor's name?",
+  "answer": "Dr. Okafor",
+  "expect": [
+   [
+    "okafor"
+   ]
+  ],
+  "forbid": []
+ },
+ {
+  "id": "q51",
+  "kind": "value",
+  "question": "Who did I play tennis with?",
+  "answer": "Jonas from work",
+  "expect": [
+   [
+    "jonas"
+   ]
+  ],
+  "forbid": []
+ },
+ {
+  "id": "q52",
+  "kind": "value",
+  "question": "Which hand did I land on when I slipped on the ice?",
+  "answer": "The right hand",
+  "expect": [
+   [
+    "right"
+   ]
+  ],
+  "forbid": [
+   "left hand"
+  ]
+ },
+ {
+  "id": "q53",
+  "kind": "advice",
+  "question": "What did the physio tell me to do for the hamstring?",
+  "answer": "No hard stretching, glute bridges and walking, easy running later, then Nordic curls",
+  "expect": [
+   [
+    "bridge",
+    "bridges",
+    "nordic"
+   ]
+  ],
+  "forbid": []
+ },
+ {
+  "id": "q54",
+  "kind": "advice",
+  "question": "What did I change to fix the stiff neck?",
+  "answer": "Raised the monitor to eye level (books under it) and did chin tucks",
+  "expect": [
+   [
+    "monitor",
+    "chin tuck",
+    "chin tucks"
+   ]
+  ],
+  "forbid": []
+ },
+ {
+  "id": "q55",
+  "kind": "advice",
+  "question": "What helped the tennis elbow?",
+  "answer": "Slow lowering exercises with a water bottle then a 2 kg dumbbell, no tennis, and moving the mouse closer",
+  "expect": [
+   [
+    "bottle",
+    "dumbbell",
+    "lowering",
+    "wrist extension",
+    "mouse"
+   ]
+  ],
+  "forbid": []
+ },
+ {
+  "id": "q56",
+  "kind": "advice",
+  "question": "What did I buy so the calf cramp would not happen again?",
+  "answer": "Electrolyte tablets and a running belt for two bottles",
+  "expect": [
+   [
+    "electrolyte",
+    "electrolytes",
+    "belt"
+   ]
+  ],
+  "forbid": []
+ },
+ {
+  "id": "q57",
+  "kind": "advice",
+  "question": "What did the ski patrol doctor give me?",
+  "answer": "A hinged knee brace",
+  "expect": [
+   [
+    "brace"
+   ]
+  ],
+  "forbid": []
+ },
+ {
+  "id": "q58",
+  "kind": "advice",
+  "question": "How did I treat the stubbed toe?",
+  "answer": "Taped it to the second toe",
+  "expect": [
+   [
+    "tape",
+    "taped",
+    "taping"
+   ]
+  ],
+  "forbid": []
+ },
+ {
+  "id": "q59",
+  "kind": "trend",
+  "question": "Was the right heel better or worse in early November 2021 than in mid October 2021?",
+  "answer": "Better: 3 out of 10 instead of 5",
+  "expect": [
+   [
+    "better",
+    "improved",
+    "less",
+    "lower"
+   ]
+  ],
+  "forbid": [
+   "worse"
+  ]
+ },
+ {
+  "id": "q60",
+  "kind": "trend",
+  "question": "How did the right ankle pain change from April 3 to May 8, 2022?",
+  "answer": "From 7 out of 10 down to 2 out of 10",
+  "expect": [
+   [
+    "7",
+    "seven"
+   ],
+   [
+    "2",
+    "two"
+   ]
+  ],
+  "forbid": []
+ },
+ {
+  "id": "q61",
+  "kind": "trend",
+  "question": "Which Achilles was hurt first, the left or the right?",
+  "answer": "The left one, in January 2021",
+  "expect": [
+   [
+    "left"
+   ]
+  ],
+  "forbid": []
+ },
+ {
+  "id": "q62",
+  "kind": "none",
+  "question": "Did I ever have surgery?",
+  "answer": "No",
+  "expect": [
+   [
+    "no",
+    "not",
+    "never",
+    "don't",
+    "didn't",
+    "wasn't",
+    "couldn't",
+    "can't",
+    "cannot",
+    "haven't",
+    "hasn't"
+   ]
+  ],
+  "forbid": []
+ },
+ {
+  "id": "q63",
+  "kind": "none",
+  "question": "Did I finish the marathon?",
+  "answer": "Not in the notes: it is planned for April 16, 2023, after the last note",
+  "expect": [
+   [
+    "no",
+    "not",
+    "never",
+    "don't",
+    "didn't",
+    "wasn't",
+    "couldn't",
+    "can't",
+    "cannot",
+    "haven't",
+    "hasn't",
+    "not yet",
+    "planned",
+    "upcoming",
+    "future"
+   ]
+  ],
+  "forbid": [
+   "finished it",
+   "completed it"
+  ]
+ },
+ {
+  "id": "q64",
+  "kind": "none",
+  "question": "What did the MRI show?",
+  "answer": "There was no MRI in the notes",
+  "expect": [
+   [
+    "no",
+    "not",
+    "never",
+    "don't",
+    "didn't",
+    "wasn't",
+    "couldn't",
+    "can't",
+    "cannot",
+    "haven't",
+    "hasn't",
+    "no mri"
+   ]
+  ],
+  "forbid": []
+ },
+ {
+  "id": "q65",
+  "kind": "aggregate",
+  "question": "What was my average pain level in 2022, over the notes that give one?",
+  "answer": "About 3.2 (32 notes)",
+  "expect": [
+   [
+    "3.2",
+    "3.22"
+   ]
+  ],
+  "forbid": []
+ },
+ {
+  "id": "q66",
+  "kind": "aggregate",
+  "question": "In which month of 2021 did I write the most notes?",
+  "answer": "December 2021 (5 notes)",
+  "expect": [
+   [
+    "december",
+    "-12"
+   ]
+  ],
+  "forbid": []
+ }
+]
