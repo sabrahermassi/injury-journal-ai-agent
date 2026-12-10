@@ -48,9 +48,9 @@ SYSTEM_PROMPT = (
     "and use the previous result in the next call. "
     "You may call tools several times, one after another, until you have what you need. "
     "Then answer in one or two full sentences. "
-    "Earlier messages of this conversation come before the new question. If the user asks about something "
-    "they said earlier (their name, a body part, a date), answer from those messages without calling a tool. "
-    "Answer only the newest question."
+    "Earlier messages of this conversation come before the new question. Questions about the user or about "
+    "this conversation (their name, what they told you, what you said) are answered from the conversation: "
+    "do not call a tool for them. Answer only the newest question."
 )
 GAVE_UP = "I couldn't finish this within my limits. Try a simpler or more specific question."
 EMPTY_NUDGE = "Your reply was empty. Call a tool or give your answer."

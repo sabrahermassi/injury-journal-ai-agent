@@ -27,7 +27,7 @@ def chat_once(question: str, memory: Memory, ask_fn: Ask = ask) -> AgentResult:
 
 def describe(memory: Memory) -> str:
     words = len(memory.summary.split())
-    return f"memory: {len(memory.recent)} recent messages, summary {words} words"
+    return f"memory: {len(memory.recent)} recent, {len(memory.said_earlier)} earlier lines, summary {words} words"
 
 
 def main(read: Callable[[str], str] = input, ask_fn: Ask = ask) -> None:
@@ -38,6 +38,8 @@ def main(read: Callable[[str], str] = input, ask_fn: Ask = ask) -> None:
         if not question:
             return
         if question == "/memory":
+            lines = [f"  - {line}" for line in memory.said_earlier] or ["  (none yet)"]
+            print("You said earlier:", *lines, sep="\n")
             print(f"Summary: {memory.summary or '(none yet)'}")
             print(f"Recent messages: {len(memory.recent)}")
             continue

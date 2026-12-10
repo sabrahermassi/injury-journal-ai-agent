@@ -9,9 +9,9 @@ from ollama import Message
 from app.assistant import chat
 from app.assistant.agent import AgentResult
 from app.assistant.memory import (
+    MAX_SAID_EARLIER,
     MAX_SUMMARY_CHARS,
     RECENT_MESSAGES,
-    SUMMARY_PREFIX,
     Memory,
     summarize_with_model,
 )
@@ -53,7 +53,13 @@ def test_overflow_folds_the_oldest_exchange_into_the_summary() -> None:
     assert summarizer.calls == [("", [{"role": "user", "content": "q1"}, {"role": "assistant", "content": "a1"}])]
     assert memory.summary == "summary 1"
     assert [m["content"] for m in memory.recent] == ["q2", "a2", "q3", "a3", "q4", "a4"]
-    assert memory.context()[0] == {"role": "system", "content": SUMMARY_PREFIX + "summary 1"}
+    assert memory.said_earlier == ["q1"]
+    assert memory.context()[0] == {
+        "role": "system",
+        "content": "Earlier in this conversation the user said, in their own words:\n- q1\n\n"
+        "Summary of your earlier answers: summary 1",
+    }
+    assert memory.context()[1:] == memory.recent
 
 
 def test_the_summary_rolls_forward() -> None:
@@ -73,10 +79,24 @@ def test_a_failed_summary_keeps_the_chat_going(caplog: pytest.LogCaptureFixture)
     fill(memory, 4)
 
     assert memory.summary == ""
+    assert memory.said_earlier == ["q1"]  # the user's words survive a failed summary
     assert len(memory.recent) == RECENT_MESSAGES
     assert "ConnectionError" in caplog.text
     assert "secret note text" not in caplog.text  # never log content
     assert "q1" not in caplog.text
+
+
+def test_older_user_lines_are_capped_and_cut() -> None:
+    memory = Memory(summarize=FakeSummarizer())
+    memory.add("x" * 1000, "a0")
+    fill(memory, MAX_SAID_EARLIER + 3)
+
+    assert len(memory.said_earlier) == MAX_SAID_EARLIER
+    assert memory.said_earlier[-1] == f"q{MAX_SAID_EARLIER}"  # newest kept, oldest dropped
+    long_line = Memory(summarize=FakeSummarizer())
+    long_line.add("x" * 1000, "a")
+    fill(long_line, 3)
+    assert long_line.said_earlier == ["x" * 300]
 
 
 class FakeChat:
@@ -98,6 +118,11 @@ def test_summarize_with_model_sends_summary_and_old_messages_without_tools() -> 
     assert model.tools is None
     assert "earlier" in model.sent[1]["content"]
     assert "user: q1\nassistant: a1" in model.sent[1]["content"]
+
+
+def test_summarize_with_model_strips_a_summary_heading() -> None:
+    assert summarize_with_model("", [], chat=FakeChat("Summary so far: the knee answer.")) == "the knee answer."
+    assert summarize_with_model("", [], chat=FakeChat("Updated summary: x")) == "x"
 
 
 def test_summarize_with_model_cuts_long_summaries_and_rejects_empty_ones() -> None:
@@ -125,5 +150,6 @@ def test_chat_main_runs_until_an_empty_line(capsys: pytest.CaptureFixture[str]) 
 
     out = capsys.readouterr().out
     assert "Assistant: answer to hello (saw 0)" in out
-    assert "memory: 2 recent messages" in out
+    assert "memory: 2 recent, 0 earlier lines" in out
+    assert "You said earlier:\n  (none yet)" in out
     assert "Recent messages: 2" in out
