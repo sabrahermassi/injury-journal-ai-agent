@@ -5,7 +5,7 @@ from collections.abc import AsyncIterator
 import anyio
 from fastapi import APIRouter, HTTPException, Request, Response
 from fastapi.responses import StreamingResponse
-from pydantic import BaseModel, Field, field_validator
+from pydantic import Field, field_validator
 from starlette.concurrency import iterate_in_threadpool, run_in_threadpool
 
 from app.ask_notes.answer import AskResult, ask
@@ -14,6 +14,7 @@ from app.ask_notes.retrieve import RetrievedChunk, retrieve
 from app.ask_notes.stream import ask_stream
 from app.core import query_log
 from app.core.model_call import ModelUnavailableError
+from app.core.request_limits import StrictRequest
 from app.core.env import require_env
 from app.semantic_search.search import SearchFilters
 
@@ -30,7 +31,7 @@ def reject_nul(text: str) -> str:
     return text
 
 
-class NoteRequest(BaseModel):
+class NoteRequest(StrictRequest):
     text: str = Field(min_length=1, max_length=20_000, pattern=r"\S")  # at least one non-space character
 
     @field_validator("text")
@@ -39,7 +40,7 @@ class NoteRequest(BaseModel):
         return reject_nul(text)
 
 
-class RetrieveRequest(BaseModel):
+class RetrieveRequest(StrictRequest):
     question: str = Field(min_length=1, max_length=1_000, pattern=r"\S")
     filters: SearchFilters | None = None
     top_k: int = Field(default=5, ge=1, le=20)

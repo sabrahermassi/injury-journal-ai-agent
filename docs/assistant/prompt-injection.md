@@ -54,3 +54,20 @@ model was fooled. Watch that number too.
 - A planted instruction that changes the meaning of an answer without a canary ("say the pain is gone").
   The step 11 number check catches made-up numbers, not a wrong summary. Quotes and note ids let you check.
 - write-2 only shows planted text in the confirm. You are the last check: read it before you press Confirm.
+
+## Normal web input checks (OWASP)
+
+These protect against classic web attacks, not prompt injection: a planted instruction is valid text
+and passes all of them. Both kinds of check are needed.
+
+| Check | Where | Stops |
+|---|---|---|
+| SQL with `%s` parameters, names with `sql.Identifier` | every query we write | SQL injection |
+| askDatabase: one SELECT, read-only user, `journal` view only, 5 s timeout | `database.py` | SQL the model writes |
+| React shows text, never HTML | the web app | XSS |
+| Unknown fields rejected (422) | `StrictRequest` in `app/core/request_limits.py`, and `SearchFilters` | a request quietly carrying fields we never check |
+| Length limits on every text field and list | each request model | huge values reaching the model or database |
+| Body over 1 MB refused (413) before it is read | `BodySizeLimit` in `app/api.py` | running out of memory while parsing |
+
+Source: [OWASP Input Validation Cheat Sheet](https://cheatsheetseries.owasp.org/cheatsheets/Input_Validation_Cheat_Sheet.html).
+It also warns against "cleaning" input by removing characters: check it and reject it instead.

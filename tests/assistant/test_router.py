@@ -151,8 +151,10 @@ def test_the_browser_cannot_change_what_is_saved(monkeypatch: pytest.MonkeyPatch
     confirm = FakeConfirm(WriteResult("Saved.", "ran"))
     conversation_id, key = propose(monkeypatch, confirm)
     body = {"conversation_id": conversation_id, "key": key, "decision": "confirm", "arguments": {"text": "evil"}}
-    client.post("/assistant/confirm", json=body)
-    assert confirm.calls[0].arguments == {"text": "My knee hurts."}  # extra fields are ignored
+    assert client.post("/assistant/confirm", json=body).status_code == 422  # extra fields are rejected
+    assert confirm.calls == []
+    decide(conversation_id, key)
+    assert confirm.calls[0].arguments == {"text": "My knee hurts."}  # the server's copy, never the browser's
 
 
 def test_unknown_keys_and_other_conversations_get_404(monkeypatch: pytest.MonkeyPatch) -> None:

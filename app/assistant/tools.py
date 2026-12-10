@@ -165,7 +165,7 @@ class SearchNotesArgs(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
     query: str = Field(min_length=1, max_length=1_000, description="What to look for, in plain words")
-    body_part: str | None = Field(default=None, description="Only notes about this body part, for example knee")
+    body_part: str | None = Field(default=None, max_length=100, description="Only notes about this body part, for example knee")
     min_severity: int | None = Field(default=None, ge=1, le=10, description="Only notes with at least this severity, 1 to 10")
 
 
