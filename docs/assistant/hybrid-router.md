@@ -11,13 +11,12 @@ Code: `app/assistant/hybrid.py`. Tests: `tests/assistant/test_hybrid.py`.
 
 ```mermaid
 flowchart TB
-    Q["Question"] --> R{"Code rules:<br/>write, arithmetic, counting,<br/>several requests, follow-up?"}
-    R -->|yes| A["Agent (as before)"]
-    R -->|no| E["Hide the body part, embed,<br/>cosine with example questions"]
-    E --> C{"Best match searchNotes or askNotes,<br/>score ≥ MIN_SCORE,<br/>margin ≥ MIN_MARGIN?"}
-    C -->|no| A
-    C -->|yes| T["Run that tool directly<br/>0 LLM calls to choose"]
-    T -->|tool failed| A
+    Q["Question"] --> R["Code rules"]
+    R -->|"write, math, counting,<br/>several asks, follow-up"| A["Agent,<br/>as before"]
+    R -->|"none match"| E["Embeddings"]
+    E -->|"not sure"| A
+    E -->|"sure"| T["Run searchNotes<br/>or askNotes directly"]
+    T -->|"tool failed"| A
 ```
 
 1. **Code rules, first.** A write ("save", "remember", "log"...), arithmetic, counting ("how many",
