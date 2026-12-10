@@ -1,7 +1,8 @@
 import itertools
-from collections.abc import Generator, Iterator
+from collections.abc import Generator, Iterator, Mapping, Sequence
+from typing import Any
 
-from ollama import ChatResponse, Client
+from ollama import ChatResponse, Client, Message
 
 from app.core import model_call, query_log
 from app.core.env import require_env
@@ -20,6 +21,28 @@ def chat(messages: list[dict[str, str]], model: str | None = None) -> str:
     )
     query_log.add_tokens(response.prompt_eval_count, response.eval_count)
     return response.message.content or ""
+
+
+def chat_with_tools(
+    messages: Sequence[Mapping[str, Any]], tools: Sequence[Mapping[str, Any]] | None, model: str | None = None
+) -> Message:
+    """One model turn that may ask for tools. Returns the whole message: text and/or tool_calls.
+
+    No format="json" here: it forces a JSON text reply, which stops the model from calling tools.
+    tools=None means the model can only answer in text.
+    """
+    client = Client(host=require_env("OLLAMA_URL"), timeout=model_call.TIMEOUT_SECONDS)
+    response = model_call.call_model(
+        lambda: client.chat(
+            model=model or require_env("LLM_MODEL"),
+            messages=messages,
+            tools=tools,
+            options={"temperature": 0},
+        ),
+        "language",
+    )
+    query_log.add_tokens(response.prompt_eval_count, response.eval_count)
+    return response.message
 
 
 def chat_stream(messages: list[dict[str, str]], model: str | None = None) -> Generator[str, None, None]:
