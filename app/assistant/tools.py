@@ -334,6 +334,31 @@ ASK_DATABASE = Tool(
 )
 
 
+# ---------- tool 7: askUser, a clarifying question (step 10) ----------
+# Never run by the registry: the agent loop stops on it and the user's reply resumes the run.
+
+
+class AskUserArgs(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    question: str = Field(min_length=1, max_length=300, pattern=r"\S", description="One short question for the user")
+
+
+def never_run(args: AskUserArgs) -> str:
+    raise RuntimeError("askUser is handled by the agent loop, never run as a tool")
+
+
+ASK_USER = Tool(
+    name="askUser",
+    description=(
+        "Ask the user one short question when their request is missing something you need and no tool can "
+        "find it, for example which injury they mean or what a note should say. The user's answer comes back "
+        "as this tool's result. Do not use it when a tool can find the answer."
+    ),
+    args_model=AskUserArgs,
+    run=never_run,
+)
+
+
 def default_registry() -> ToolRegistry:
     """The registry the assistant uses."""
     registry = ToolRegistry()
@@ -343,6 +368,7 @@ def default_registry() -> ToolRegistry:
     registry.register(ADD_NOTE)
     registry.register(REMEMBER_FACT)
     registry.register(ASK_DATABASE)
+    registry.register(ASK_USER)
     return registry
 
 

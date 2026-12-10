@@ -14,8 +14,8 @@ from app.assistant.tools import (
 )
 
 
-def test_default_registry_has_the_six_tools() -> None:
-    names = ["addNote", "askDatabase", "askNotes", "calculator", "rememberFact", "searchNotes"]
+def test_default_registry_has_the_seven_tools() -> None:
+    names = ["addNote", "askDatabase", "askNotes", "askUser", "calculator", "rememberFact", "searchNotes"]
     assert default_registry().names() == names
 
 

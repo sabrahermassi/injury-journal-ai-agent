@@ -7,7 +7,7 @@ import pytest
 from ollama import Message
 
 from app.assistant import chat, facts
-from app.assistant.agent import AgentResult, PendingWrite
+from app.assistant.agent import AgentResult, PausedRun, PendingWrite
 from app.assistant.memory import (
     MAX_SAID_EARLIER,
     MAX_SUMMARY_CHARS,
@@ -342,3 +342,23 @@ def test_a_cancelled_query_says_not_run() -> None:
 
     _, answer = chat.chat_once("count", Memory(), propose_query, read=read, confirm=FakeConfirm())
     assert answer == chat.NOT_RUN and prompts == ["Run it? (y/n): "]
+
+
+def test_the_cli_answer_to_a_question_resumes_the_run(capsys: pytest.CaptureFixture[str]) -> None:
+    """Step 10: the agent asks, the next line typed is the answer, and the same run goes on."""
+    paused = PausedRun("How bad was it?", [], 1)
+    resumed: list[tuple[str, PausedRun]] = []
+
+    def ask_once(question: str, memory: Memory) -> AgentResult:
+        return AgentResult("Which injury do you mean?", "needs_clarification", 1, paused=paused)
+
+    def resume(reply: str, run: PausedRun) -> AgentResult:
+        resumed.append((reply, run))
+        return AgentResult("Your knee was 6/10.", "answered", 1)
+
+    lines = iter(["How bad was it?", "My knee", ""])
+    chat.main(read=lambda prompt: next(lines), ask_fn=ask_once, resume_fn=resume)
+
+    out = capsys.readouterr().out
+    assert "Assistant: Which injury do you mean?" in out and "Assistant: Your knee was 6/10." in out
+    assert resumed == [("My knee", paused)]

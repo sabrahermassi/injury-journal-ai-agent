@@ -66,11 +66,17 @@ def for_trace(event: Event) -> Event:
 
 
 def answer(question: str, conversation: Conversation, emit: Any) -> AgentResult:
-    """Run the agent with this conversation's memory. A proposed write is kept until the user decides."""
+    """Run the agent with this conversation's memory. A proposed write is kept until the user decides.
+    If the agent asked a clarifying question last time, this message is the answer: that run goes on."""
     with conversation.lock:
-        history = conversation.memory.context(recall(question))
-    result = run_agent(question, history=history, on_event=emit)
-    if result.pending is not None:
+        paused, conversation.paused = conversation.paused, None
+        history = [] if paused else conversation.memory.context(recall(question))
+    result = run_agent(question, history=history, on_event=emit, resume=paused)
+    if result.paused is not None:
+        with conversation.lock:
+            conversation.paused = result.paused
+            conversation.memory.add(question, result.answer)
+    elif result.pending is not None:
         conversation.proposals[result.pending.key] = Proposal(result.pending, question)
     else:
         with conversation.lock:

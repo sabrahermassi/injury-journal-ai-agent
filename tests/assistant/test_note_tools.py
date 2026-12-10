@@ -123,9 +123,9 @@ def test_ask_notes_rejects_an_empty_question(asked: list[str]) -> None:
     assert asked == []
 
 
-def test_the_model_sees_six_tools_with_clear_jobs() -> None:
+def test_the_model_sees_seven_tools_with_clear_jobs() -> None:
     descriptions = {s["function"]["name"]: s["function"]["description"] for s in default_registry().schemas()}
-    assert set(descriptions) == {"calculator", "searchNotes", "askNotes", "addNote", "rememberFact", "askDatabase"}
+    assert set(descriptions) == {"calculator", "searchNotes", "askNotes", "addNote", "rememberFact", "askDatabase", "askUser"}
     assert "counting" in descriptions["askDatabase"] and "journal(" in descriptions["askDatabase"]
     assert "Not for injury notes" in descriptions["rememberFact"]
     assert "only when the user asks" in descriptions["addNote"] and "until the user confirms" in descriptions["addNote"]

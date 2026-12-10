@@ -229,7 +229,7 @@ def test_an_unknown_tool_lists_the_real_ones() -> None:
     (step,) = result.steps
     assert step.status == "error"
     assert "Unknown tool 'deleteNotes'" in step.result
-    assert "addNote, askDatabase, askNotes, calculator, rememberFact, searchNotes" in step.result
+    assert "addNote, askDatabase, askNotes, askUser, calculator, rememberFact, searchNotes" in step.result
 
 
 def test_a_failing_tool_reports_the_error() -> None:
@@ -444,3 +444,46 @@ def test_an_unsure_query_waits_for_the_user_and_shows_the_sql() -> None:
     assert result.pending is not None and result.pending.writes is False
     assert result.answer == ("I'm not sure this query answers your question:\nSELECT count(*) FROM journal\n"
                              "It only reads. Confirm to run it.")
+
+
+def test_ask_user_pauses_and_the_reply_resumes_the_same_run() -> None:
+    """Step 10: a missing detail is asked, not guessed. The reply goes on from where the run stopped."""
+    model = FakeModel(tool_call("askUser", question="Which injury do you mean?"))
+    first = run_agent("How bad was it?", chat=model)
+
+    assert first.stop_reason == "needs_clarification" and first.answer == "Which injury do you mean?"
+    assert first.paused is not None and first.paused.asked == 1 and first.pending is None
+
+    model = FakeModel(text("Your knee was 6/10 at worst."))
+    second = run_agent("My knee", chat=model, resume=first.paused)
+    sent = model.calls[0][0]
+    assert sent[:len(first.messages)] == first.messages  # same run: the first question and the askUser call
+    assert sent[-1] == {"role": "tool", "tool_name": "askUser", "content": "The user answered: My knee"}
+    assert second.stop_reason == "answered" and second.paused is None
+
+
+def test_at_most_two_clarifying_questions() -> None:
+    paused = run_agent("How bad?", chat=FakeModel(tool_call("askUser", question="Which injury?"))).paused
+    assert paused is not None
+    paused = run_agent("The leg", chat=FakeModel(tool_call("askUser", question="Which leg?")), resume=paused).paused
+    assert paused is not None and paused.asked == 2
+
+    model = FakeModel(tool_call("askUser", question="Which day?"), text("Your left knee was 6/10."))
+    result = run_agent("Left", chat=model, resume=paused)
+    assert result.stop_reason == "answered" and result.paused is None
+    assert result.steps[0].status == "error" and "Do not ask again" in result.steps[0].result
+
+
+def test_the_write_check_sees_the_whole_run() -> None:
+    """'Save a note' -> 'what should it say?' -> 'knee sore': the save was asked for in the first message."""
+    paused = run_agent("Save a note", chat=FakeModel(tool_call("askUser", question="What should it say?"))).paused
+    assert paused is not None
+    result = run_agent("knee sore today", chat=FakeModel(tool_call("addNote", text="Knee sore today.")), resume=paused)
+    assert result.stop_reason == "needs_confirmation" and result.pending is not None
+
+
+def test_a_bad_ask_user_call_goes_back_to_the_model() -> None:
+    model = FakeModel(tool_call("askUser", question="   "), text("Which injury do you mean?"))
+    result = run_agent("How bad was it?", chat=model)
+    assert result.steps[0].status == "error" and result.paused is None
+    assert result.stop_reason == "answered"

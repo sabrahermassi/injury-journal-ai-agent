@@ -10,7 +10,7 @@ from fastapi.testclient import TestClient
 
 from app.api import app
 from app.assistant import router as assistant_router
-from app.assistant.agent import AgentResult, EventFn, PendingWrite, ToolStep
+from app.assistant.agent import AgentResult, EventFn, PausedRun, PendingWrite, ToolStep
 from app.assistant import chat as chat_module
 from app.assistant.chat import LEFT_PENDING, NOT_SAVED
 from app.assistant.conversations import Conversations
@@ -28,7 +28,8 @@ class FakeAgent:
         self.propose, self.fail, self.result_text = propose, fail, result_text
         self.histories: list[list[dict[str, Any]]] = []
 
-    def __call__(self, question: str, *, history: Sequence[Mapping[str, Any]], on_event: EventFn) -> AgentResult:
+    def __call__(self, question: str, *, history: Sequence[Mapping[str, Any]], on_event: EventFn,
+                 resume: PausedRun | None = None) -> AgentResult:
         self.histories.append([dict(m) for m in history])
         if self.fail:
             raise self.fail
@@ -201,7 +202,8 @@ def test_only_the_newest_conversations_are_kept() -> None:
 
 def test_cancelling_an_unsure_query_says_not_run(monkeypatch: pytest.MonkeyPatch) -> None:
     class QueryAgent(FakeAgent):
-        def __call__(self, question: str, *, history: Sequence[Mapping[str, Any]], on_event: EventFn) -> AgentResult:
+        def __call__(self, question: str, *, history: Sequence[Mapping[str, Any]], on_event: EventFn,
+                 resume: PausedRun | None = None) -> AgentResult:
             pending = PendingWrite("askDatabase", {"sql": "SELECT 1", "confidence": "low"}, str(uuid.uuid4()), writes=False)
             return AgentResult("I'm not sure.", "needs_confirmation", 1, pending=pending)
 
@@ -209,3 +211,27 @@ def test_cancelling_an_unsure_query_says_not_run(monkeypatch: pytest.MonkeyPatch
     conversation_id = str(uuid.uuid4())
     key = ask("How bad was it?", conversation_id)[-1]["pending"]["key"]
     assert decide(conversation_id, key, "cancel").json() == {"message": chat_module.NOT_RUN, "outcome": "cancelled"}
+
+
+def test_a_clarifying_question_then_the_reply_resumes_the_run(monkeypatch: pytest.MonkeyPatch) -> None:
+    """Step 10: the next message in the conversation answers the question and goes on with the same run."""
+    paused = PausedRun("How bad was it?", [{"role": "user", "content": "How bad was it?"}], 1)
+    resumed: list[PausedRun | None] = []
+
+    def agent(question: str, *, history: Sequence[Mapping[str, Any]], on_event: EventFn,
+              resume: PausedRun | None = None) -> AgentResult:
+        resumed.append(resume)
+        if resume is None:
+            return AgentResult("Which injury do you mean?", "needs_clarification", 1, paused=paused)
+        return AgentResult("Your knee was 6/10.", "answered", 1)
+
+    monkeypatch.setattr(assistant_router, "run_agent", agent)
+    conversation_id = str(uuid.uuid4())
+    first = ask("How bad was it?", conversation_id)[-1]
+    second = ask("My knee", conversation_id)[-1]
+    third = ask("Thanks", conversation_id)[-1]
+
+    assert (first["stop_reason"], first["answer"]) == ("needs_clarification", "Which injury do you mean?")
+    assert second["answer"] == "Your knee was 6/10."
+    assert resumed == [None, paused, None]  # only the message right after the question resumes
+    assert third["stop_reason"] == "needs_clarification"

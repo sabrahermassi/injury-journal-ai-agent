@@ -26,6 +26,7 @@ type Turn = {
 const STOP_LABELS: Record<DoneEvent["stop_reason"], string> = {
   answered: "answered",
   needs_confirmation: "waiting for your confirm",
+  needs_clarification: "waiting for your answer: type it below",
   max_steps: "stopped: step limit",
   time_budget: "stopped: time limit",
   empty_reply: "stopped: empty reply",
