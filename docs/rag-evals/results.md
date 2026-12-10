@@ -145,11 +145,17 @@ On the chosen pipeline (weighted 0.7 + MiniLM):
 uv run --env-file .env python -m app.rag_evals.compare --modes weighted-0.7+minilm weighted-0.7+rewrite+minilm weighted-0.7+multi-query+minilm weighted-0.7+hyde+minilm --save rewriting-minilm
 ```
 
-| Mode                          | Hit@5 | Recall@5 | MRR | Avg ms |
-| ----------------------------- | ----- | -------- | --- | ------ |
-| Weighted 0.7 + MiniLM         |       |          |     |        |
-| + rewrite                     |       |          |     |        |
-| + multi-query                 |       |          |     |        |
-| + HyDE                        |       |          |     |        |
+| Mode                  | Hit@5 | Recall@5 | MRR  | Avg ms | Keyword | Paraphrase | Multi | Filtered |
+| --------------------- | ----- | -------- | ---- | ------ | ------- | ---------- | ----- | -------- |
+| Weighted 0.7 + MiniLM | 99%   | 98%      | 0.81 | 209    | 100%    | 98%        | 100%  | 100%     |
+| + rewrite             | 98%   | 97%      | 0.81 | 406    | 97%     | 98%        | 100%  | 100%     |
+| + multi-query         | 99%   | 98%      | 0.81 | 1026   | 100%    | 98%        | 100%  | 100%     |
+| + HyDE                | 96%   | 96%      | 0.80 | 1044   | 97%     | 95%        | 100%  | 100%     |
 
-Kept on the chosen pipeline: ____ (or none), because ____.
+Kept on the chosen pipeline: **none**, because no technique found more questions, and each one adds an LLM call before every search.
+
+- **Rewrite**: 78 of 80 against 79, about 0.2 s slower. It lost a keyword question (keyword 97% against 100%): the rewritten query dropped an exact word the note used.
+- **Multi-query**: same 79 of 80 and the same MRR, about 0.8 s slower. Four searches found nothing the first one missed.
+- **HyDE**: 77 of 80, the worst, about 0.8 s slower. The made-up note pulls the search toward invented details, and it lost keyword and paraphrase questions.
+- Why nothing helped here: the pipeline already found 79 of 80, so there was almost nothing left to fix, and the notes are short diary entries in the same words the questions use. These techniques matter more on long documents, where questions and text differ more; test them again there.
+- MiniLM's time (209 ms here, 749 ms in step 8) is lower because the model was already downloaded and cached; step 8's average included the first download and load.
