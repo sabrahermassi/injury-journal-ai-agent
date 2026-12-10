@@ -7,12 +7,13 @@ import {
   type CheckEvent,
   type DoneEvent,
   type ModelCallEvent,
+  type RouteEvent,
   type ToolEvent,
   type TraceEvent,
 } from "./api";
 import "./AssistantPage.css";
 
-type Step = ModelCallEvent | ToolEvent | CheckEvent;
+type Step = ModelCallEvent | ToolEvent | CheckEvent | RouteEvent;
 
 type Turn = {
   question: string;
@@ -51,7 +52,7 @@ export default function AssistantPage() {
   }
 
   function handleEvent(index: number, event: TraceEvent) {
-    if (event.type === "model_call" || event.type === "tool" || event.type === "check") update(index, (turn) => ({ steps: [...turn.steps, event] }));
+    if (event.type === "model_call" || event.type === "tool" || event.type === "check" || event.type === "route") update(index, (turn) => ({ steps: [...turn.steps, event] }));
     if (event.type === "done") update(index, { done: event });
     if (event.type === "error") update(index, { error: event.message });
   }
@@ -183,6 +184,15 @@ export default function AssistantPage() {
 }
 
 function TraceRow({ step }: { step: Step }) {
+  if (step.type === "route") {
+    const to = step.route === "agent" ? "sent to the agent" : `ran ${step.route} directly, no LLM call`;
+    return (
+      <li className="step route">
+        <span className="kind">router</span> {to} ({step.reason})
+        <span className="time">{step.seconds.toFixed(2)} s</span>
+      </li>
+    );
+  }
   if (step.type === "model_call") {
     const chose = step.tools.length ? `chose ${step.tools.join(", ")}` : "wrote the answer";
     return (

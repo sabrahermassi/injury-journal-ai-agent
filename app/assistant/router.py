@@ -12,6 +12,7 @@ runs it once (step 7). Tool results can hold note text: they go to the user's ow
 import asyncio
 import json
 import logging
+import os
 import time
 from collections.abc import AsyncIterator
 from typing import Any, Literal
@@ -26,6 +27,7 @@ from app.ask_notes.router import reject_nul
 from app.assistant.agent import AgentResult, Event, run_agent, still_waiting
 from app.assistant.chat import LEFT_PENDING, NOT_RUN, NOT_SAVED, recall
 from app.assistant.conversations import Conversation, Conversations, Proposal
+from app.assistant.hybrid import run_hybrid
 from app.assistant.writes import confirm_write
 from app.core.model_call import ModelUnavailableError
 from app.core.request_limits import StrictRequest
@@ -66,6 +68,11 @@ def for_trace(event: Event) -> Event:
     return event
 
 
+def use_hybrid() -> bool:
+    """Step 14: ASSISTANT_ROUTER=hybrid puts the router in front of the agent. Default: the agent alone."""
+    return os.environ.get("ASSISTANT_ROUTER", "agent").strip().lower() == "hybrid"
+
+
 def answer(question: str, conversation: Conversation, emit: Any) -> AgentResult:
     """Run the agent with this conversation's memory. A proposed write is kept until the user decides.
     If the agent asked a clarifying question last time and this message answers it, that run goes on.
@@ -77,7 +84,12 @@ def answer(question: str, conversation: Conversation, emit: Any) -> AgentResult:
         turn = conversation.turn  # a newer message in this conversation makes this one stale
         history = [] if paused else conversation.memory.context(recall(question))
     try:
-        result = run_agent(question, history=history, on_event=emit, resume=paused)
+        if paused is None and use_hybrid():  # an answer to a clarifying question always goes back to its run
+            routed = run_hybrid(question, history=history, on_event=emit)
+            result, remembered = routed.result, routed.remembered()  # a direct answer: ids only, no note text
+        else:
+            result = run_agent(question, history=history, on_event=emit, resume=paused)
+            remembered = result.answer
     except Exception:
         if paused is not None:  # the run failed, not the user: keep the question so a retry still answers it
             with conversation.lock:
@@ -88,12 +100,12 @@ def answer(question: str, conversation: Conversation, emit: Any) -> AgentResult:
         with conversation.lock:
             if conversation.turn == turn:  # an older run must not overwrite a newer one's question
                 conversation.paused = result.paused
-            conversation.memory.add(question, result.answer)
+            conversation.memory.add(question, remembered)
     elif result.pending is not None:
         conversation.proposals[result.pending.key] = Proposal(result.pending, question)
     else:
         with conversation.lock:
-            conversation.memory.add(question, result.answer)
+            conversation.memory.add(question, remembered)
     return result
 
 

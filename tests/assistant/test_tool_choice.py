@@ -8,7 +8,8 @@ import pytest
 
 from app.assistant import tool_choice
 from app.assistant.agent import AgentResult, PausedRun, PendingWrite, ToolStep
-from app.assistant.tool_choice import Case, Row, is_right, load_cases, run_case, summarize, tools_used
+from app.assistant.hybrid import Decision, HybridResult
+from app.assistant.tool_choice import Case, Row, comparison, is_right, load_cases, results, run_case, summarize, tools_used
 from app.assistant.tools import default_registry
 
 
@@ -154,3 +155,33 @@ def test_a_question_our_code_asked_is_not_counted_as_the_models_choice() -> None
     by_model = AgentResult("Which injury?", "needs_clarification", 1, paused=PausedRun("How bad?", [], 1))
     assert tools_used(by_code) == {"addNote"}
     assert tools_used(by_model) == {"askUser"}
+
+
+# ---------- step 14: the hybrid mode and the comparison ----------
+
+def test_hybrid_mode_records_the_route(monkeypatch: pytest.MonkeyPatch) -> None:
+    def fake_hybrid(question: str) -> HybridResult:
+        result = AgentResult("Found 1 notes", "answered", 0, [step("searchNotes")])
+        return HybridResult(result, Decision("searchNotes", "searchNotes 0.9"))
+
+    monkeypatch.setattr(tool_choice, "run_hybrid", fake_hybrid)
+    monkeypatch.setattr(tool_choice, "run_agent", lambda question: pytest.fail("the router answered"))
+    row = run_case(Case(id="search-x", question="show my notes", expected=["searchNotes"]), hybrid=True)
+    assert (row.right, row.model_calls, row.route) == (True, 0, "searchNotes")
+    saved = results([row], summarize([row]), "hybrid")
+    assert (saved["mode"], saved["direct_routes"]) == ("hybrid", 1)
+
+
+def test_comparison_shows_both_runs_and_the_cases_that_changed() -> None:
+    saved = {"mode": "agent", "right_percent": 78.0, "average_seconds": 2.62, "average_model_calls": 1.98,
+             "cases": [{"id": "search-1", "right": True}, {"id": "multi-1", "right": False}]}
+    now = {"mode": "hybrid", "right_percent": 80.5, "average_seconds": 1.5, "average_model_calls": 1.2,
+           "direct_routes": 12,
+           "cases": [{"id": "search-1", "right": False, "route": "searchNotes"},
+                     {"id": "multi-1", "right": True, "route": "agent"}]}
+    lines = comparison(saved, now)
+    assert "agent" in lines[0] and "hybrid" in lines[0]
+    assert any(line.startswith("average model calls") and "1.98" in line and "1.2" in line for line in lines)
+    assert any("direct routes" in line and "n/a" in line and "12" in line for line in lines)
+    assert "  search-1   now MISSED (route searchNotes)" in lines
+    assert "  multi-1    now right (route agent)" in lines

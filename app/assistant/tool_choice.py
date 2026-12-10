@@ -14,6 +14,12 @@ Prints ids, tool names and numbers only: never answers or note text.
 
     uv run --env-file .env python -m app.assistant.tool_choice
     uv run --env-file .env python -m app.assistant.tool_choice --save eval/assistant/results/baseline.json
+    uv run --env-file .env python -m app.assistant.tool_choice --hybrid --save eval/assistant/results/hybrid.json \
+        --compare eval/assistant/results/baseline.json
+
+--hybrid (step 14) sends each case through the hybrid router first: a confident searchNotes or askNotes
+match runs the tool directly with 0 model calls, everything else goes to the agent as before.
+--compare prints this run next to a saved one: right tools, seconds and model calls.
 
 --save also writes the run to a JSON file (step 8, the baseline): ids, tools and numbers only, like
 the printout, so later steps (the hybrid router) can be compared against it.
@@ -26,10 +32,12 @@ import time
 from datetime import date
 from dataclasses import dataclass
 from pathlib import Path
+from typing import Any
 
 from pydantic import BaseModel, TypeAdapter
 
 from app.assistant.agent import AgentResult, run_agent
+from app.assistant.hybrid import run_hybrid
 
 CASES_PATH = Path(__file__).with_name("tool_choice_cases.json")
 
@@ -71,16 +79,23 @@ class Row:
     seconds: float
     model_calls: int | None  # None when the run crashed: the count is unknown, not zero
     stop_reason: str
+    route: str = "agent"  # step 14: "searchNotes" or "askNotes" when the router answered without the agent
 
 
-def run_case(case: Case) -> Row:
+def run_case(case: Case, hybrid: bool = False) -> Row:
     started = time.monotonic()
+    route = "agent"
     try:
-        result = run_agent(case.question)
+        if hybrid:
+            routed = run_hybrid(case.question)
+            result, route = routed.result, routed.decision.route
+        else:
+            result = run_agent(case.question)
     except Exception as error:  # step 5 turns tool errors into results; until then, count them here
         return Row(case, {f"error: {type(error).__name__}"}, False, time.monotonic() - started, None, "error")
     used = tools_used(result)
-    return Row(case, used, is_right(case, used, result.stop_reason), time.monotonic() - started, result.model_calls, result.stop_reason)
+    return Row(case, used, is_right(case, used, result.stop_reason), time.monotonic() - started, result.model_calls,
+               result.stop_reason, route)
 
 
 @dataclass
@@ -106,11 +121,13 @@ def summarize(rows: list[Row]) -> Summary:
 GROUPS = ("none", "calc", "search", "ask", "multi", "write", "db", "clarify")
 
 
-def results(rows: list[Row], summary: Summary) -> dict[str, object]:
+def results(rows: list[Row], summary: Summary, mode: str = "agent") -> dict[str, object]:
     """The run as JSON: no question text, no answers, nothing from the notes."""
     return {
         "date": date.today().isoformat(),
         "model": os.environ.get("LLM_MODEL"),
+        "mode": mode,
+        "direct_routes": sum(row.route != "agent" for row in rows),
         "right": summary.right,
         "total": summary.total,
         "right_percent": round(100 * summary.right / summary.total, 1),
@@ -121,25 +138,46 @@ def results(rows: list[Row], summary: Summary) -> dict[str, object]:
                    for kind in GROUPS if (group := [r for r in rows if r.case.id.startswith(kind + "-")])},
         "cases": [
             {"id": row.case.id, "expected": sorted(row.case.expected), "used": sorted(row.used), "right": row.right,
-             "seconds": round(row.seconds, 2), "model_calls": row.model_calls, "stop_reason": row.stop_reason}
+             "seconds": round(row.seconds, 2), "model_calls": row.model_calls, "stop_reason": row.stop_reason,
+             "route": row.route}
             for row in rows
         ],
     }
 
 
+def comparison(saved: dict[str, Any], now: dict[str, Any]) -> list[str]:
+    """Two runs side by side, then the cases whose result changed. Ids and numbers only."""
+    def show(run: dict[str, Any], key: str) -> str:
+        return "n/a" if run.get(key) is None else str(run[key])
+
+    lines = [f"{'':22}{show(saved, 'mode'):>12}{show(now, 'mode'):>12}"]
+    for label, key in (("right tools %", "right_percent"), ("average seconds", "average_seconds"),
+                       ("average model calls", "average_model_calls"), ("direct routes", "direct_routes")):
+        lines.append(f"{label:22}{show(saved, key):>12}{show(now, key):>12}")
+    before = {case["id"]: case for case in saved.get("cases", [])}
+    for case in now.get("cases", []):
+        old = before.get(case["id"])
+        if old is not None and old["right"] != case["right"]:
+            change = "now right" if case["right"] else "now MISSED"
+            lines.append(f"  {case['id']:10} {change} (route {case.get('route', 'agent')})")
+    return lines
+
+
 def main(argv: list[str] | None = None) -> None:
     parser = argparse.ArgumentParser(description="Run the 41 tool-choice cases through the agent.")
     parser.add_argument("--save", type=Path, help="also write the results to this JSON file")
+    parser.add_argument("--hybrid", action="store_true", help="step 14: route each case through the hybrid router first")
+    parser.add_argument("--compare", type=Path, help="print this run next to a saved one (for example the baseline)")
     args = parser.parse_args(argv)
     rows = []
     for case in load_cases():
-        row = run_case(case)
+        row = run_case(case, hybrid=args.hybrid)
         rows.append(row)
         mark = "OK  " if row.right else "MISS"
         calls = "?" if row.model_calls is None else row.model_calls
         print(
             f"{mark} {case.id:9} expected {sorted(case.expected)!s:28} got {sorted(row.used)!s:28} "
-            f"{row.seconds:5.1f}s {calls} calls {row.stop_reason}"
+            f"{row.seconds:5.1f}s {calls} calls {row.stop_reason} route {row.route}"
         )
     summary = summarize(rows)
     right = summary.right
@@ -152,10 +190,15 @@ def main(argv: list[str] | None = None) -> None:
         group = [row for row in rows if row.case.id.startswith(kind + "-")]
         print(f"  {kind:7} {sum(row.right for row in group)}/{len(group)}")
     print("\n" + json.dumps({"right": right, "total": len(rows)}))
+    run = results(rows, summary, "hybrid" if args.hybrid else "agent")
     if args.save:
         args.save.parent.mkdir(parents=True, exist_ok=True)
-        args.save.write_text(json.dumps(results(rows, summary), indent=2) + "\n", encoding="utf-8")
+        args.save.write_text(json.dumps(run, indent=2) + "\n", encoding="utf-8")
         print(f"Saved to {args.save}")
+    if args.compare:
+        saved = json.loads(args.compare.read_text(encoding="utf-8"))
+        saved.setdefault("mode", "agent")  # the step 8 baseline was saved before modes existed
+        print("\n" + "\n".join(comparison(saved, run)))
 
 
 if __name__ == "__main__":
