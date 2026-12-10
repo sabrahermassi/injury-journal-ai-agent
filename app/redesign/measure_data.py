@@ -52,6 +52,7 @@ class Profile:
     max_chars: int
     months: int  # from the first to the last note_date, both counted
     notes_per_month: float
+    dated_chars: int  # growth counts dated notes only: an undated note has no place on the timeline
     missing: dict[str, int]  # field name -> notes where it is empty
     body_part_spellings: int  # distinct values as saved
     body_parts: int  # distinct after lowercase, trim, and without left/right
@@ -62,12 +63,14 @@ class Profile:
         return estimate_tokens(self.total_chars)
 
     @property
-    def tokens_per_month(self) -> float:
-        return self.tokens / self.months if self.months else 0.0
+    def tokens_per_month(self) -> float | None:
+        """None: no dated note, so growth is unknown (not zero)."""
+        return estimate_tokens(self.dated_chars) / self.months if self.months else None
 
     @property
-    def tokens_in_a_year(self) -> int:
-        return round(self.tokens + 12 * self.tokens_per_month)
+    def tokens_in_a_year(self) -> int | None:
+        rate = self.tokens_per_month
+        return None if rate is None else round(self.tokens + 12 * rate)
 
 
 def estimate_tokens(chars: int) -> int:
@@ -103,6 +106,7 @@ def profile(rows: Iterable[NoteRow], chunks: int) -> Profile:
         max_chars=max(lengths, default=0),
         months=months,
         notes_per_month=len(dates) / months if months else 0.0,
+        dated_chars=sum(r.chars for r in rows if r.note_date is not None),
         missing={f: sum(is_empty(getattr(r, f)) for r in rows) for f in FIELDS},
         body_part_spellings=len(spellings),
         body_parts=len({base_body_part(s) for s in spellings} - {""}),
@@ -114,6 +118,17 @@ def share(tokens: int, context: int) -> str:
     return f"{round(100 * tokens / context)}% of {context:,}"
 
 
+def growth(p: Profile) -> list[str]:
+    rate, year = p.tokens_per_month, p.tokens_in_a_year
+    if rate is None or year is None:
+        return ["Growth: unknown (no note has a date)", "In a year: unknown"]
+    return [
+        (f"Growth: {p.months} months with notes, {p.notes_per_month:.1f} notes "
+         f"and about {round(rate):,} tokens per month (dated notes only)"),
+        f"In a year: about {year:,} tokens, {share(year, MODEL_CONTEXT)}, {share(year, OLLAMA_DEFAULT_CONTEXT)}",
+    ]
+
+
 def report(p: Profile) -> list[str]:
     missing = ", ".join(f"{field} {count}" for field, count in p.missing.items())
     return [
@@ -122,10 +137,7 @@ def report(p: Profile) -> list[str]:
          f"(average {estimate_tokens(round(p.avg_chars)):,}, longest {estimate_tokens(p.max_chars):,})"),
         (f"Fits now: {share(p.tokens, MODEL_CONTEXT)} (qwen2.5:3b), "
          f"{share(p.tokens, OLLAMA_DEFAULT_CONTEXT)} (Ollama default)"),
-        (f"Growth: {p.months} months with notes, {p.notes_per_month:.1f} notes "
-         f"and about {round(p.tokens_per_month):,} tokens per month"),
-        (f"In a year: about {p.tokens_in_a_year:,} tokens, {share(p.tokens_in_a_year, MODEL_CONTEXT)}, "
-         f"{share(p.tokens_in_a_year, OLLAMA_DEFAULT_CONTEXT)}"),
+        *growth(p),
         f"Empty fields (of {p.notes} notes): {missing}",
         f"Body parts: {p.body_part_spellings} spellings, {p.body_parts} after lowercase and without left/right",
         f"Chunks: {p.chunks} ({p.chunks / p.notes if p.notes else 0:.1f} per note)",

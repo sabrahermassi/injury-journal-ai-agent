@@ -14,6 +14,7 @@ Delete them all (your real notes are not touched):
 
 import argparse
 import json
+import re
 from datetime import date
 from pathlib import Path
 
@@ -87,6 +88,29 @@ def same_body_part(saved: str | None, truth: str | None) -> bool:
     return part_ok and (truth_side is None or saved_side == truth_side)
 
 
+DATE_LINE = re.compile(r"^(?:[A-Z][a-z]+ \d{1,2}(?:st|nd|rd|th)?,? \d{4}|\d{1,2}/\d{1,2}/\d{4})\s*\n")
+
+
+def side_named(text: str, side: str) -> bool:
+    """'left' is named as 'left' (any case) or as a capital 'L' on its own, like 'L hip'."""
+    return bool(re.search(rf"\b{side}\b", text, re.IGNORECASE) or re.search(rf"\b{side[0].upper()}\b", text))
+
+
+def extractable(note: SyntheticNote) -> tuple[date | None, str | None]:
+    """What extraction can find in this note alone, without the notes before it.
+
+    The truth tells the whole story ("Tuesday evening" was January 19); extraction only sees one note.
+    So the date counts only when the note starts with a date line, and the side only when the text names it.
+    """
+    day = note.truth.date if DATE_LINE.match(note.text) else None
+    part = note.truth.body_part
+    if part:
+        side, rest = split_side(part)
+        if side and not side_named(note.text, side):
+            part = rest
+    return day, part
+
+
 def compare(notes: list[SyntheticNote], saved: dict[str, Saved]) -> list[str]:
     """One line per field (how many extraction got right), then one line per wrong value."""
     right = {"date": 0, "pain level": 0, "body part": 0}
@@ -97,16 +121,17 @@ def compare(notes: list[SyntheticNote], saved: dict[str, Saved]) -> list[str]:
         if got is None:
             missing += 1
             continue
+        day, part = extractable(n)
         checks = [
-            ("date", got.note_date == n.truth.date, got.note_date, n.truth.date),
+            ("date", got.note_date == day, got.note_date, day),
             ("pain level", got.severity == n.truth.severity, got.severity, n.truth.severity),
-            ("body part", same_body_part(got.body_part, n.truth.body_part), got.body_part, n.truth.body_part),
+            ("body part", same_body_part(got.body_part, part), got.body_part, part),
         ]
         for field, ok, value, truth in checks:
             if ok:
                 right[field] += 1
             else:
-                wrong.append(f"  {n.id} {field}: saved {value}, truth {truth}")
+                wrong.append(f"  {n.id} {field}: saved {value}, expected {truth}")
     checked = len(notes) - missing
     lines = [f"Extraction against the truth ({checked} notes saved, {missing} not saved yet):"]
     lines += [f"  {field}: {count} of {checked} right" for field, count in right.items()]

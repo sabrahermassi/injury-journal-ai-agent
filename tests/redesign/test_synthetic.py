@@ -13,10 +13,12 @@ from app.redesign.synthetic import (
     Saved,
     SyntheticNote,
     compare,
+    extractable,
     load_batches,
     same_body_part,
     split_side,
 )
+from tests.redesign.test_measure_data import FakeConn
 
 HEADER = re.compile(r"^([A-Z][a-z]+ \d{1,2}, \d{4})\n")
 
@@ -104,21 +106,92 @@ def test_same_body_part(saved: str | None, truth: str | None, same: bool) -> Non
     assert same_body_part(saved, truth) is same
 
 
+A_TEXT = "January 4, 2021\n\nLeft knee 3 out of 10."
+B_TEXT = "February 1, 2021\n\nNeck stiff."
+
+
+def make(id: str, text: str, day: str, part: str | None, severity: int | None) -> SyntheticNote:
+    return SyntheticNote.model_validate(
+        {"id": id, "text": text, "truth": {"date": day, "body_part": part, "injury": "x", "severity": severity}})
+
+
 def test_compare_counts_right_and_lists_wrong() -> None:
-    good = SyntheticNote.model_validate(
-        {"id": "a", "text": "A", "truth": {"date": "2021-01-04", "body_part": "left knee", "injury": "x", "severity": 3}})
-    bad = SyntheticNote.model_validate(
-        {"id": "b", "text": "B", "truth": {"date": "2021-02-01", "body_part": "neck", "injury": "y", "severity": None}})
-    unsaved = SyntheticNote.model_validate(
-        {"id": "c", "text": "C", "truth": {"date": "2021-03-01", "body_part": None, "injury": None, "severity": None}})
+    good = make("a", A_TEXT, "2021-01-04", "left knee", 3)
+    bad = make("b", B_TEXT, "2021-02-01", "neck", None)
+    unsaved = make("c", "C", "2021-03-01", None, None)
     saved = {
-        content_hash("A"): Saved(note_date=date(2021, 1, 4), body_part="Left Knee", severity=3),
-        content_hash("B"): Saved(note_date=date(2023, 2, 1), body_part="neck", severity=2),
+        content_hash(A_TEXT): Saved(note_date=date(2021, 1, 4), body_part="Left Knee", severity=3),
+        content_hash(B_TEXT): Saved(note_date=date(2023, 2, 1), body_part="neck", severity=2),
     }
     lines = compare([good, bad, unsaved], saved)
     assert lines[0] == "Extraction against the truth (2 notes saved, 1 not saved yet):"
     assert "  date: 1 of 2 right" in lines
     assert "  pain level: 1 of 2 right" in lines
     assert "  body part: 2 of 2 right" in lines
-    assert "  b date: saved 2023-02-01, truth 2021-02-01" in lines
-    assert "  b pain level: saved 2, truth None" in lines
+    assert "  b date: saved 2023-02-01, expected 2021-02-01" in lines
+    assert "  b pain level: saved 2, expected None" in lines
+
+
+@pytest.mark.parametrize(
+    ("text", "part", "expected"),
+    [
+        ("March 10, 2021\n\nWrist is a 1 out of 10.", "right wrist", (date(2021, 3, 10), "wrist")),
+        ("March 10, 2021\n\nR wrist is a 1 out of 10.", "right wrist", (date(2021, 3, 10), "right wrist")),
+        ("26/01/2022\n\nLeft knee a 3 out of 10.", "left knee", (date(2021, 3, 10), "left knee")),
+        ("Feb 20th 2022\n\nKnee a 2 out of 10.", "left knee", (date(2021, 3, 10), "knee")),
+        ("Tuesday evening. Achilles about the same.", "left achilles", (None, "achilles")),
+        ("Saturday. My right hip is tight.", "right hip flexor", (None, "right hip flexor")),
+    ],
+)
+def test_extractable_keeps_only_what_the_note_says(
+    text: str, part: str, expected: tuple[date | None, str | None]
+) -> None:
+    note = make("x", text, "2021-03-10", part, None)
+    assert extractable(note) == expected
+
+
+def test_an_undated_note_expects_no_date() -> None:
+    text = "Tuesday evening. Achilles about the same."
+    note = make("u", text, "2021-01-19", "left achilles", None)
+    lines = compare([note], {content_hash(text): Saved(note_date=None, body_part="Achilles", severity=None)})
+    assert "  date: 1 of 1 right" in lines
+    assert "  body part: 1 of 1 right" in lines
+
+
+def test_load_saved_and_delete_all_read_only_the_synthetic_user(monkeypatch: pytest.MonkeyPatch) -> None:
+    conn = FakeConn([("h1", date(2021, 1, 4), "knee", 3)], [(1,), (2,)])
+    monkeypatch.setattr(synthetic, "connect", lambda with_vectors=True: conn)
+    saved = synthetic.load_saved()
+    assert saved == {"h1": Saved(note_date=date(2021, 1, 4), body_part="knee", severity=3)}
+    assert synthetic.delete_all() == 2
+    assert [params for _, params in conn.calls] == [(SYNTHETIC_USER,), (SYNTHETIC_USER,)]
+    assert all("user_id = %s" in query for query, _ in conn.calls)
+
+
+@pytest.mark.parametrize(("argv", "branch"), [([], "save"), (["--check"], "check"), (["--delete"], "delete")])
+def test_main_runs_one_branch(
+    monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str], argv: list[str], branch: str
+) -> None:
+    ran: list[str] = []
+    note = make("x", A_TEXT, "2021-01-04", "left knee", 3)
+    monkeypatch.setattr(synthetic, "load_batches", lambda: [note])
+    monkeypatch.setattr(synthetic, "save_all", lambda notes: ran.append("save"))
+
+    def fake_load_saved() -> dict[str, Saved]:
+        ran.append("check")
+        return {}
+
+    def fake_delete_all() -> int:
+        ran.append("delete")
+        return 0
+
+    monkeypatch.setattr(synthetic, "load_saved", fake_load_saved)
+    monkeypatch.setattr(synthetic, "delete_all", fake_delete_all)
+    monkeypatch.setattr("sys.argv", ["synthetic", *argv])
+    synthetic.main()
+    assert ran == [branch]
+    out = capsys.readouterr().out
+    if branch == "delete":
+        assert "Deleted 0 synthetic notes." in out
+    if branch == "check":
+        assert "1 not saved yet" in out
