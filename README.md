@@ -90,7 +90,7 @@ Each project's README explains how it works, its files, and its own commands.
 
 ## Project 3 results
 
-**Live demo:** _add your Streamlit link here_. It compares search configurations question by question, using test notes only ([how it's deployed](docs/rag-evals/deploy.md)).
+**Live demo:** https://ai-injury-journal-rag-evals.streamlit.app. It compares search configurations question by question, using test notes only ([how it's deployed](docs/rag-evals/deploy.md)).
 
 ![Results chart: hit rate, MRR, faithfulness and answer relevance for each search mode](docs/rag-evals/results.png)
 
