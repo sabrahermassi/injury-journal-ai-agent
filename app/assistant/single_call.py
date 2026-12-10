@@ -63,7 +63,7 @@ def ask_once(question: str, registry: ToolRegistry | None = None, chat: ChatFn |
 
 def main() -> None:
     """Prints every raw message to your terminal only (no log file):
-    uv run python -m app.assistant.single_call "What is 1234567 + 1?"
+    uv run --env-file .env python -m app.assistant.single_call "What is 1234567 + 1?"
     """
     if len(sys.argv) != 2:
         sys.exit('Usage: python -m app.assistant.single_call "your question"')
