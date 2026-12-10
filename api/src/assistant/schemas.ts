@@ -42,7 +42,7 @@ export const AssistantEvent = z.discriminatedUnion("type", [
   z.object({
     type: z.literal("done"),
     answer: z.string(),
-    stop_reason: z.enum(["answered", "max_steps", "time_budget", "empty_reply", "needs_confirmation"]),
+    stop_reason: z.enum(["answered", "max_steps", "time_budget", "empty_reply", "needs_confirmation", "needs_clarification"]),
     model_calls: z.number().int().min(0),
     seconds,
     pending: z.object({ key: id, tool: z.string(), arguments: args }).nullable(),

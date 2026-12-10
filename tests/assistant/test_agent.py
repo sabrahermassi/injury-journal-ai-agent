@@ -229,7 +229,7 @@ def test_an_unknown_tool_lists_the_real_ones() -> None:
     (step,) = result.steps
     assert step.status == "error"
     assert "Unknown tool 'deleteNotes'" in step.result
-    assert "addNote, askDatabase, askNotes, calculator, rememberFact, searchNotes" in step.result
+    assert "addNote, askDatabase, askNotes, askUser, calculator, rememberFact, searchNotes" in step.result
 
 
 def test_a_failing_tool_reports_the_error() -> None:
@@ -332,7 +332,7 @@ def test_a_write_stops_the_loop_and_waits_for_the_user() -> None:
 
 def test_each_proposal_gets_a_new_key() -> None:
     keys = {
-        run_agent("save", registry=write_registry([]), chat=FakeModel(tool_call("saveThing", text="x"))).pending.key  # type: ignore[union-attr]
+        run_agent("save x", registry=write_registry([]), chat=FakeModel(tool_call("saveThing", text="x"))).pending.key  # type: ignore[union-attr]
         for _ in range(2)
     }
     assert len(keys) == 2
@@ -408,7 +408,7 @@ def test_a_write_the_user_did_not_ask_for_is_refused(question: str) -> None:
     "Keep in mind that I run on Sundays", "Note that my knee is better",
 ])
 def test_a_write_the_user_asked_for_is_proposed(question: str) -> None:
-    model = FakeModel(tool_call("rememberFact", fact="I am right-handed."))
+    model = FakeModel(tool_call("rememberFact", fact=question))
     result = run_agent(question, chat=model)
     assert result.stop_reason == "needs_confirmation" and result.pending is not None
 
@@ -444,3 +444,132 @@ def test_an_unsure_query_waits_for_the_user_and_shows_the_sql() -> None:
     assert result.pending is not None and result.pending.writes is False
     assert result.answer == ("I'm not sure this query answers your question:\nSELECT count(*) FROM journal\n"
                              "It only reads. Confirm to run it.")
+
+
+def test_ask_user_pauses_and_the_reply_resumes_the_same_run() -> None:
+    """Step 10: a missing detail is asked, not guessed. The reply goes on from where the run stopped."""
+    model = FakeModel(tool_call("askUser", question="Which injury do you mean?"))
+    first = run_agent("How bad was it?", chat=model)
+
+    assert first.stop_reason == "needs_clarification" and first.answer == "Which injury do you mean?"
+    assert first.paused is not None and first.paused.asked == 1 and first.pending is None
+
+    model = FakeModel(text("Your knee was 6/10 at worst."))
+    second = run_agent("My knee", chat=model, resume=first.paused)
+    sent = model.calls[0][0]
+    assert sent[:len(first.messages)] == first.messages  # same run: the first question and the askUser call
+    assert sent[-1] == {"role": "tool", "tool_name": "askUser", "content": "The user answered: My knee"}
+    assert second.stop_reason == "answered" and second.paused is None
+
+
+def test_at_most_two_clarifying_questions() -> None:
+    paused = run_agent("How bad?", chat=FakeModel(tool_call("askUser", question="Which injury?"))).paused
+    assert paused is not None
+    paused = run_agent("The leg", chat=FakeModel(tool_call("askUser", question="Which leg?")), resume=paused).paused
+    assert paused is not None and paused.asked == 2
+
+    model = FakeModel(tool_call("askUser", question="Which day?"), text("Your left knee was 6/10."))
+    result = run_agent("Left", chat=model, resume=paused)
+    assert result.stop_reason == "answered" and result.paused is None
+    assert result.steps[0].status == "error" and "Do not ask again" in result.steps[0].result
+
+
+def test_the_write_check_sees_the_whole_run() -> None:
+    """'Save a note' -> 'what should it say?' -> 'knee sore': the save was asked for in the first message."""
+    paused = run_agent("Save a note", chat=FakeModel(tool_call("askUser", question="What should it say?"))).paused
+    assert paused is not None
+    result = run_agent("knee sore today", chat=FakeModel(tool_call("addNote", text="Knee sore today.")), resume=paused)
+    assert result.stop_reason == "needs_confirmation" and result.pending is not None
+
+
+def test_a_bad_ask_user_call_goes_back_to_the_model() -> None:
+    model = FakeModel(tool_call("askUser", question="   "), text("Which injury do you mean?"))
+    result = run_agent("How bad was it?", chat=model)
+    assert result.steps[0].status == "error" and result.paused is None
+    assert result.stop_reason == "answered"
+
+
+def test_ask_user_with_other_calls_in_the_same_reply_is_refused() -> None:
+    """Every tool call gets a result: pausing mid-reply would leave searchNotes unanswered."""
+    from app.assistant.agent import ASK_ALONE
+
+    search = Message.ToolCall(function=Message.ToolCall.Function(name="calculator", arguments={"a": 1, "op": "+", "b": 1}))
+    ask = Message.ToolCall(function=Message.ToolCall.Function(name="askUser", arguments={"question": "Which knee?"}))
+    model = FakeModel(Message(role="assistant", content="", tool_calls=[ask, search]), text("1 + 1 is 2."))
+    result = run_agent("1 + 1", chat=model)
+
+    assert result.paused is None and result.stop_reason == "answered"
+    assert [(s.tool, s.status) for s in result.steps] == [("askUser", "error"), ("calculator", "ran")]
+    assert result.steps[0].result == ASK_ALONE
+    assert [m["tool_name"] for m in model.calls[1][0] if m["role"] == "tool"] == ["askUser", "calculator"]
+
+
+@pytest.mark.parametrize("reply", ["never mind, how many knee notes do I have?", "How many knee notes?", "Cancel"])
+def test_a_reply_that_is_not_an_answer_does_not_keep_the_save_request(reply: str) -> None:
+    """Review P1: "Save a note" -> "What should it say?" -> a new request: the old "save" must not count."""
+    paused = run_agent("Save a note", chat=FakeModel(tool_call("askUser", question="What should it say?"))).paused
+    assert paused is not None
+    result = run_agent(reply, chat=FakeModel(tool_call("addNote", text="Knee."), text("OK.")), resume=paused)
+    assert result.pending is None and result.steps[0].status == "error"
+
+
+def test_still_waiting_drops_late_replies_and_new_requests() -> None:
+    from app.assistant.agent import PAUSE_SECONDS, PausedRun, still_waiting
+
+    paused = PausedRun("How bad was it?", [], 1, at=100.0)
+    assert still_waiting(paused, "My left knee", now=lambda: 100.0 + PAUSE_SECONDS) is paused
+    assert still_waiting(paused, "My left knee", now=lambda: 101.0 + PAUSE_SECONDS) is None  # too late
+    assert still_waiting(paused, "Never mind", now=lambda: 100.0) is None
+    assert still_waiting(paused, "What is 2 + 2?", now=lambda: 100.0) is None
+    assert still_waiting(None, "My knee") is None
+
+
+def test_a_made_up_note_is_refused_and_code_asks_what_to_save() -> None:
+    """Seen on the page: "Save a note." -> addNote "I hurt my ankle while playing basketball.", and once
+    refused, the model wrote "I will ask the user what note to save next." So the code asks, no model call."""
+    model = FakeModel(tool_call("addNote", text="I hurt my ankle while playing basketball."))
+    result = run_agent("Save a note.", chat=model)
+
+    assert result.steps[0].status == "error" and result.pending is None
+    assert (result.stop_reason, result.answer) == ("needs_clarification", "What should the note say?")
+    assert result.model_calls == 1 and result.paused is not None and result.paused.by_code
+
+    model = FakeModel(tool_call("addNote", text="Knee sore after stairs."))
+    resumed = run_agent("knee sore after stairs", chat=model, resume=result.paused)
+    assert model.calls[0][0][-1] == {"role": "user", "content": "knee sore after stairs"}
+    assert resumed.stop_reason == "needs_confirmation" and resumed.pending is not None
+
+
+def test_after_two_questions_a_made_up_note_goes_back_to_the_model() -> None:
+    from app.assistant.agent import PausedRun
+
+    paused = PausedRun("Save a note.", [{"role": "system", "content": SYSTEM_PROMPT}], 2, by_code=True)
+    model = FakeModel(tool_call("addNote", text="Ankle hurt playing basketball."), text("Tell me what to save."))
+    result = run_agent("ok", chat=model, resume=paused)
+    assert result.stop_reason == "answered" and result.steps[0].status == "error"
+
+
+@pytest.mark.parametrize(("question", "note"), [
+    ("Save: my knee hurts", "My knee hurt badly."),
+    ("Log this: ankle 4/10 after the run", "Ankle pain 4/10."),
+    ("Remember that I am right-handed", "The user is right-handed."),
+])
+def test_a_note_built_from_the_users_words_is_proposed(question: str, note: str) -> None:
+    result = run_agent(question, chat=FakeModel(tool_call("addNote", text=note)))
+    assert result.stop_reason == "needs_confirmation" and result.pending is not None
+
+
+def test_a_note_in_another_script_can_be_saved() -> None:
+    """Review: "Save: 膝が痛い" had no [a-z0-9] words, so even the exact text was refused."""
+    result = run_agent("Save: 膝が痛い", chat=FakeModel(tool_call("addNote", text="膝が痛い")))
+    assert result.stop_reason == "needs_confirmation" and result.pending is not None
+
+
+def test_tool_results_from_before_a_pause_still_count() -> None:
+    """Review: calculator -> 8, then a question, then the reply: "8 repetitions" was refused after the pause."""
+    model = FakeModel(tool_call("calculator", a=6, op="+", b=2), tool_call("askUser", question="Of what?"))
+    first = run_agent("Add 6 and 2 and save it", chat=model)
+    assert first.paused is not None and "8" in first.paused.ran
+
+    resumed = run_agent("push-ups", chat=FakeModel(tool_call("addNote", text="8 repetitions")), resume=first.paused)
+    assert resumed.stop_reason == "needs_confirmation" and resumed.pending is not None

@@ -23,7 +23,7 @@ from pydantic import BaseModel, Field, field_validator
 from starlette.concurrency import run_in_threadpool
 
 from app.ask_notes.router import reject_nul
-from app.assistant.agent import AgentResult, Event, run_agent
+from app.assistant.agent import AgentResult, Event, run_agent, still_waiting
 from app.assistant.chat import LEFT_PENDING, NOT_RUN, NOT_SAVED, recall
 from app.assistant.conversations import Conversation, Conversations, Proposal
 from app.assistant.writes import confirm_write
@@ -66,11 +66,29 @@ def for_trace(event: Event) -> Event:
 
 
 def answer(question: str, conversation: Conversation, emit: Any) -> AgentResult:
-    """Run the agent with this conversation's memory. A proposed write is kept until the user decides."""
+    """Run the agent with this conversation's memory. A proposed write is kept until the user decides.
+    If the agent asked a clarifying question last time and this message answers it, that run goes on.
+    A new request (ends with "?", "never mind", ...) or a late reply drops the question and starts fresh."""
     with conversation.lock:
-        history = conversation.memory.context(recall(question))
-    result = run_agent(question, history=history, on_event=emit)
-    if result.pending is not None:
+        paused = still_waiting(conversation.paused, question)
+        conversation.paused = None
+        conversation.turn += 1
+        turn = conversation.turn  # a newer message in this conversation makes this one stale
+        history = [] if paused else conversation.memory.context(recall(question))
+    try:
+        result = run_agent(question, history=history, on_event=emit, resume=paused)
+    except Exception:
+        if paused is not None:  # the run failed, not the user: keep the question so a retry still answers it
+            with conversation.lock:
+                if conversation.turn == turn:  # no newer message has started since this one
+                    conversation.paused = paused
+        raise
+    if result.paused is not None:
+        with conversation.lock:
+            if conversation.turn == turn:  # an older run must not overwrite a newer one's question
+                conversation.paused = result.paused
+            conversation.memory.add(question, result.answer)
+    elif result.pending is not None:
         conversation.proposals[result.pending.key] = Proposal(result.pending, question)
     else:
         with conversation.lock:

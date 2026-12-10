@@ -1,5 +1,6 @@
-"""The tool-choice test set: 38 questions, each labeled with the tools it needs.
+"""The tool-choice test set: 41 questions, each labeled with the tools it needs.
 
+The 3 clarify cases (step 10) check askUser is used when the request is missing something.
 The 4 db cases (step 9) check askDatabase is used to count and rank.
 The 4 write cases (step 8) check the model proposes addNote or rememberFact only when asked.
 A proposed write counts as a used tool; nothing is saved, the run stops at "needs_confirmation".
@@ -46,6 +47,8 @@ def load_cases(path: Path = CASES_PATH) -> list[Case]:
 def tools_used(result: AgentResult) -> set[str]:
     """Every tool the model called, including a write it proposed and one refused for not being asked."""
     used = {step.tool for step in result.steps}
+    if result.paused and not result.paused.by_code:
+        used.add("askUser")  # the model asked a clarifying question (step 10); a question our code asks is not its choice
     return used | {result.pending.tool} if result.pending else used
 
 
@@ -56,7 +59,7 @@ def is_right(case: Case, used: set[str], stop_reason: str = "answered") -> bool:
     A run that used the right tool but gave up (max_steps, time_budget, empty_reply) is a miss:
     the user got no answer.
     """
-    return stop_reason in ("answered", "needs_confirmation") and used == set(case.expected)
+    return stop_reason in ("answered", "needs_confirmation", "needs_clarification") and used == set(case.expected)
 
 
 @dataclass
@@ -99,7 +102,7 @@ def summarize(rows: list[Row]) -> Summary:
     )
 
 
-GROUPS = ("none", "calc", "search", "ask", "multi", "write", "db")
+GROUPS = ("none", "calc", "search", "ask", "multi", "write", "db", "clarify")
 
 
 def results(rows: list[Row], summary: Summary) -> dict[str, object]:
@@ -124,7 +127,7 @@ def results(rows: list[Row], summary: Summary) -> dict[str, object]:
 
 
 def main(argv: list[str] | None = None) -> None:
-    parser = argparse.ArgumentParser(description="Run the 38 tool-choice cases through the agent.")
+    parser = argparse.ArgumentParser(description="Run the 41 tool-choice cases through the agent.")
     parser.add_argument("--save", type=Path, help="also write the results to this JSON file")
     args = parser.parse_args(argv)
     rows = []

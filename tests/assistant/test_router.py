@@ -10,7 +10,7 @@ from fastapi.testclient import TestClient
 
 from app.api import app
 from app.assistant import router as assistant_router
-from app.assistant.agent import AgentResult, EventFn, PendingWrite, ToolStep
+from app.assistant.agent import AgentResult, EventFn, PausedRun, PendingWrite, ToolStep
 from app.assistant import chat as chat_module
 from app.assistant.chat import LEFT_PENDING, NOT_SAVED
 from app.assistant.conversations import Conversations
@@ -28,7 +28,8 @@ class FakeAgent:
         self.propose, self.fail, self.result_text = propose, fail, result_text
         self.histories: list[list[dict[str, Any]]] = []
 
-    def __call__(self, question: str, *, history: Sequence[Mapping[str, Any]], on_event: EventFn) -> AgentResult:
+    def __call__(self, question: str, *, history: Sequence[Mapping[str, Any]], on_event: EventFn,
+                 resume: PausedRun | None = None) -> AgentResult:
         self.histories.append([dict(m) for m in history])
         if self.fail:
             raise self.fail
@@ -201,7 +202,8 @@ def test_only_the_newest_conversations_are_kept() -> None:
 
 def test_cancelling_an_unsure_query_says_not_run(monkeypatch: pytest.MonkeyPatch) -> None:
     class QueryAgent(FakeAgent):
-        def __call__(self, question: str, *, history: Sequence[Mapping[str, Any]], on_event: EventFn) -> AgentResult:
+        def __call__(self, question: str, *, history: Sequence[Mapping[str, Any]], on_event: EventFn,
+                 resume: PausedRun | None = None) -> AgentResult:
             pending = PendingWrite("askDatabase", {"sql": "SELECT 1", "confidence": "low"}, str(uuid.uuid4()), writes=False)
             return AgentResult("I'm not sure.", "needs_confirmation", 1, pending=pending)
 
@@ -209,3 +211,100 @@ def test_cancelling_an_unsure_query_says_not_run(monkeypatch: pytest.MonkeyPatch
     conversation_id = str(uuid.uuid4())
     key = ask("How bad was it?", conversation_id)[-1]["pending"]["key"]
     assert decide(conversation_id, key, "cancel").json() == {"message": chat_module.NOT_RUN, "outcome": "cancelled"}
+
+
+def test_a_clarifying_question_then_the_reply_resumes_the_run(monkeypatch: pytest.MonkeyPatch) -> None:
+    """Step 10: the next message in the conversation answers the question and goes on with the same run."""
+    paused = PausedRun("How bad was it?", [{"role": "user", "content": "How bad was it?"}], 1)
+    resumed: list[PausedRun | None] = []
+
+    def agent(question: str, *, history: Sequence[Mapping[str, Any]], on_event: EventFn,
+              resume: PausedRun | None = None) -> AgentResult:
+        resumed.append(resume)
+        if resume is None:
+            return AgentResult("Which injury do you mean?", "needs_clarification", 1, paused=paused)
+        return AgentResult("Your knee was 6/10.", "answered", 1)
+
+    monkeypatch.setattr(assistant_router, "run_agent", agent)
+    conversation_id = str(uuid.uuid4())
+    first = ask("How bad was it?", conversation_id)[-1]
+    second = ask("My knee", conversation_id)[-1]
+    third = ask("Thanks", conversation_id)[-1]
+
+    assert (first["stop_reason"], first["answer"]) == ("needs_clarification", "Which injury do you mean?")
+    assert second["answer"] == "Your knee was 6/10."
+    assert resumed == [None, paused, None]  # only the message right after the question resumes
+    assert third["stop_reason"] == "needs_clarification"
+
+
+def asking_agent(fail_on_resume: list[bool], seen: list[PausedRun | None]) -> Any:
+    def agent(question: str, *, history: Sequence[Mapping[str, Any]], on_event: EventFn,
+              resume: PausedRun | None = None) -> AgentResult:
+        seen.append(resume)
+        if resume is not None and fail_on_resume and fail_on_resume.pop(0):
+            raise ModelUnavailableError("Ollama is down")
+        if resume is None and question == "How bad was it?":
+            return AgentResult("Which injury?", "needs_clarification", 1, paused=PausedRun(question, [], 1))
+        return AgentResult("Done.", "answered", 1)
+    return agent
+
+
+def test_a_new_question_drops_the_old_one(monkeypatch: pytest.MonkeyPatch) -> None:
+    """Review P1: the paused run needs an exit. A message that asks something new starts fresh."""
+    seen: list[PausedRun | None] = []
+    monkeypatch.setattr(assistant_router, "run_agent", asking_agent([], seen))
+    conversation_id = str(uuid.uuid4())
+    ask("How bad was it?", conversation_id)
+    ask("What is 2 + 2?", conversation_id)
+    ask("My knee", conversation_id)
+    assert seen == [None, None, None]  # the question was dropped, not answered by a later message
+
+
+def test_a_failed_resume_keeps_the_question_for_a_retry(monkeypatch: pytest.MonkeyPatch) -> None:
+    """Review P1: Ollama down while answering: the retry still answers the same question."""
+    seen: list[PausedRun | None] = []
+    monkeypatch.setattr(assistant_router, "run_agent", asking_agent([True], seen))
+    conversation_id = str(uuid.uuid4())
+    ask("How bad was it?", conversation_id)
+    assert ask("My knee", conversation_id)[-1]["type"] == "error"
+    assert ask("My knee", conversation_id)[-1]["answer"] == "Done."
+    assert seen[1] is not None and seen[2] is seen[1]
+
+
+def test_an_older_failed_run_does_not_bring_back_a_dropped_question(monkeypatch: pytest.MonkeyPatch) -> None:
+    """Review: A takes the question, B starts after it, then A fails: the question must stay gone."""
+    from app.assistant.router import answer
+    from app.assistant.conversations import Conversation
+
+    conversation = Conversation(paused=PausedRun("How bad was it?", [], 1))
+
+    def b_runs_while_a_waits(question: str, *, history: Sequence[Mapping[str, Any]], on_event: EventFn,
+                             resume: PausedRun | None = None) -> AgentResult:
+        monkeypatch.setattr(assistant_router, "run_agent", lambda *a, **k: AgentResult("4.", "answered", 1))
+        answer("What is 2 + 2?", conversation, lambda event: None)  # B, newer
+        raise ModelUnavailableError("Ollama is down")  # then A fails
+
+    monkeypatch.setattr(assistant_router, "run_agent", b_runs_while_a_waits)
+    with pytest.raises(ModelUnavailableError):
+        answer("My knee", conversation, lambda event: None)  # A
+    assert conversation.paused is None
+
+
+def test_an_older_run_does_not_overwrite_a_newer_question(monkeypatch: pytest.MonkeyPatch) -> None:
+    from app.assistant.router import answer
+    from app.assistant.conversations import Conversation
+
+    conversation = Conversation()
+    newer = PausedRun("Save a note", [], 1)
+    older = PausedRun("How bad?", [], 1)
+
+    def a_finishes_after_b(question: str, *, history: Sequence[Mapping[str, Any]], on_event: EventFn,
+                           resume: PausedRun | None = None) -> AgentResult:
+        monkeypatch.setattr(assistant_router, "run_agent",
+                            lambda *a, **k: AgentResult("What should it say?", "needs_clarification", 1, paused=newer))
+        answer("Save a note", conversation, lambda event: None)  # B, newer
+        return AgentResult("Which injury?", "needs_clarification", 1, paused=older)  # A finishes last
+
+    monkeypatch.setattr(assistant_router, "run_agent", a_finishes_after_b)
+    answer("How bad?", conversation, lambda event: None)
+    assert conversation.paused is newer

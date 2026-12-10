@@ -13,7 +13,13 @@ export type ToolEvent = {
 
 export type Pending = { key: string; tool: string; arguments: Record<string, unknown> };
 
-export type StopReason = "answered" | "max_steps" | "time_budget" | "empty_reply" | "needs_confirmation";
+export type StopReason =
+  | "answered"
+  | "max_steps"
+  | "time_budget"
+  | "empty_reply"
+  | "needs_confirmation"
+  | "needs_clarification";
 
 export type DoneEvent = {
   type: "done";

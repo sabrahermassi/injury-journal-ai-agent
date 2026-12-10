@@ -14,16 +14,18 @@ import time
 from collections.abc import Callable
 
 from app.assistant import facts
-from app.assistant.agent import AgentResult, PendingWrite, run_agent
+from app.assistant.agent import AgentResult, PausedRun, PendingWrite, run_agent, still_waiting
 from app.assistant.memory import Memory
 from app.assistant.writes import WriteResult, confirm_write
 from app.core.env import require_env
+from app.core.model_call import ModelUnavailableError
 
 logger = logging.getLogger(__name__)
 
 Ask = Callable[[str, Memory], AgentResult]
 Read = Callable[[str], str]
 Confirm = Callable[[PendingWrite], WriteResult]
+Resume = Callable[[str, PausedRun], AgentResult]
 NOT_SAVED = "Not saved."
 NOT_RUN = "Not run."  # a query the user cancelled (askDatabase, step 9)
 LEFT_PENDING = "Not confirmed yet: the earlier save may still finish. It will not be saved twice."
@@ -41,6 +43,11 @@ def recall(question: str) -> list[str]:
 
 def ask(question: str, memory: Memory) -> AgentResult:
     return run_agent(question, history=memory.context(recall(question)))
+
+
+def resume(reply: str, paused: PausedRun) -> AgentResult:
+    """The user answered a clarifying question (step 10): the paused run goes on with the reply."""
+    return run_agent(reply, resume=paused)
 
 
 def show_facts() -> None:
@@ -83,9 +90,13 @@ def decide(pending: PendingWrite, read: Read, confirm: Confirm) -> str:
 
 
 def chat_once(question: str, memory: Memory, ask_fn: Ask = ask, read: Read = input,
-              confirm: Confirm = confirm_write) -> tuple[AgentResult, str]:
-    """One turn: answer with the memory, ask before any write, then remember the exchange."""
-    result = ask_fn(question, memory)
+              confirm: Confirm = confirm_write, paused: PausedRun | None = None,
+              resume_fn: Resume = resume) -> tuple[AgentResult, str]:
+    """One turn: answer with the memory, ask before any write, then remember the exchange.
+    paused: the agent asked a clarifying question last turn, so this message may answer it.
+    A reply that is a new request, or comes too late, starts a fresh run instead."""
+    paused = still_waiting(paused, question)
+    result = resume_fn(question, paused) if paused is not None else ask_fn(question, memory)
     answer = result.answer
     if result.pending is not None:
         print(f"Assistant: {answer}")
@@ -99,15 +110,16 @@ def describe(memory: Memory) -> str:
     return f"memory: {len(memory.recent)} recent, {len(memory.said_earlier)} earlier lines, summary {words} words"
 
 
-def main(read: Read = input, ask_fn: Ask = ask, confirm: Confirm = confirm_write) -> None:
+def main(read: Read = input, ask_fn: Ask = ask, confirm: Confirm = confirm_write, resume_fn: Resume = resume) -> None:
     try:
-        chat_loop(read, ask_fn, confirm)
+        chat_loop(read, ask_fn, confirm, resume_fn)
     except (KeyboardInterrupt, EOFError):  # Ctrl+C or Ctrl+D: quit quietly, like an empty line
         print()
 
 
-def chat_loop(read: Read, ask_fn: Ask, confirm: Confirm) -> None:
+def chat_loop(read: Read, ask_fn: Ask, confirm: Confirm, resume_fn: Resume = resume) -> None:
     memory = Memory()
+    paused: PausedRun | None = None  # the agent is waiting for the answer to its question
     print("Ask about your injury journal. /memory shows what I remember. Empty line to quit.")
     while True:
         question = read("\nYou: ").strip()
@@ -126,7 +138,12 @@ def chat_loop(read: Read, ask_fn: Ask, confirm: Confirm) -> None:
             run_command(lambda: forget(question.removeprefix("/forget").strip()))
             continue
         started = time.monotonic()
-        result, answer = chat_once(question, memory, ask_fn, read, confirm)
+        try:
+            result, answer = chat_once(question, memory, ask_fn, read, confirm, paused, resume_fn)
+        except ModelUnavailableError as error:  # keep the chat, its memory and any open question: retry works
+            print(f"Assistant: {error}")
+            continue
+        paused = result.paused
         used = [step.tool for step in result.steps]
         if result.pending is not None:
             used.append(f"{result.pending.tool} (proposed)")

@@ -7,15 +7,15 @@ from pathlib import Path
 import pytest
 
 from app.assistant import tool_choice
-from app.assistant.agent import AgentResult, PendingWrite, ToolStep
+from app.assistant.agent import AgentResult, PausedRun, PendingWrite, ToolStep
 from app.assistant.tool_choice import Case, Row, is_right, load_cases, run_case, summarize, tools_used
 from app.assistant.tools import default_registry
 
 
-def test_thirty_eight_cases_with_unique_ids() -> None:
+def test_forty_one_cases_with_unique_ids() -> None:
     cases = load_cases()
-    assert len(cases) == 38
-    assert len({case.id for case in cases}) == 38
+    assert len(cases) == 41
+    assert len({case.id for case in cases}) == 41
 
 
 def test_every_expected_tool_exists() -> None:
@@ -25,7 +25,7 @@ def test_every_expected_tool_exists() -> None:
 
 def test_cases_need_none_one_or_several_tools() -> None:
     kinds = Counter(case.id.split("-")[0] for case in load_cases())
-    assert kinds == {"none": 5, "calc": 6, "search": 7, "ask": 7, "multi": 5, "write": 4, "db": 4}
+    assert kinds == {"none": 5, "calc": 6, "search": 7, "ask": 7, "multi": 5, "write": 4, "db": 4, "clarify": 3}
     assert all(len(case.expected) >= 2 for case in load_cases() if case.id.startswith("multi-"))
     assert all(case.expected == [] for case in load_cases() if case.id.startswith("none-"))
 
@@ -138,3 +138,19 @@ def test_a_proposed_write_counts_as_a_used_tool() -> None:
     assert tools_used(result) == {"rememberFact"}
     assert is_right(case, tools_used(result), result.stop_reason)
     assert not is_right(Case(id="write-3", question="What is my name?", expected=[]), tools_used(result), "needs_confirmation")
+
+
+def test_a_clarifying_question_counts_as_ask_user() -> None:
+    result = AgentResult("Which injury do you mean?", "needs_clarification", 1, paused=PausedRun("How bad?", [], 1))
+    case = Case(id="clarify-1", question="How bad was it?", expected=["askUser"])
+    assert tools_used(result) == {"askUser"}
+    assert is_right(case, tools_used(result), result.stop_reason)
+
+
+def test_a_question_our_code_asked_is_not_counted_as_the_models_choice() -> None:
+    refused = ToolStep("addNote", {"text": "I hurt my ankle."}, "addNote was not run", "error", 0.0)
+    by_code = AgentResult("What should the note say?", "needs_clarification", 1, [refused],
+                          paused=PausedRun("Save a note.", [], 1, by_code=True))
+    by_model = AgentResult("Which injury?", "needs_clarification", 1, paused=PausedRun("How bad?", [], 1))
+    assert tools_used(by_code) == {"addNote"}
+    assert tools_used(by_model) == {"askUser"}
