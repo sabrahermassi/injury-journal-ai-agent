@@ -4,6 +4,7 @@ from datetime import date
 import pytest
 
 from app.ask_notes.retrieve import RetrievedChunk
+from app.rag_evals.cross_encoder import CrossEncoderRetriever
 from app.rag_evals.retrievers import make_retriever
 from app.rag_evals.rewrite import (
     HydeRetriever,
@@ -80,5 +81,26 @@ def test_hyde_searches_with_the_made_up_passage(monkeypatch: pytest.MonkeyPatch)
 
 
 def test_modes_exist() -> None:
-    for mode in ("hybrid+rewrite", "hybrid+multi-query", "hybrid+hyde"):
+    for mode in (
+        "hybrid+rewrite", "hybrid+multi-query", "hybrid+hyde",
+        "weighted-0.7+rewrite+minilm", "weighted-0.7+multi-query+minilm", "weighted-0.7+hyde+minilm",
+    ):
         assert make_retriever(mode, "nomic-embed-text").name == mode
+
+
+def test_minilm_scores_against_the_original_question(monkeypatch: pytest.MonkeyPatch) -> None:
+    """The rewrite is only used for searching; the reranker judges passages against what the user asked."""
+    fake_model(monkeypatch, json.dumps({"query": "stitches finger cut"}))
+    inner = Recorder({"stitches finger cut": [chunk(1), chunk(2)]})
+    pairs: list[tuple[str, str]] = []
+
+    def scorer(batch: list[tuple[str, str]]) -> list[float]:
+        pairs.extend(batch)
+        return [0.1, 0.9]
+
+    retriever = CrossEncoderRetriever(RewriteRetriever(inner), "minilm", scorer=scorer)
+    found = retriever.search("Did my finger need to be sewn up?", 5)
+    assert inner.queries == ["stitches finger cut"]  # searched with the rewrite
+    assert {q for q, _ in pairs} == {"Did my finger need to be sewn up?"}  # reranked against the original
+    assert [c.chunk_id for c in found] == [2, 1]
+    assert retriever.name == "hybrid+rewrite+minilm"

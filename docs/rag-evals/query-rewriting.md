@@ -35,6 +35,22 @@ flowchart LR
 - Multi-query always keeps the original question, and drops empty or repeated phrasings.
 - The model's tokens go into the query log, so each technique's cost is measured.
 
+## On the chosen pipeline
+
+The modes above wrap hybrid (RRF), the course's original setup. The pipeline chosen in steps 7 and 8 is weighted 0.7 + MiniLM, so each technique is also tested there:
+
+```mermaid
+flowchart LR
+    Q["Question"] --> T["LLM changes it (rewrite / multi-query / HyDE)"]
+    T --> S["Weighted 0.7 top 20"]
+    S --> R["MiniLM rerank against the ORIGINAL question"]
+    R --> K["Top 5"]
+```
+
+- The changed question is only used for searching. MiniLM judges the 20 passages against what the user actually asked: a rewrite can drift from the meaning, and HyDE's passage is made up.
+- Modes: `weighted-0.7+rewrite+minilm`, `weighted-0.7+multi-query+minilm`, `weighted-0.7+hyde+minilm`. The baseline is `weighted-0.7+minilm` (step 8: 79 of 80).
+- With only 1 miss left, hit@5 can gain at most 1 question here. The point is to practise the techniques and measure their cost; they matter more on long documents, where questions and text differ more.
+
 ## The exercise: your 10 worst questions
 
 Take the questions hybrid missed (the "Missed" line of the harness), and run only those:

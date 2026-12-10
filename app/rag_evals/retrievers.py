@@ -38,6 +38,7 @@ MODES = [
     "bm25", "vector", "hybrid", "weighted-0.3", "weighted-0.5", "weighted-0.7",
     "hybrid+rerank", "weighted-0.7+rerank", "weighted-0.7+minilm", "weighted-0.7+bge",
     "hybrid+rewrite", "hybrid+multi-query", "hybrid+hyde",
+    "weighted-0.7+rewrite+minilm", "weighted-0.7+multi-query+minilm", "weighted-0.7+hyde+minilm",
 ]
 
 
@@ -51,7 +52,11 @@ def make_retriever(mode: str, embed_model: str, user_id: str = EVAL_USER) -> Ret
     from app.rag_evals.cross_encoder import CrossEncoderRetriever
     from app.rag_evals.fusion import HybridRetriever, WeightedRetriever
     from app.rag_evals.rerank import RerankRetriever
-    from app.rag_evals.rewrite import HydeRetriever, MultiQueryRetriever, RewriteRetriever
+    from app.rag_evals.rewrite import (
+        HydeRetriever,
+        MultiQueryRetriever,
+        RewriteRetriever,
+    )
 
     bm25, vector = BM25Retriever(embed_model, user_id), VectorRetriever(embed_model, user_id)
     if mode == "hybrid":
@@ -64,6 +69,14 @@ def make_retriever(mode: str, embed_model: str, user_id: str = EVAL_USER) -> Ret
         return MultiQueryRetriever(HybridRetriever([bm25, vector]))
     if mode == "hybrid+hyde":
         return HydeRetriever(HybridRetriever([bm25, vector]))
+    # Step 9 on the chosen pipeline: change the question, search with weighted 0.7, then MiniLM reranks
+    # the 20 candidates against the ORIGINAL question (the rewrite is only used for searching).
+    if mode == "weighted-0.7+rewrite+minilm":
+        return CrossEncoderRetriever(RewriteRetriever(WeightedRetriever(bm25, vector, 0.7)), "minilm")
+    if mode == "weighted-0.7+multi-query+minilm":
+        return CrossEncoderRetriever(MultiQueryRetriever(WeightedRetriever(bm25, vector, 0.7)), "minilm")
+    if mode == "weighted-0.7+hyde+minilm":
+        return CrossEncoderRetriever(HydeRetriever(WeightedRetriever(bm25, vector, 0.7)), "minilm")
     if mode == "weighted-0.7+rerank":  # reranking on top of the fusion chosen in step 7
         return RerankRetriever(WeightedRetriever(bm25, vector, 0.7))
     if mode in ("weighted-0.7+minilm", "weighted-0.7+bge"):  # cross-encoder on top of weighted 0.7

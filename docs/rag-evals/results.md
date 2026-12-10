@@ -138,3 +138,18 @@ uv run --env-file .env python -m app.rag_evals.compare --modes hybrid hybrid+rew
 | Hybrid + HyDE        |                 |               |             |        |
 
 Kept: ____ (or none), because ____.
+
+On the chosen pipeline (weighted 0.7 + MiniLM):
+
+```bash
+uv run --env-file .env python -m app.rag_evals.compare --modes weighted-0.7+minilm weighted-0.7+rewrite+minilm weighted-0.7+multi-query+minilm weighted-0.7+hyde+minilm --save rewriting-minilm
+```
+
+| Mode                          | Hit@5 | Recall@5 | MRR | Avg ms |
+| ----------------------------- | ----- | -------- | --- | ------ |
+| Weighted 0.7 + MiniLM         |       |          |     |        |
+| + rewrite                     |       |          |     |        |
+| + multi-query                 |       |          |     |        |
+| + HyDE                        |       |          |     |        |
+
+Kept on the chosen pipeline: ____ (or none), because ____.
