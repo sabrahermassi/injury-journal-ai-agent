@@ -31,24 +31,24 @@ Code sets the limits; the model only chooses.
 ## How it works
 
 ```mermaid
-flowchart LR
+flowchart TB
     Q["Question"]
     R["Router"]
-    D["searchNotes or askNotes"]
+    D["Search or ask"]
     M["Model"]
     T["Run tool"]
-    W["Confirm or Cancel"]
-    U["Ask the user"]
-    C["Check answer"]
+    W["Confirm"]
+    U["Ask user"]
+    C["Check"]
     A["Answer"]
 
     Q --> R
     R -->|clear| D
     R -->|unsure| M
-    M -->|tool call| T
+    M -->|tool| T
     T -->|result| M
     M -->|write| W
-    M -->|askUser| U
+    M -->|unclear| U
     M -->|answer| C
     C -->|fails| M
     C -->|passes| A
@@ -57,15 +57,15 @@ flowchart LR
 
 - **Router**: code rules first (a write, arithmetic, counting, several requests, a follow-up go to the
   model), then the question's embedding is compared with labeled examples. Only a clear search or ask
-  question skips the model. Anything unsure goes to the model.
+  question skips the model (**Search or ask**: searchNotes or askNotes, run directly). Anything unsure goes to the model.
 - **Model**: picks one tool or answers. Our code runs the tool and sends back the result.
 - **Limits**: at most 6 model calls, a 90 s budget, 30 s per tool, the same call is never run twice, and
   a tool error becomes a result the model can read instead of a crash.
-- **Write**: the loop stops. You see what will be saved, written by our code from the real arguments.
+- **Confirm**: a write stops the loop. You see what will be saved, written by our code from the real arguments.
   Only Confirm saves it, exactly once.
-- **Ask the user**: when the question is missing something ("How bad was it?"), the run pauses and your
+- **Ask user**: when the question is missing something ("How bad was it?"), the run pauses and your
   reply resumes it.
-- **Check answer**: plain code checks every final answer. A number must come from you, the memory or a
+- **Check**: plain code checks every final answer. A number must come from you, the memory or a
   tool result; no link you didn't type; no claim that something was saved. A failing answer is
   rewritten at most twice, then you get a fixed answer, never the unchecked one.
 
