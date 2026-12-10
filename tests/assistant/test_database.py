@@ -188,3 +188,19 @@ def test_setup_refuses_a_reader_that_inherits_access(notes_count: int) -> None:
                 setup_reader(conn)
         finally:
             conn.rollback()
+
+
+@pytest.mark.parametrize(("sql", "expected"), [
+    ("SELECT severity FROM journal ORDER BY severity DESC LIMIT 1",
+     "SELECT severity FROM journal ORDER BY severity DESC NULLS LAST LIMIT 1"),
+    ("SELECT body_part, max(severity) AS m FROM journal GROUP BY body_part ORDER BY m desc",
+     "SELECT body_part, max(severity) AS m FROM journal GROUP BY body_part ORDER BY m DESC NULLS LAST"),
+    ("SELECT id FROM journal ORDER BY severity DESC NULLS FIRST", "SELECT id FROM journal ORDER BY severity DESC NULLS FIRST"),
+    ("SELECT id FROM journal WHERE text ILIKE '%desc%' ORDER BY id DESC",
+     "SELECT id FROM journal WHERE text ILIKE '%desc%' ORDER BY id DESC NULLS LAST"),  # a literal stays as is
+    ("SELECT id FROM journal WHERE cause = 'it''s DESC' ORDER BY id", "SELECT id FROM journal WHERE cause = 'it''s DESC' ORDER BY id"),
+])
+def test_empty_values_sort_last(sql: str, expected: str) -> None:
+    from app.assistant.database import nulls_last
+
+    assert nulls_last(sql) == expected

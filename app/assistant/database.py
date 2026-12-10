@@ -49,7 +49,7 @@ REASONS = [
     ("42", "the query is not valid"),
 ]
 SCHEMA = (
-    f"{VIEW}(id integer, note_date date, body_part text in lowercase like 'knee', injury text, "
+    f"{VIEW}(id integer, note_date date, body_part text in lowercase like 'right knee', injury text, "
     "cause text, severity integer from 1 to 10, text text)"
 )
 STARTS_WITH_READ = re.compile(r"^\s*(select|with)\b", re.IGNORECASE)
@@ -80,6 +80,19 @@ def clean(sql: str) -> str:
     return sql
 
 
+QUOTED = re.compile(r"('(?:[^']|'')*')")  # a string literal, with '' inside it
+DESC_ALONE = re.compile(r"\bDESC\b(?!\s+NULLS\b)", re.IGNORECASE)
+
+
+def nulls_last(sql: str) -> str:
+    """Every DESC without a NULLS clause becomes DESC NULLS LAST, outside string literals.
+    UI test: "What is my most painful injury?" ran ORDER BY severity DESC LIMIT 1 and got a note with no
+    severity, because Postgres puts empty values first in DESC order. Told in the tool description, the
+    3B model still left it out, so code adds it."""
+    parts = QUOTED.split(sql)  # odd positions are the literals: left as they are
+    return "".join(part if i % 2 else DESC_ALONE.sub("DESC NULLS LAST", part) for i, part in enumerate(parts))
+
+
 def plan_nodes(node: dict[str, Any]) -> Iterator[dict[str, Any]]:
     yield node
     for child in node.get("Plans", []):
@@ -102,7 +115,7 @@ def connect_reader() -> psycopg.Connection:
 
 
 def run_query(model_sql: str) -> QueryResult:
-    model_sql = clean(model_sql)
+    model_sql = nulls_last(clean(model_sql))
     wrapped = f"SELECT * FROM ({model_sql}) AS q LIMIT {ROW_LIMIT + 1}"
     with connect_reader() as conn:
         conn.read_only = True  # every transaction on this connection is read-only

@@ -28,6 +28,7 @@ from app.assistant.agent import AgentResult, Event, run_agent, still_waiting
 from app.assistant.chat import LEFT_PENDING, NOT_RUN, NOT_SAVED, recall
 from app.assistant.conversations import Conversation, Conversations, Proposal
 from app.assistant.hybrid import run_hybrid
+from app.assistant.memory import CANCELLED, for_memory
 from app.assistant.writes import confirm_write
 from app.core.model_call import ModelUnavailableError
 from app.core.request_limits import StrictRequest
@@ -89,7 +90,7 @@ def answer(question: str, conversation: Conversation, emit: Any) -> AgentResult:
             result, remembered = routed.result, routed.remembered()  # a direct answer: ids only, no note text
         else:
             result = run_agent(question, history=history, on_event=emit, resume=paused)
-            remembered = result.answer
+            remembered = for_memory(result.answer, result.stop_reason)
     except Exception:
         if paused is not None:  # the run failed, not the user: keep the question so a retry still answers it
             with conversation.lock:
@@ -190,5 +191,5 @@ def finish(conversation: Conversation, key: str, proposal: Proposal, message: st
     """The user decided: forget the proposal and remember the real outcome, like the terminal chat."""
     if conversation.proposals.pop(key, None) is not None:  # a double click only remembers it once
         with conversation.lock:
-            conversation.memory.add(proposal.question, message)
+            conversation.memory.add(proposal.question, CANCELLED if outcome == "cancelled" else message)
     return ConfirmResult(message=message, outcome=outcome)

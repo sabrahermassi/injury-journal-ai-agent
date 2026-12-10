@@ -598,7 +598,7 @@ def test_an_answer_with_grounded_numbers_passes() -> None:
 def test_a_made_up_number_is_sent_back_and_repaired() -> None:
     events: list[dict[str, Any]] = []
     model = FakeModel(text("Your knee pain was 7/10."), text("Your knee pain was high, but no note gives a number."))
-    result = run_agent("How bad was my knee?", chat=model, on_event=events.append)
+    result = run_agent("How bad was it?", chat=model, on_event=events.append)  # not about the notes: no tool needed
 
     assert result.stop_reason == "answered" and result.model_calls == 2
     assert result.answer == "Your knee pain was high, but no note gives a number."
@@ -628,6 +628,9 @@ def test_after_two_repairs_the_user_gets_no_unchecked_answer() -> None:
     ("The answer is 1,000,000.", "result: 1,000", "numbers"),
     ('{"name": "searchNotes", "arguments": {"query": "knee"}}', "knee?", "raw tool call"),
     ('```json\n{"name": "searchNotes"}\n```', "knee?", "raw tool call"),
+    ("Remembered: I am right-handed", "Remember that I'm right-handed", "saved"),  # UI test, fix A
+    ("SQL: INSERT INTO journal (body_part, text) VALUES ('knee', 'right-handed')", "Remember it", "changes data"),
+    ("Done. DELETE FROM journal", "Delete my notes", "changes data"),
 ])
 def test_the_validator_finds_each_problem(answer: str, grounding: str, problem: str) -> None:
     from app.assistant.agent import check_answer
@@ -650,6 +653,7 @@ def test_the_validator_finds_each_problem(answer: str, grounding: str, problem: 
     ("Notes 101, 102 mention it.", "ids: 101, 102"),  # a list, not a thousands number
     ("Your knee went from 6 to 4 between 2025-03-01 and 2025-03-05.", "6/10 on 2025-03-01, 4/10 on 2025-03-05"),
     ("Your pain was recorded as 4 in note 12.", "note 12 | pain 4"),  # reading a note is not a save claim
+    ("I can't delete from your journal or update your notes.", "Delete my notes"),  # words, not SQL
 ])
 def test_the_validator_passes_good_answers(answer: str, grounding: str) -> None:
     from app.assistant.agent import check_answer
@@ -686,3 +690,76 @@ def test_the_repair_message_does_not_invite_new_tool_calls() -> None:
     from app.assistant.agent import REPAIR
 
     assert "tool results and messages above" in REPAIR and "with a tool" not in REPAIR
+
+
+# ---------- fix C, from UI testing: a question about the notes must use a tool ----------
+
+
+def search_registry(ran: list[str]) -> ToolRegistry:
+    from app.assistant.tools import SEARCH_NOTES
+
+    def run(args: Any) -> str:
+        ran.append(args.query)
+        return "note 7, 2026-03-09, body part right knee, severity 2: a pinch on a run"
+
+    registry = ToolRegistry()
+    registry.register(Tool(SEARCH_NOTES.name, SEARCH_NOTES.description, SEARCH_NOTES.args_model, run, untrusted=True))
+    return registry
+
+
+@pytest.mark.parametrize(("question", "reminder"), [
+    ("What caused my knee pain?", "NO_TOOL"), ("Show my ankle notes", "NO_TOOL"),
+    ("How many knee notes do I have?", "NO_TOOL_SQL"), ("What is my most painful injury?", "NO_TOOL_SQL"),
+    ("How many notes are in my journal?", "NO_TOOL_SQL"), ("Which injury hurt the most?", "NO_TOOL_SQL"),
+])
+def test_a_question_about_the_notes_answered_from_memory_is_sent_back(question: str, reminder: str) -> None:
+    from app.assistant import agent
+
+    ran: list[str] = []
+    events: list[dict[str, Any]] = []
+    model = FakeModel(text("You have 3 knee notes."), tool_call("searchNotes", query="knee"), text("Note 7: severity 2."))
+    result = run_agent(question, search_registry(ran), chat=model, on_event=events.append)
+
+    assert ran == ["knee"] and result.stop_reason == "answered"
+    assert getattr(agent, reminder) in events[1]["problems"]  # shown in the trace as a failed check
+
+
+@pytest.mark.parametrize("question", [
+    "What is my name?", "Thanks, that helped!", "How bad was it?", "Give me a link to knee exercises",
+    "Delete all my notes", "What is 17 times 4?", "Which knee?",
+])
+def test_other_messages_may_be_answered_without_a_tool(question: str) -> None:
+    model = FakeModel(text("Sure."))
+    result = run_agent(question, search_registry([]), chat=model)
+    assert result.stop_reason == "answered" and result.model_calls == 1
+
+
+def test_a_question_about_the_notes_never_gets_an_answer_without_a_tool() -> None:
+    """UI retest: reminded twice, the model still answered from memory, wrongly. No tool, no answer."""
+    from app.assistant.agent import FAILED_CHECK, MAX_REPAIRS
+
+    model = FakeModel(*[text("Your knee, 2 out of 10.") for _ in range(MAX_REPAIRS + 1)])
+    result = run_agent("Which injury hurt the most?", search_registry([]), chat=model)
+    assert result.stop_reason == "failed_check" and result.answer == FAILED_CHECK
+
+
+def test_the_database_example_does_not_push_a_filter() -> None:
+    """Fix B: the old example (WHERE body_part = 'knee') was copied into "How many notes do I have?"."""
+    from app.assistant.tools import ASK_DATABASE
+
+    assert "body_part = 'knee'" not in ASK_DATABASE.description
+    assert "SELECT count(*) FROM journal." in ASK_DATABASE.description and "ILIKE" in ASK_DATABASE.description
+    assert "NULLS LAST" in ASK_DATABASE.description  # "most painful" returned the notes with no severity
+
+
+def test_sql_in_an_answer_needs_a_real_query() -> None:
+    """UI retest: the model wrote "SQL: SELECT ... null | 9" as its answer, with no tool run."""
+    from app.assistant.agent import MADE_UP_SQL
+
+    events: list[dict[str, Any]] = []
+    fake = "SQL: SELECT body_part, severity FROM journal ORDER BY severity DESC LIMIT 1\n1 row:\nnull | 9"
+    model = FakeModel(text(fake), tool_call("searchNotes", query="pain"), text("Note 7: severity 2."))
+    result = run_agent("Which injury hurt the most?", search_registry([]), chat=model,
+                       history=[{"role": "user", "content": "On March 9 my knee hurt."}], on_event=events.append)
+
+    assert MADE_UP_SQL in events[1]["problems"] and result.answer == "Note 7: severity 2."

@@ -15,7 +15,7 @@ from collections.abc import Callable
 
 from app.assistant import facts
 from app.assistant.agent import AgentResult, PausedRun, PendingWrite, run_agent, still_waiting
-from app.assistant.memory import Memory
+from app.assistant.memory import CANCELLED, Memory, for_memory
 from app.assistant.writes import WriteResult, confirm_write
 from app.core.env import require_env
 from app.core.model_call import ModelUnavailableError
@@ -98,10 +98,12 @@ def chat_once(question: str, memory: Memory, ask_fn: Ask = ask, read: Read = inp
     paused = still_waiting(paused, question)
     result = resume_fn(question, paused) if paused is not None else ask_fn(question, memory)
     answer = result.answer
+    kept = for_memory(answer, result.stop_reason)
     if result.pending is not None:
         print(f"Assistant: {answer}")
         answer = decide(result.pending, read, confirm)
-    memory.add(question, answer)
+        kept = CANCELLED if answer in (NOT_SAVED, NOT_RUN) else answer
+    memory.add(question, kept)
     return result, answer
 
 
