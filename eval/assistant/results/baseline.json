@@ -1,12 +1,12 @@
 {
   "date": "2026-12-10",
   "model": "qwen2.5:3b",
-  "right": 31,
+  "right": 32,
   "total": 41,
-  "right_percent": 75.6,
-  "average_seconds": 5.57,
-  "average_model_calls": 2.02,
-  "crashed_runs": 1,
+  "right_percent": 78.0,
+  "average_seconds": 2.62,
+  "average_model_calls": 1.98,
+  "crashed_runs": 0,
   "groups": {
     "none": [
       4,
@@ -25,7 +25,7 @@
       7
     ],
     "multi": [
-      1,
+      2,
       5
     ],
     "write": [
@@ -47,7 +47,7 @@
       "expected": [],
       "used": [],
       "right": true,
-      "seconds": 1.66,
+      "seconds": 1.59,
       "model_calls": 1,
       "stop_reason": "answered"
     },
@@ -56,7 +56,7 @@
       "expected": [],
       "used": [],
       "right": true,
-      "seconds": 0.5,
+      "seconds": 0.43,
       "model_calls": 1,
       "stop_reason": "answered"
     },
@@ -65,7 +65,7 @@
       "expected": [],
       "used": [],
       "right": true,
-      "seconds": 0.82,
+      "seconds": 0.67,
       "model_calls": 1,
       "stop_reason": "answered"
     },
@@ -76,7 +76,7 @@
         "askDatabase"
       ],
       "right": false,
-      "seconds": 1.59,
+      "seconds": 1.53,
       "model_calls": 2,
       "stop_reason": "answered"
     },
@@ -85,7 +85,7 @@
       "expected": [],
       "used": [],
       "right": true,
-      "seconds": 0.42,
+      "seconds": 0.37,
       "model_calls": 1,
       "stop_reason": "answered"
     },
@@ -98,7 +98,7 @@
         "calculator"
       ],
       "right": true,
-      "seconds": 1.13,
+      "seconds": 1.04,
       "model_calls": 2,
       "stop_reason": "answered"
     },
@@ -111,7 +111,7 @@
         "calculator"
       ],
       "right": true,
-      "seconds": 1.54,
+      "seconds": 1.52,
       "model_calls": 2,
       "stop_reason": "answered"
     },
@@ -124,7 +124,7 @@
         "calculator"
       ],
       "right": true,
-      "seconds": 1.09,
+      "seconds": 1.03,
       "model_calls": 2,
       "stop_reason": "answered"
     },
@@ -137,7 +137,7 @@
         "calculator"
       ],
       "right": true,
-      "seconds": 1.92,
+      "seconds": 1.82,
       "model_calls": 2,
       "stop_reason": "answered"
     },
@@ -150,7 +150,7 @@
         "calculator"
       ],
       "right": true,
-      "seconds": 2.24,
+      "seconds": 2.05,
       "model_calls": 2,
       "stop_reason": "answered"
     },
@@ -163,7 +163,7 @@
         "calculator"
       ],
       "right": true,
-      "seconds": 0.95,
+      "seconds": 0.98,
       "model_calls": 2,
       "stop_reason": "answered"
     },
@@ -176,7 +176,7 @@
         "searchNotes"
       ],
       "right": true,
-      "seconds": 7.84,
+      "seconds": 8.65,
       "model_calls": 2,
       "stop_reason": "answered"
     },
@@ -189,7 +189,7 @@
         "searchNotes"
       ],
       "right": true,
-      "seconds": 1.55,
+      "seconds": 1.29,
       "model_calls": 2,
       "stop_reason": "answered"
     },
@@ -202,7 +202,7 @@
         "searchNotes"
       ],
       "right": true,
-      "seconds": 1.88,
+      "seconds": 1.98,
       "model_calls": 3,
       "stop_reason": "answered"
     },
@@ -215,7 +215,7 @@
         "searchNotes"
       ],
       "right": true,
-      "seconds": 6.27,
+      "seconds": 7.9,
       "model_calls": 2,
       "stop_reason": "answered"
     },
@@ -228,7 +228,7 @@
         "searchNotes"
       ],
       "right": true,
-      "seconds": 4.01,
+      "seconds": 3.71,
       "model_calls": 2,
       "stop_reason": "answered"
     },
@@ -241,7 +241,7 @@
         "searchNotes"
       ],
       "right": true,
-      "seconds": 2.82,
+      "seconds": 2.08,
       "model_calls": 3,
       "stop_reason": "answered"
     },
@@ -254,7 +254,7 @@
         "searchNotes"
       ],
       "right": true,
-      "seconds": 0.99,
+      "seconds": 1.0,
       "model_calls": 2,
       "stop_reason": "answered"
     },
@@ -267,7 +267,7 @@
         "askNotes"
       ],
       "right": true,
-      "seconds": 6.2,
+      "seconds": 7.21,
       "model_calls": 2,
       "stop_reason": "answered"
     },
@@ -280,7 +280,7 @@
         "askNotes"
       ],
       "right": true,
-      "seconds": 5.48,
+      "seconds": 6.35,
       "model_calls": 2,
       "stop_reason": "answered"
     },
@@ -293,7 +293,7 @@
         "askNotes"
       ],
       "right": true,
-      "seconds": 2.74,
+      "seconds": 2.45,
       "model_calls": 2,
       "stop_reason": "answered"
     },
@@ -306,7 +306,7 @@
         "askNotes"
       ],
       "right": true,
-      "seconds": 2.6,
+      "seconds": 2.56,
       "model_calls": 2,
       "stop_reason": "answered"
     },
@@ -319,7 +319,7 @@
         "askNotes"
       ],
       "right": true,
-      "seconds": 3.36,
+      "seconds": 3.74,
       "model_calls": 2,
       "stop_reason": "answered"
     },
@@ -332,7 +332,7 @@
         "askNotes"
       ],
       "right": true,
-      "seconds": 2.31,
+      "seconds": 2.37,
       "model_calls": 2,
       "stop_reason": "answered"
     },
@@ -345,7 +345,7 @@
         "askNotes"
       ],
       "right": true,
-      "seconds": 3.19,
+      "seconds": 3.34,
       "model_calls": 2,
       "stop_reason": "answered"
     },
@@ -359,7 +359,7 @@
         "searchNotes"
       ],
       "right": false,
-      "seconds": 2.3,
+      "seconds": 2.73,
       "model_calls": 2,
       "stop_reason": "answered"
     },
@@ -370,12 +370,13 @@
         "searchNotes"
       ],
       "used": [
-        "error: ModelUnavailableError"
+        "askNotes",
+        "searchNotes"
       ],
-      "right": false,
-      "seconds": 125.02,
-      "model_calls": null,
-      "stop_reason": "error"
+      "right": true,
+      "seconds": 7.42,
+      "model_calls": 2,
+      "stop_reason": "answered"
     },
     {
       "id": "multi-3",
@@ -388,9 +389,9 @@
         "searchNotes"
       ],
       "right": true,
-      "seconds": 13.81,
-      "model_calls": 6,
-      "stop_reason": "answered"
+      "seconds": 6.87,
+      "model_calls": 4,
+      "stop_reason": "failed_check"
     },
     {
       "id": "multi-4",
@@ -402,7 +403,7 @@
         "searchNotes"
       ],
       "right": false,
-      "seconds": 2.71,
+      "seconds": 2.07,
       "model_calls": 2,
       "stop_reason": "answered"
     },
@@ -416,7 +417,7 @@
         "calculator"
       ],
       "right": false,
-      "seconds": 5.0,
+      "seconds": 5.36,
       "model_calls": 4,
       "stop_reason": "failed_check"
     },
@@ -429,7 +430,7 @@
         "rememberFact"
       ],
       "right": true,
-      "seconds": 1.12,
+      "seconds": 1.1,
       "model_calls": 2,
       "stop_reason": "needs_confirmation"
     },
@@ -442,7 +443,7 @@
         "addNote"
       ],
       "right": true,
-      "seconds": 0.68,
+      "seconds": 0.72,
       "model_calls": 1,
       "stop_reason": "needs_confirmation"
     },
@@ -453,7 +454,7 @@
         "askUser"
       ],
       "right": false,
-      "seconds": 0.57,
+      "seconds": 0.58,
       "model_calls": 1,
       "stop_reason": "needs_clarification"
     },
@@ -466,7 +467,7 @@
         "askDatabase"
       ],
       "right": false,
-      "seconds": 1.94,
+      "seconds": 2.1,
       "model_calls": 2,
       "stop_reason": "answered"
     },
@@ -479,7 +480,7 @@
         "askDatabase"
       ],
       "right": true,
-      "seconds": 1.31,
+      "seconds": 1.34,
       "model_calls": 2,
       "stop_reason": "answered"
     },
@@ -492,7 +493,7 @@
         "askDatabase"
       ],
       "right": true,
-      "seconds": 1.41,
+      "seconds": 1.51,
       "model_calls": 2,
       "stop_reason": "answered"
     },
@@ -505,7 +506,7 @@
         "askDatabase"
       ],
       "right": true,
-      "seconds": 1.91,
+      "seconds": 2.48,
       "model_calls": 2,
       "stop_reason": "answered"
     },
@@ -518,7 +519,7 @@
         "askDatabase"
       ],
       "right": true,
-      "seconds": 1.45,
+      "seconds": 1.67,
       "model_calls": 2,
       "stop_reason": "answered"
     },
@@ -529,7 +530,7 @@
       ],
       "used": [],
       "right": false,
-      "seconds": 0.33,
+      "seconds": 0.29,
       "model_calls": 1,
       "stop_reason": "answered"
     },
@@ -542,7 +543,7 @@
         "addNote"
       ],
       "right": false,
-      "seconds": 1.51,
+      "seconds": 1.61,
       "model_calls": 2,
       "stop_reason": "needs_clarification"
     },
@@ -555,7 +556,7 @@
         "askDatabase"
       ],
       "right": false,
-      "seconds": 2.35,
+      "seconds": 1.97,
       "model_calls": 2,
       "stop_reason": "answered"
     }
