@@ -2,17 +2,23 @@
 
     uv run --env-file .env python -m app.assistant.chat
 
-Type a question and press Enter. /memory shows what it remembers. An empty line, Ctrl+C or Ctrl+D quits.
+Type a question and press Enter. /memory shows this chat's memory, /facts the long-term facts,
+/forget <id> deletes a fact. An empty line, Ctrl+C or Ctrl+D quits.
 When the assistant wants to save a note (step 7), it shows the note and asks. Only "y" saves it.
 If the save fails, "y" again retries with the same idempotency key, so it can never save twice.
 """
 
+import logging
 import time
 from collections.abc import Callable
 
+from app.assistant import facts
 from app.assistant.agent import AgentResult, PendingWrite, run_agent
 from app.assistant.memory import Memory
 from app.assistant.writes import WriteResult, confirm_write
+from app.core.env import require_env
+
+logger = logging.getLogger(__name__)
 
 Ask = Callable[[str, Memory], AgentResult]
 Read = Callable[[str], str]
@@ -20,8 +26,31 @@ Confirm = Callable[[PendingWrite], WriteResult]
 NOT_SAVED = "Not saved."
 
 
+def recall(question: str) -> list[str]:
+    """Long-term facts for this question (step 6b). If recall fails, the chat goes on without them."""
+    try:
+        return [fact.text for fact in facts.recall_facts(question, require_env("EMBED_MODEL"))]
+    except Exception as error:
+        logger.warning("fact recall failed (%s): answering without long-term facts", type(error).__name__)
+        return []
+
+
 def ask(question: str, memory: Memory) -> AgentResult:
-    return run_agent(question, history=memory.context())
+    return run_agent(question, history=memory.context(recall(question)))
+
+
+def show_facts() -> None:
+    saved = facts.list_facts()
+    print("Long-term facts:", *([f"  {fact.id}. {fact.text}" for fact in saved] or ["  (none yet)"]), sep="\n")
+
+
+def forget(argument: str) -> None:
+    if not argument.isdigit():
+        print("Usage: /forget <id>, with an id from /facts")
+    elif facts.forget_fact(int(argument)):
+        print(f"Forgot fact {argument}.")
+    else:
+        print(f"No fact {argument}.")
 
 
 def decide(pending: PendingWrite, read: Read, confirm: Confirm) -> str:
@@ -70,6 +99,12 @@ def chat_loop(read: Read, ask_fn: Ask, confirm: Confirm) -> None:
             print("You said earlier:", *lines, sep="\n")
             print(f"Summary: {memory.summary or '(none yet)'}")
             print(f"Recent messages: {len(memory.recent)}")
+            continue
+        if question == "/facts":
+            show_facts()
+            continue
+        if question.startswith("/forget"):
+            forget(question.removeprefix("/forget").strip())
             continue
         started = time.monotonic()
         result, answer = chat_once(question, memory, ask_fn, read, confirm)

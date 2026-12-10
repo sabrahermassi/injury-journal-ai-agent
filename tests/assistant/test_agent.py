@@ -221,7 +221,7 @@ def test_an_unknown_tool_lists_the_real_ones() -> None:
     (step,) = result.steps
     assert step.status == "error"
     assert "Unknown tool 'deleteNotes'" in step.result
-    assert "askNotes, calculator, searchNotes" in step.result
+    assert "addNote, askNotes, calculator, rememberFact, searchNotes" in step.result
 
 
 def test_a_failing_tool_reports_the_error() -> None:
@@ -344,3 +344,9 @@ def test_a_write_with_bad_arguments_goes_back_to_the_model() -> None:
     assert result.stop_reason == "answered" and result.pending is None and saved == []
     (step,) = result.steps
     assert step.status == "error" and step.result.startswith("Error: invalid arguments for saveThing")
+
+
+def test_remember_fact_proposal_shows_the_fact() -> None:
+    result = run_agent("Remember I'm right-handed", chat=FakeModel(tool_call("rememberFact", fact="I am right-handed.")))
+    assert result.stop_reason == "needs_confirmation"
+    assert result.answer == 'I can remember this for future chats:\n"I am right-handed."\nNothing is saved until you confirm.'

@@ -71,9 +71,13 @@ class Memory:
         self.summary = ""  # older answers, summarized
         self.recent: list[dict[str, str]] = []
 
-    def context(self) -> list[dict[str, str]]:
-        """The messages that go between the rules and the new question."""
+    def context(self, facts: Sequence[str] = ()) -> list[dict[str, str]]:
+        """The messages that go between the rules and the new question.
+        facts: long-term facts recalled for this question (step 6b), quoted like the rest."""
         parts = []
+        if facts:
+            lines = "\n".join(f"- {quoted(fact)}" for fact in facts)
+            parts.append(f"Facts the user asked you to remember:\n{lines}")
         if self.said_earlier:
             lines = "\n".join(f"- {quoted(line)}" for line in self.said_earlier)
             parts.append(f"Earlier in this conversation the user said, in their own words:\n{lines}")

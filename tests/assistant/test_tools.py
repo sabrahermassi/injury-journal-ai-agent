@@ -14,8 +14,8 @@ from app.assistant.tools import (
 )
 
 
-def test_default_registry_has_the_four_tools() -> None:
-    assert default_registry().names() == ["addNote", "askNotes", "calculator", "searchNotes"]
+def test_default_registry_has_the_five_tools() -> None:
+    assert default_registry().names() == ["addNote", "askNotes", "calculator", "rememberFact", "searchNotes"]
 
 
 def test_schema_is_in_the_format_ollama_expects() -> None:
@@ -104,9 +104,9 @@ def test_any_tool_can_be_registered() -> None:
     assert CALCULATOR.writes is False
 
 
-def test_only_add_note_writes() -> None:
-    writers = [s["function"]["name"] for s in default_registry().schemas() if default_registry().get(s["function"]["name"]).writes]
-    assert writers == ["addNote"]
+def test_only_add_note_and_remember_fact_write() -> None:
+    registry = default_registry()
+    assert [name for name in registry.names() if registry.get(name).writes] == ["addNote", "rememberFact"]
 
 
 def test_run_refuses_a_tool_that_writes(monkeypatch: pytest.MonkeyPatch) -> None:
@@ -145,3 +145,27 @@ def test_add_note_saves_with_ingest_after_confirmation(
     monkeypatch.setenv("EMBED_MODEL", "nomic-embed-text")
     assert default_registry().run_confirmed("addNote", {"text": "My knee hurts."}) == expected
     assert calls == [("My knee hurts.", "nomic-embed-text")]
+
+
+def test_remember_fact_checks_its_argument() -> None:
+    for bad in ({"fact": ""}, {"fact": "  "}, {"fact": "x" * 301}, {"fact": "a\x00b"}, {"text": "I am right-handed."}):
+        with pytest.raises(ValidationError):
+            default_registry().check("rememberFact", bad)
+
+
+@pytest.mark.parametrize(
+    ("created", "expected"), [(True, "Remembered as fact 7."), (False, "I already remember this (fact 7).")]
+)
+def test_remember_fact_saves_after_confirmation(monkeypatch: pytest.MonkeyPatch, created: bool, expected: str) -> None:
+    calls: list[tuple[str, str]] = []
+
+    def fake_save(fact: str, embed_model: str) -> tuple[int, bool]:
+        calls.append((fact, embed_model))
+        return 7, created
+
+    monkeypatch.setattr(tools, "save_fact", fake_save)
+    monkeypatch.setenv("EMBED_MODEL", "nomic-embed-text")
+    with pytest.raises(NeedsConfirmationError):
+        default_registry().run("rememberFact", {"fact": "I am right-handed."})
+    assert default_registry().run_confirmed("rememberFact", {"fact": "I am right-handed."}) == expected
+    assert calls == [("I am right-handed.", "nomic-embed-text")]

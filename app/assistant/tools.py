@@ -18,6 +18,7 @@ from pydantic import BaseModel, ConfigDict, Field, field_validator
 
 from app.ask_notes.answer import MIN_SCORE, ask
 from app.ask_notes.ingest import ingest_note
+from app.assistant.facts import MAX_FACT_CHARS, save_fact
 from app.ask_notes.retrieve import retrieve
 from app.core.env import require_env
 from app.semantic_search.search import SearchFilters
@@ -263,6 +264,43 @@ ADD_NOTE = Tool(
 )
 
 
+# ---------- tool 5: rememberFact, long-term memory (step 6b), a write like addNote ----------
+
+
+class RememberFactArgs(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    fact: str = Field(
+        min_length=1, max_length=MAX_FACT_CHARS, pattern=r"\S",
+        description="One short fact about the user, in the user's own words, for example: I am right-handed",
+    )
+
+    @field_validator("fact")
+    @classmethod
+    def no_nul_character(cls, fact: str) -> str:
+        if "\x00" in fact:
+            raise ValueError("must not contain the NUL character")
+        return fact
+
+
+def remember_fact(args: RememberFactArgs) -> str:
+    fact_id, created = save_fact(args.fact, require_env("EMBED_MODEL"))
+    return f"Remembered as fact {fact_id}." if created else f"I already remember this (fact {fact_id})."
+
+
+REMEMBER_FACT = Tool(
+    name="rememberFact",
+    description=(
+        "Remember one fact about the user for future chats. Use it only when the user asks you in their "
+        "message to remember something about them. Not for injury notes: those go to addNote. "
+        "Nothing is saved until the user confirms."
+    ),
+    args_model=RememberFactArgs,
+    run=remember_fact,
+    writes=True,
+)
+
+
 def default_registry() -> ToolRegistry:
     """The registry the assistant uses. Later steps add the database tool here."""
     registry = ToolRegistry()
@@ -270,6 +308,7 @@ def default_registry() -> ToolRegistry:
     registry.register(SEARCH_NOTES)
     registry.register(ASK_NOTES)
     registry.register(ADD_NOTE)
+    registry.register(REMEMBER_FACT)
     return registry
 
 
