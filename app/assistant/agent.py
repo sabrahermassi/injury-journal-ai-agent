@@ -17,6 +17,9 @@ arguments, the loop stops with stop_reason "needs_confirmation" and a PendingWri
 checked arguments and a new idempotency key. The user decides; confirm_write runs it (writes.py).
 So a hidden instruction in a note can at most make the model propose a write, never make one.
 
+Step 8, the Trace UI: on_event, if given, is called as each step happens (a model call, a tool
+result), so the web page can show the trace live instead of only the final answer.
+
 Tool errors never crash the loop (step 5). Bad arguments, an unknown tool name or a failing tool
 become the tool's result, so the model can read the error and try again. MAX_STEPS still bounds
 how often it can try.
@@ -68,6 +71,8 @@ EMPTY_NUDGE = "Your reply was empty. Call a tool or give your answer."
 
 ChatFn = Callable[[Sequence[Mapping[str, Any]], Sequence[Mapping[str, Any]] | None], Message]
 StopReason = Literal["answered", "max_steps", "time_budget", "empty_reply", "needs_confirmation"]
+Event = dict[str, Any]
+EventFn = Callable[[Event], None]
 StepStatus = Literal["ran", "repeated", "timed_out", "error"]
 MAX_ERROR_CHARS = 300  # the model needs the gist, not a stack trace
 
@@ -180,6 +185,7 @@ def run_agent(
     tool_timeout: float = TOOL_TIMEOUT_SECONDS,
     clock: Callable[[], float] = time.monotonic,
     history: Sequence[Mapping[str, Any]] = (),
+    on_event: EventFn | None = None,
 ) -> AgentResult:
     """history: earlier messages of this conversation (step 6, memory), placed between the rules
     and the new question. Only questions, final answers and the memory message: never tool chatter.
@@ -201,6 +207,14 @@ def run_agent(
         ],
     )
     earlier: dict[str, str] = {}  # call key -> result, to catch repeated calls
+    emit = on_event or (lambda event: None)
+
+    def add_step(step: ToolStep) -> None:
+        result.steps.append(step)
+        result.messages.append({"role": "tool", "tool_name": step.tool, "content": step.result})
+        emit({"type": "tool", "tool": step.tool, "arguments": step.arguments, "result": step.result,
+              "status": step.status, "seconds": step.seconds})
+
     nudged = False  # asked once already after an empty reply
     started = clock()
 
@@ -209,11 +223,14 @@ def run_agent(
             result.stop_reason = "time_budget"
             return result
 
+        call_started = clock()
         reply = chat(result.messages, tools)
         result.model_calls += 1
         result.messages.append(as_dict(reply))
 
         calls = reply.tool_calls or []
+        emit({"type": "model_call", "n": result.model_calls, "seconds": round(clock() - call_started, 3),
+              "tools": [call.function.name for call in calls]})
         if not calls and not (reply.content or "").strip():  # empty: not an answer
             if nudged:
                 result.stop_reason = "empty_reply"
@@ -234,9 +251,7 @@ def run_agent(
                 try:
                     checked = registry.check(name, arguments)
                 except Exception as error:  # bad arguments go back to the model like any tool error
-                    content = error_result(name, error)
-                    result.steps.append(ToolStep(name, arguments, content, "error", 0.0))
-                    result.messages.append({"role": "tool", "tool_name": name, "content": content})
+                    add_step(ToolStep(name, arguments, error_result(name, error), "error", 0.0))
                     continue
                 result.pending = PendingWrite(name, checked.model_dump(), str(uuid.uuid4()))
                 result.answer = confirmation_text(result.pending)
@@ -257,8 +272,7 @@ def run_agent(
                     content = error_result(name, error)
                     status = "error"
                     logger.warning("tool %s returned an error to the model: %s", name, type(error).__name__)
-            result.steps.append(ToolStep(name, arguments, content, status, round(clock() - tool_started, 3)))
-            result.messages.append({"role": "tool", "tool_name": name, "content": content})
+            add_step(ToolStep(name, arguments, content, status, round(clock() - tool_started, 3)))
 
     return result  # max_steps reached: answer stays GAVE_UP
 

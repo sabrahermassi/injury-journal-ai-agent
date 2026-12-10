@@ -368,3 +368,24 @@ def test_the_preview_shows_terminal_controls_instead_of_running_them() -> None:
 
     note = confirmation_text(PendingWrite("addNote", {"text": "Knee sore.\n\tWorse on stairs. \u202eevil"}, "k"))
     assert "Knee sore.\n\tWorse on stairs. \\u202eevil" in note  # newlines and tabs stay; bidi override shown
+
+
+def test_each_step_is_reported_as_it_happens() -> None:
+    """Step 8: the Trace UI gets a model_call event per model call and a tool event per tool step."""
+    clock, events = FakeClock(), list[dict[str, Any]]()
+    model = FakeModel(tool_call("calculator", a=12, op="+", b=30), text("12 + 30 is 42."))
+    result = run_agent("What is 12 + 30?", chat=model, clock=clock, on_event=events.append)
+
+    assert [event["type"] for event in events] == ["model_call", "tool", "model_call"]
+    assert events[0] == {"type": "model_call", "n": 1, "seconds": 0.0, "tools": ["calculator"]}
+    assert events[1] == {"type": "tool", "tool": "calculator", "arguments": {"a": 12, "op": "+", "b": 30},
+                         "result": result.steps[0].result, "status": "ran", "seconds": 0.0}
+    assert events[2]["tools"] == [] and result.answer == "12 + 30 is 42."
+
+
+def test_bad_write_arguments_are_reported_as_a_tool_error() -> None:
+    events: list[dict[str, Any]] = []
+    model = FakeModel(tool_call("addNote", text="   "), text("Sorry."))
+    run_agent("Save an empty note", chat=model, on_event=events.append)
+    assert [(event["type"], event.get("status")) for event in events] == [
+        ("model_call", None), ("tool", "error"), ("model_call", None)]
