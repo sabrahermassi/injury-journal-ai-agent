@@ -16,10 +16,10 @@ from typing import Any, Literal
 
 from pydantic import BaseModel, ConfigDict, Field
 
-from app.ask_notes.answer import ask
+from app.ask_notes.answer import MIN_SCORE, ask
+from app.ask_notes.retrieve import retrieve
 from app.core.env import require_env
-from app.semantic_search.search import SearchFilters, search
-from app.semantic_search.store import load
+from app.semantic_search.search import SearchFilters
 
 
 class UnknownToolError(Exception):
@@ -132,9 +132,13 @@ CALCULATOR = Tool(
 )
 
 
-# ---------- tools 2 and 3: the Project 1 and Project 2 pipelines, unchanged ----------
+# ---------- tools 2 and 3: search and ask, both over the same journal (Postgres) ----------
+# Notes saved in the app (POST /notes) are in Postgres, so both tools read Postgres. The Project 1
+# /search endpoint and its notes.json store stay as they are, for the Project 1 page.
 
 NOTE_PREVIEW_CHARS = 300  # enough for the model to see what a note is about
+MAX_NOTES = 5
+CHUNKS_TO_SEARCH = 20  # several chunks can come from one note: fetch more, keep the best one per note
 
 
 class SearchNotesArgs(BaseModel):
@@ -146,19 +150,23 @@ class SearchNotesArgs(BaseModel):
 
 
 def search_notes(args: SearchNotesArgs) -> str:
-    """Project 1's search: filter by the extracted fields, rank by meaning. Same code as /search."""
+    """Filter by the note fields, rank by meaning, one line per note. The same retrieval askNotes uses."""
     filters = SearchFilters(body_part=args.body_part, min_severity=args.min_severity)
-    results = search(args.query, load(), require_env("EMBED_MODEL"), filters)
-    if not results:
+    chunks = retrieve(args.query, require_env("EMBED_MODEL"), filters, CHUNKS_TO_SEARCH)
+    best_per_note = {}
+    for chunk in chunks:  # best first, so the first chunk of each note is its best
+        if chunk.score >= MIN_SCORE and chunk.note_id not in best_per_note:
+            best_per_note[chunk.note_id] = chunk
+    notes = list(best_per_note.values())[:MAX_NOTES]
+    if not notes:
         return "No matching notes."
-    lines = [f"Found {len(results)} notes, best first:"]
-    for number, result in enumerate(results, start=1):
-        fields = result.fields
-        severity = fields.severity if fields.severity is not None else "unknown"
-        preview = result.text[:NOTE_PREVIEW_CHARS] + ("..." if len(result.text) > NOTE_PREVIEW_CHARS else "")
+    lines = [f"Found {len(notes)} notes, best first:"]
+    for number, chunk in enumerate(notes, start=1):
+        severity = chunk.severity if chunk.severity is not None else "unknown"
+        preview = chunk.text[:NOTE_PREVIEW_CHARS] + ("..." if len(chunk.text) > NOTE_PREVIEW_CHARS else "")
         lines.append(
-            f"{number}. date {fields.date or 'unknown'}, body part {fields.body_part or 'unknown'}, "
-            f"severity {severity}: {preview}"
+            f"{number}. note {chunk.note_id}, date {chunk.note_date or 'unknown'}, "
+            f"body part {chunk.body_part or 'unknown'}, severity {severity}: {preview}"
         )
     return "\n".join(lines)
 

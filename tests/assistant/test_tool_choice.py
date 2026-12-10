@@ -2,8 +2,11 @@
 
 from collections import Counter
 
+import pytest
+
+from app.assistant import tool_choice
 from app.assistant.agent import AgentResult, ToolStep
-from app.assistant.tool_choice import Case, is_right, load_cases, tools_used
+from app.assistant.tool_choice import Case, Row, is_right, load_cases, run_case, summarize, tools_used
 from app.assistant.tools import default_registry
 
 
@@ -37,3 +40,55 @@ def test_right_means_exactly_the_expected_set_of_tools() -> None:
     assert not is_right(case, {"searchNotes"})  # one missing
     assert not is_right(case, {"searchNotes", "askNotes", "calculator"})  # one extra
     assert is_right(Case(id="none-x", question="hi", expected=[]), set())
+
+
+def fake_agent(question: str) -> AgentResult:
+    """Uses searchNotes for questions about notes, crashes on 'crash', otherwise no tool."""
+    if question == "crash":
+        raise ValueError("bad arguments")
+    steps = [step("searchNotes")] if "notes" in question else []
+    return AgentResult(answer="ok", stop_reason="answered", model_calls=len(steps) + 1, steps=steps)
+
+
+def test_run_case_records_a_finished_run(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setattr(tool_choice, "run_agent", fake_agent)
+    row = run_case(Case(id="search-x", question="show my notes", expected=["searchNotes"]))
+    assert (row.right, row.used, row.model_calls, row.stop_reason) == (True, {"searchNotes"}, 2, "answered")
+
+
+def test_a_crashed_run_is_a_miss_with_unknown_model_calls(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setattr(tool_choice, "run_agent", fake_agent)
+    row = run_case(Case(id="calc-x", question="crash", expected=["calculator"]))
+    assert row.right is False
+    assert row.used == {"error: ValueError"}
+    assert row.model_calls is None  # unknown, not 0
+    assert row.stop_reason == "error"
+
+
+def test_summary_leaves_crashed_runs_out_of_the_model_call_average() -> None:
+    case = Case(id="x", question="q", expected=[])
+    rows = [
+        Row(case, set(), True, 1.0, 1, "answered"),
+        Row(case, set(), True, 3.0, 3, "answered"),
+        Row(case, {"error: ValueError"}, False, 2.0, None, "error"),
+    ]
+    summary = summarize(rows)
+    assert (summary.right, summary.total, summary.errors) == (2, 3, 1)
+    assert summary.average_seconds == 2.0
+    assert summary.average_model_calls == 2.0  # (1 + 3) / 2, not (1 + 3 + 0) / 3
+
+
+def test_main_prints_the_totals(monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]) -> None:
+    cases = [
+        Case(id="search-1", question="show my notes", expected=["searchNotes"]),
+        Case(id="none-1", question="hi", expected=[]),
+        Case(id="calc-1", question="crash", expected=["calculator"]),
+    ]
+    monkeypatch.setattr(tool_choice, "run_agent", fake_agent)
+    monkeypatch.setattr(tool_choice, "load_cases", lambda: cases)
+    tool_choice.main()
+    out = capsys.readouterr().out
+    assert "Right tools: 2/3 (67%)" in out
+    assert "Crashed runs (model calls unknown): 1" in out
+    assert "Average model calls (finished runs only): 1.5" in out
+    assert "MISS calc-1" in out and "? calls error" in out

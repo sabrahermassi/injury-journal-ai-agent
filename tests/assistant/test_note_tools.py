@@ -1,34 +1,44 @@
-"""searchNotes and askNotes with the Project 1 and 2 pipelines faked: no Ollama, no database."""
+"""searchNotes and askNotes with retrieval and Ask My Notes faked: no Ollama, no database."""
 
+from datetime import date
 from typing import Any
 
 import pytest
 from pydantic import ValidationError
 
-from app.ask_notes.answer import AskResult, Citation
+from app.ask_notes.answer import MIN_SCORE, AskResult, Citation
+from app.ask_notes.retrieve import RetrievedChunk
 from app.assistant import tools
 from app.assistant.tools import default_registry
-from app.semantic_search.extraction.schema import Injury
-from app.semantic_search.search import SearchFilters, SearchResult
+from app.semantic_search.search import SearchFilters
 
 
-def result(text: str, body_part: str | None = "knee", severity: int | None = 6, date: str | None = "2026-04-06") -> SearchResult:
-    fields = Injury(injury="sprain", body_part=body_part, severity=severity, cause=None, date=date)
-    return SearchResult(id="abc", text=text, fields=fields, score=0.8)
+def chunk(note_id: int, score: float, text: str = "Twisted my knee running.", body_part: str | None = "knee",
+          severity: int | None = 6, note_date: date | None = date(2026, 4, 6)) -> RetrievedChunk:
+    return RetrievedChunk(
+        chunk_id=note_id * 10, note_id=note_id, position=0, start=0, end=len(text), text=text,
+        score=score, body_part=body_part, severity=severity, note_date=note_date,
+    )
+
+
+CHUNKS = [
+    chunk(1, 0.90),
+    chunk(1, 0.85, text="Same note, second chunk."),  # a second chunk of note 1: not listed twice
+    chunk(2, 0.80, text="x" * 400, body_part=None, severity=None, note_date=None),
+    chunk(3, MIN_SCORE - 0.01, text="Too weak to list."),
+]
 
 
 @pytest.fixture
 def searched(monkeypatch: pytest.MonkeyPatch) -> list[dict[str, Any]]:
-    """Fake Project 1 search; records what it was called with."""
+    """Fake Postgres retrieval (the same one askNotes uses); records what it was called with."""
     calls: list[dict[str, Any]] = []
-    found = [result("Twisted my knee running."), result("x" * 400, body_part=None, severity=None, date=None)]
 
-    def fake_search(query: str, records: object, embed_model: str, filters: SearchFilters) -> list[SearchResult]:
-        calls.append({"query": query, "embed_model": embed_model, "filters": filters})
-        return found if query != "nothing" else []
+    def fake_retrieve(question: str, embed_model: str, filters: SearchFilters, top_k: int) -> list[RetrievedChunk]:
+        calls.append({"question": question, "embed_model": embed_model, "filters": filters, "top_k": top_k})
+        return CHUNKS if question != "nothing" else []
 
-    monkeypatch.setattr(tools, "search", fake_search)
-    monkeypatch.setattr(tools, "load", lambda: [])
+    monkeypatch.setattr(tools, "retrieve", fake_retrieve)
     monkeypatch.setenv("EMBED_MODEL", "nomic-embed-text")
     return calls
 
@@ -36,20 +46,31 @@ def searched(monkeypatch: pytest.MonkeyPatch) -> list[dict[str, Any]]:
 def test_search_notes_passes_the_query_and_filters(searched: list[dict[str, Any]]) -> None:
     default_registry().run("searchNotes", {"query": "knee pain", "body_part": "knee", "min_severity": 5})
     (call,) = searched
-    assert call["query"] == "knee pain"
+    assert call["question"] == "knee pain"
     assert call["embed_model"] == "nomic-embed-text"
     assert call["filters"] == SearchFilters(body_part="knee", min_severity=5)
+    assert call["top_k"] == tools.CHUNKS_TO_SEARCH
 
 
-def test_search_notes_lists_the_notes_with_their_fields(searched: list[dict[str, Any]]) -> None:
+def test_search_notes_lists_each_note_once_with_its_fields(searched: list[dict[str, Any]]) -> None:
     text = default_registry().run("searchNotes", {"query": "knee"})
     assert text.startswith("Found 2 notes, best first:")
-    assert "1. date 2026-04-06, body part knee, severity 6: Twisted my knee running." in text
-    assert "2. date unknown, body part unknown, severity unknown: " + "x" * 300 + "..." in text  # long notes are cut
+    assert "1. note 1, date 2026-04-06, body part knee, severity 6: Twisted my knee running." in text
+    assert "Same note, second chunk." not in text  # only the best chunk of each note
+    assert "2. note 2, date unknown, body part unknown, severity unknown: " + "x" * 300 + "..." in text
+    assert "Too weak" not in text  # below the Ask My Notes threshold
 
 
 def test_search_notes_says_when_nothing_matches(searched: list[dict[str, Any]]) -> None:
     assert default_registry().run("searchNotes", {"query": "nothing"}) == "No matching notes."
+
+
+def test_search_notes_lists_at_most_five_notes(monkeypatch: pytest.MonkeyPatch, searched: list[dict[str, Any]]) -> None:
+    many = [chunk(n, 0.9 - n / 100) for n in range(1, 9)]
+    monkeypatch.setattr(tools, "retrieve", lambda question, embed_model, filters, top_k: many)
+    text = default_registry().run("searchNotes", {"query": "knee"})
+    assert text.startswith("Found 5 notes")
+    assert "6. note" not in text
 
 
 @pytest.mark.parametrize(
