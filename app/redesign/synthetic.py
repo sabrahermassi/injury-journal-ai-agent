@@ -8,7 +8,10 @@ Save them (needs Postgres and Ollama; saving again changes nothing):
     uv run --env-file .env python -m app.redesign.synthetic
 Check what extraction saved against the truth (prints fake values, never anything of yours):
     uv run --env-file .env python -m app.redesign.synthetic --check
-Delete them all (your real notes are not touched):
+Save them a second time with their TRUE fields, under the user "synthetic-truth" (no models, a few seconds).
+This is extraction at its best: SQL on these rows shows how far fixing extraction can take SQL.
+    uv run --env-file .env python -m app.redesign.synthetic --truth
+Delete them all, both users (your real notes are not touched):
     uv run --env-file .env python -m app.redesign.synthetic --delete
 """
 
@@ -26,6 +29,7 @@ from app.core.db import connect
 from app.core.env import require_env
 
 SYNTHETIC_USER = "synthetic"
+TRUTH_USER = "synthetic-truth"  # the same notes with their true fields, as if extraction were perfect
 NOTES_DIR = Path("eval/redesign/notes")
 
 
@@ -146,16 +150,40 @@ def load_saved() -> dict[str, Saved]:
     return {row[0]: Saved(note_date=row[1], body_part=row[2], severity=row[3]) for row in rows}
 
 
-def delete_all() -> int:
-    """Delete every synthetic note; their chunks go with them (ON DELETE CASCADE)."""
+SAVE_TRUTH = """
+INSERT INTO notes (user_id, content_hash, text, injury, body_part, severity, cause, note_date)
+VALUES (%(user_id)s, %(hash)s, %(text)s, %(injury)s, %(body_part)s, %(severity)s, NULL, %(date)s)
+ON CONFLICT (user_id, content_hash) DO UPDATE
+SET injury = EXCLUDED.injury, body_part = EXCLUDED.body_part, severity = EXCLUDED.severity,
+    note_date = EXCLUDED.note_date
+"""
+
+
+def save_truth(notes: list[SyntheticNote]) -> None:
+    """Save each note with its true date, body part, injury and pain level. No extraction, no chunks."""
+    setup_db()
     with connect(with_vectors=False) as conn:
-        return conn.execute("DELETE FROM notes WHERE user_id = %s", (SYNTHETIC_USER,)).rowcount
+        for note in notes:
+            conn.execute(SAVE_TRUTH, {
+                "user_id": TRUTH_USER, "hash": content_hash(note.text), "text": note.text,
+                "injury": note.truth.injury, "body_part": note.truth.body_part,
+                "severity": note.truth.severity, "date": note.truth.date,
+            })
+
+
+def delete_all() -> int:
+    """Delete every synthetic note of both users; their chunks go with them (ON DELETE CASCADE)."""
+    with connect(with_vectors=False) as conn:
+        return conn.execute(
+            "DELETE FROM notes WHERE user_id = ANY(%s)", ([SYNTHETIC_USER, TRUTH_USER],)
+        ).rowcount
 
 
 def main() -> None:
     parser = argparse.ArgumentParser(description="Save or delete the synthetic notes.")
     parser.add_argument("--delete", action="store_true", help="delete every synthetic note")
     parser.add_argument("--check", action="store_true", help="compare the saved fields with the truth")
+    parser.add_argument("--truth", action="store_true", help="save the notes with their true fields")
     args = parser.parse_args()
     if args.delete:
         print(f"Deleted {delete_all()} synthetic notes.")
@@ -163,6 +191,10 @@ def main() -> None:
     notes = load_batches()
     if args.check:
         print("\n".join(compare(notes, load_saved())))
+        return
+    if args.truth:
+        save_truth(notes)
+        print(f"Saved {len(notes)} notes with their true fields under the user {TRUTH_USER}.")
         return
     save_all(notes)
     print(f"{len(notes)} synthetic notes from {notes[0].truth.date} to {notes[-1].truth.date}." if notes else "No notes.")

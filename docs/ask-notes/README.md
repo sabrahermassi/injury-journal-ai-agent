@@ -120,6 +120,8 @@ uv run --env-file .env python -m app.ask_notes.evaluation.answers
 | Urgent word list first, then the model              | Model only                           | Emergencies are caught instantly and can't be argued away; costs one extra model call per question                                                              |
 | Notes overrule the model's "out of scope"           | Trust the input check                | The small model blocked 9 real questions (6/20 → 14/20 after the fix); out-of-scope questions now cost one search                                               |
 
+**Since Project 4.1:** answers come from Project 3's search (weighted 0.7 + MiniLM, [best_search.py](../../app/ask_notes/best_search.py)) with no 0.65 cutoff: MiniLM's scores aren't cosine, and on 80 synthetic notes it got 47 of 66 answers right against 41 with the cutoff ([benchmark](../redesign/benchmark.md)). "Not in the notes" now comes from the model's `found: false` and the quote check. The 0.65 cosine check stays for overruling "out of scope", and for the agent's searchNotes list.
+
 ## Run locally
 
 Set up the whole app first (root README): it starts Postgres and creates the tables. Look inside the database:

@@ -1,0 +1,116 @@
+[
+ {
+  "case_id": "q01",
+  "kind": "count",
+  "strategy": "rag",
+  "correct": true,
+  "seconds": 3.8,
+  "calls": 1,
+  "context_tokens": 399,
+  "answer": "You hurt your lower back three times according to the passages: once in April 2021, once in March 2022, and once in December 2022.",
+  "error": null,
+  "sql": []
+ },
+ {
+  "case_id": "q02",
+  "kind": "count",
+  "strategy": "rag",
+  "correct": false,
+  "seconds": 1.01,
+  "calls": 1,
+  "context_tokens": 181,
+  "answer": "You ran 10 km on March 6, 2022, which was your first double digits of the year. So, you ran 1 race.",
+  "error": null,
+  "sql": []
+ },
+ {
+  "case_id": "q03",
+  "kind": "count",
+  "strategy": "rag",
+  "correct": false,
+  "seconds": 0.05,
+  "calls": 0,
+  "context_tokens": 0,
+  "answer": "I could not find that in your notes.",
+  "error": null,
+  "sql": []
+ },
+ {
+  "case_id": "q01",
+  "kind": "count",
+  "strategy": "cag",
+  "correct": false,
+  "seconds": 14.81,
+  "calls": 1,
+  "context_tokens": 5866,
+  "answer": "You hurt your lower back twice: once in April 2021 after sitting at a desk for a long time, and again in December 2022 after a deadlift exercise.",
+  "error": null,
+  "sql": []
+ },
+ {
+  "case_id": "q02",
+  "kind": "count",
+  "strategy": "cag",
+  "correct": true,
+  "seconds": 1.03,
+  "calls": 1,
+  "context_tokens": 5862,
+  "answer": "You ran in the 10K race on June 12, and the marathon on April 16, 2023. So you ran a total of 2 races.",
+  "error": null,
+  "sql": []
+ },
+ {
+  "case_id": "q03",
+  "kind": "count",
+  "strategy": "cag",
+  "correct": true,
+  "seconds": 0.61,
+  "calls": 1,
+  "context_tokens": 5865,
+  "answer": "You saw Dr. Okafor three times for Achilles issues and once for a finger injury.",
+  "error": null,
+  "sql": []
+ },
+ {
+  "case_id": "q01",
+  "kind": "count",
+  "strategy": "sql",
+  "correct": false,
+  "seconds": 1.77,
+  "calls": 2,
+  "context_tokens": 235,
+  "answer": "You did not report any instances where you hurt your lower back according to your journal.",
+  "error": null,
+  "sql": [
+   "SELECT COUNT(*) FROM journal WHERE LOWER(body_part) LIKE '%lower back%' AND injury ILIKE '%hurt%' AND severity IS NOT NULL"
+  ]
+ },
+ {
+  "case_id": "q02",
+  "kind": "count",
+  "strategy": "sql",
+  "correct": false,
+  "seconds": 0.8,
+  "calls": 2,
+  "context_tokens": 211,
+  "answer": "You ran 16 races based on the query result.",
+  "error": null,
+  "sql": [
+   "SELECT COUNT(*) \nFROM journal \nWHERE text ILIKE '%race%';"
+  ]
+ },
+ {
+  "case_id": "q03",
+  "kind": "count",
+  "strategy": "sql",
+  "correct": false,
+  "seconds": 0.91,
+  "calls": 2,
+  "context_tokens": 218,
+  "answer": "You saw Dr. Okafor 5 times in your journal.",
+  "error": null,
+  "sql": [
+   "SELECT COUNT(*) \nFROM journal \nWHERE text ILIKE '%dr. okafor%';"
+  ]
+ }
+]

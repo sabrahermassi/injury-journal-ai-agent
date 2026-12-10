@@ -1,0 +1,38 @@
+[
+ {
+  "case_id": "q01",
+  "kind": "count",
+  "strategy": "cag",
+  "correct": false,
+  "seconds": 32.32,
+  "calls": 1,
+  "context_tokens": 5866,
+  "answer": "You hurt your lower back twice: once in April 2021 and again in December 2022.",
+  "error": null,
+  "sql": []
+ },
+ {
+  "case_id": "q02",
+  "kind": "count",
+  "strategy": "cag",
+  "correct": true,
+  "seconds": 1.98,
+  "calls": 1,
+  "context_tokens": 5862,
+  "answer": "You ran two races: the city half marathon on September 19, 2021, and your first marathon, which you signed up for on September 4, 2022.",
+  "error": null,
+  "sql": []
+ },
+ {
+  "case_id": "q03",
+  "kind": "count",
+  "strategy": "cag",
+  "correct": true,
+  "seconds": 2.26,
+  "calls": 1,
+  "context_tokens": 5865,
+  "answer": "You saw Dr. Okafor 3 times. The notes mention consultations on January 30, 2021, February 24, 2021, and October 9, 2022.",
+  "error": null,
+  "sql": []
+ }
+]
