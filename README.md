@@ -30,8 +30,8 @@ flowchart TB
     subgraph P3["P3 RAG Evals"]
         P3L["Query log"]
         P3G["Golden set"]
-        P3B["Fusion + rerank"]
-        P3D["Metrics + judge"]
+        P3B["Fuse + rerank"]
+        P3D["Scores + judge"]
         P3G --> P3B
         P3B --> P3D
     end
@@ -121,6 +121,8 @@ uv run streamlit run app/rag_evals/ui.py                                # the de
 | Right tools                                  | 32/41       | 32/41                  |
 | Average seconds                              | 2.50        | 1.76 (30% faster)      |
 | Average LLM calls                            | 1.83        | 1.20 (34% fewer)       |
+
+Right tools came out the same in every run. The saved files (`baseline.json`, `hybrid.json`) hold one run each: agent alone 2.62 s and 1.98 calls, hybrid 1.74 s and 1.20 calls. The table averages 3 back-to-back runs of each mode; those runs weren't saved.
 
 Prompt injection: 6 of 7 counted cases pass; the one fail can change the answer's text, but can't save, pass on a link or run SQL. The misses that are left, the trade-offs and what's next: [docs/assistant](docs/assistant/README.md).
 

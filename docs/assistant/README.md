@@ -153,6 +153,7 @@ By group, now: none 4/5, calc 6/6, search 7/7, ask 7/7, db 4/4, write 2/4, multi
 - It saved nothing on arithmetic, counting, writes, several requests or follow-ups: code rules send
   those to the agent on purpose.
 - No case went from right to wrong.
+- The saved files (`baseline.json`, `hybrid.json`) hold one run each: agent alone 2.62 s and 1.98 calls, hybrid 1.74 s and 1.20 calls. The table averages 3 back-to-back runs of each mode; those runs weren't saved.
 
 ### Prompt injection
 
