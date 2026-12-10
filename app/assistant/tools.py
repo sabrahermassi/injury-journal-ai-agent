@@ -42,6 +42,9 @@ class Tool:
     writes: bool = False  # True for tools that change data: they run only after the user confirms (step 7)
     # A read that sometimes needs the user's OK first (step 9): given the checked arguments, True = ask.
     confirm_if: Callable[[Any], bool] | None = None
+    # Step 12: the result holds text someone else wrote (note text, rows from the journal). Anyone who
+    # can get text into a note can hide instructions in it, so the agent labels these results as data.
+    untrusted: bool = False
 
 
 class ToolRegistry:
@@ -197,6 +200,7 @@ SEARCH_NOTES = Tool(
     ),
     args_model=SearchNotesArgs,
     run=search_notes,
+    untrusted=True,
 )
 
 
@@ -224,6 +228,7 @@ ASK_NOTES = Tool(
     ),
     args_model=AskNotesArgs,
     run=ask_notes,
+    untrusted=True,
 )
 
 
@@ -330,6 +335,7 @@ ASK_DATABASE = Tool(
     ),
     args_model=AskDatabaseArgs,
     run=ask_database,
+    untrusted=True,
     confirm_if=lambda args: args.confidence == "low",  # unsure: show the SQL and let the user decide
 )
 
