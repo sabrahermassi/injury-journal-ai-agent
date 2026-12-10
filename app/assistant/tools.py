@@ -9,6 +9,7 @@ Our code checks the arguments and runs the function.
 """
 
 import json
+import math
 from collections.abc import Callable
 from dataclasses import dataclass
 from typing import Any, Literal
@@ -80,9 +81,10 @@ class ToolRegistry:
 class CalculatorArgs(BaseModel):
     model_config = ConfigDict(extra="forbid")  # unknown argument names are an error, not ignored
 
-    a: float = Field(description="The first number")
+    # allow_inf_nan=False: the schema only checks the type, so "inf" and "nan" would pass as floats
+    a: float = Field(description="The first number", allow_inf_nan=False)
     op: Literal["+", "-", "*", "/"] = Field(description="The operation")
-    b: float = Field(description="The second number")
+    b: float = Field(description="The second number", allow_inf_nan=False)
 
 
 def calculate(args: CalculatorArgs) -> str:
@@ -97,7 +99,20 @@ def calculate(args: CalculatorArgs) -> str:
         if args.b == 0:
             raise ValueError("Cannot divide by zero")
         result = args.a / args.b
-    return f"{result:g}"
+    if not math.isfinite(result):
+        # 1e308 * 10 gives inf silently in Python; never hand that to the model as an answer
+        raise ValueError("Result is too large to compute")
+    return format_number(result)
+
+
+def format_number(value: float) -> str:
+    """Keep every digit: str() of a float round-trips exactly. Whole numbers lose the ".0".
+
+    Not f"{value:g}": that keeps only 6 significant digits (1234568 becomes "1.23457e+06").
+    """
+    if value.is_integer():
+        return str(int(value))
+    return str(value)
 
 
 CALCULATOR = Tool(
