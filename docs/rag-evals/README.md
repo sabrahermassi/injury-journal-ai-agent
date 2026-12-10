@@ -26,6 +26,7 @@ Measure how well the app finds the right passages in your notes, with numbers, t
 | `app/rag_evals/judge.py`        | LLM judge: faithfulness and answer relevance, plus a hand check         |
 | `app/rag_evals/comparison.py`   | Per-question comparison of two configurations (plain Python)            |
 | `app/rag_evals/ui.py`           | Streamlit page: pick two configurations, see what was fixed or broke    |
+| `app/rag_evals/chart.py`        | The results chart: four scores per mode, saved to `docs/rag-evals/results.png` |
 | `tests/rag_evals/`              | This project's tests                                                    |
 
 ## Commands
@@ -47,6 +48,7 @@ Measure how well the app finds the right passages in your notes, with numbers, t
 | `uv run --env-file .env python -m app.rag_evals.judge --mode hybrid --limit 20 --hand-check 5` | Judges 20 answers, writes 5 for you to grade |
 | `uv run python -m app.rag_evals.judge --agreement` | How often you and the judge agree |
 | `uv run streamlit run app/rag_evals/ui.py` | The comparison UI on http://localhost:8501 |
+| `uv run python -m app.rag_evals.chart --results final` | Draws the results chart and prints its table (see [chart.md](chart.md) for the inputs) |
 
 ## Docs
 
@@ -61,6 +63,7 @@ Measure how well the app finds the right passages in your notes, with numbers, t
 - [Query rewriting](query-rewriting.md): rewrite, multi-query and HyDE, with an example of each.
 - [Faithfulness judge](judge.md): why a judge when quotes are checked, the two rates, the hand check.
 - [Comparison UI](comparison-ui.md): what the page shows, what "fixed" and "broke" mean, how to run it.
+- [Results chart](chart.md): what the four scores mean, the rules the chart follows, the commands.
 - [Results](results.md): every number so far, step by step.
 - [Streaming with a check at the end](../ask-notes/streaming.md): why answers stream before their quotes are checked.
 
@@ -77,6 +80,6 @@ Measure how well the app finds the right passages in your notes, with numbers, t
 - [x] Step 9: Query rewriting
 - [x] Step 10: Faithfulness judge
 - [x] Step 11: Comparison UI
-- [ ] Step 12: Results chart
+- [x] Step 12: Results chart
 - [ ] Step 13: Deploy and README
 - [ ] Step 14: Write your notes

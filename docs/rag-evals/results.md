@@ -192,3 +192,24 @@ From A to B: **4 fixed · 0 broke** · 7 ranked higher · 12 ranked lower · 57 
 
 - The 4 fixed questions are the jump from 94% to 99% hit@5 (75 to 79 of 80). MiniLM broke none.
 - 12 questions ranked lower but stayed in the top 5, so hit@5 did not drop; the 7 that ranked higher and the 4 fixed outweigh them, and MRR still went up (0.80 to 0.81).
+
+## Results chart (step 12)
+
+```bash
+uv run --env-file .env python -m app.rag_evals.compare --modes bm25 vector hybrid weighted-0.7+minilm --save final
+uv run --env-file .env python -m app.rag_evals.judge --mode <bm25, vector, hybrid> --limit 20
+uv run python -m app.rag_evals.chart --results final
+```
+
+![Results chart](results.png)
+
+Paste the table the chart command prints:
+
+| Mode                  | Hit rate@5 | MRR | Faithfulness | Answer relevance |
+| --------------------- | ---------- | --- | ------------ | ---------------- |
+| BM25                  |            |     |              |                  |
+| Vector                |            |     |              |                  |
+| Hybrid (RRF)          |            |     |              |                  |
+| Weighted 0.7 + MiniLM |            |     |              |                  |
+
+Hybrid beats both baselines: yes / no. Final choice: ____, because ____.
