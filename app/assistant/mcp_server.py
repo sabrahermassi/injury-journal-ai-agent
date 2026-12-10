@@ -13,8 +13,9 @@ Safety, on purpose:
 - Read tools only (EXPOSED). addNote and rememberFact are never offered: the Confirm button lives in
   the web app, and an outside assistant could write without asking you. A test fails if a tool that
   writes is ever added to EXPOSED.
-- askDatabase runs without its low-confidence confirm: the MCP client shows you the SQL and asks
-  before every tool call. The query is still one checked SELECT, run as the read-only user.
+- askDatabase runs without its low-confidence confirm. Whether the client asks before a call is the
+  client's setting: Claude Desktop in Auto mode runs read-only tools without asking. That is safe
+  because the query is one checked SELECT, run as the read-only database user: it cannot change data.
 - Note text comes back with the step 12 data label: an outside assistant can be prompt injected too.
 - stdio only: the client starts this as a local program, so nothing on the network can reach it.
 - The user is "demo", from the tools' defaults; tools never take a user id as an argument. The
