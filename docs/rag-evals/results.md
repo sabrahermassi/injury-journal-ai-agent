@@ -159,3 +159,16 @@ Kept on the chosen pipeline: **none**, because no technique found more questions
 - **HyDE**: 77 of 80, the worst, about 0.8 s slower. The made-up note pulls the search toward invented details, and it lost keyword and paraphrase questions.
 - Why nothing helped here: the pipeline already found 79 of 80, so there was almost nothing left to fix, and the notes are short diary entries in the same words the questions use. These techniques matter more on long documents, where questions and text differ more; test them again there.
 - MiniLM's time (209 ms here, 749 ms in step 8) is lower because the model was already downloaded and cached; step 8's average included the first download and load.
+
+## Faithfulness judge (step 10)
+
+```bash
+uv run --env-file .env python -m app.rag_evals.judge --mode hybrid --limit 20 --hand-check 5
+uv run python -m app.rag_evals.judge --agreement
+```
+
+| Mode   | Answered | Faithfulness | Answer relevance |
+| ------ | -------- | ------------ | ---------------- |
+| Hybrid | /20      |              |                  |
+
+You and the judge agree on ___ of 10 checks.

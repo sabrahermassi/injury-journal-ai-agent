@@ -178,7 +178,14 @@ def ask(
         return log_result(AskResult(answer=scope_message(scope), citations=[], refused=True, scope=scope))
     if not chunks:
         return log_result(AskResult(answer=NOT_FOUND, citations=[], refused=True))
+    return answer_from_chunks(question, chunks)
 
+
+def answer_from_chunks(question: str, chunks: list[RetrievedChunk]) -> AskResult:
+    """Ask the model to answer from these chunks, check every quote. Retry once, then refuse.
+
+    Its own function so Project 3 can answer from the chunks of any search mode and judge the answers.
+    """
     messages = build_messages(question, chunks)
     for attempt in (1, 2):
         with query_log.timed("generation_ms"):
