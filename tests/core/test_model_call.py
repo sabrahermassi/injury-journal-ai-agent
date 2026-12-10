@@ -123,6 +123,9 @@ class StreamingHandler(BaseHTTPRequestHandler):
     """A fake Ollama that streams a chat reply in 3 pieces, one JSON line each."""
 
     def do_POST(self) -> None:
+        # Read the request first. A server that closes with unread data sends a TCP reset on macOS, and
+        # the client can get "Connection reset by peer" before it has read every piece (a flaky test).
+        self.rfile.read(int(self.headers.get("Content-Length", 0)))
         self.send_response(200)
         self.send_header("Content-Type", "application/x-ndjson")
         self.end_headers()

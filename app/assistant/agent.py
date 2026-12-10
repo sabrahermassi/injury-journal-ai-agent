@@ -28,6 +28,12 @@ stops with stop_reason "needs_clarification" and a PausedRun (the messages so fa
 resumes that same run (run_agent(reply, resume=paused)) as the askUser tool's result: nothing done so far
 is lost. At most MAX_CLARIFICATIONS questions per run; another one goes back to the model as an error.
 
+Step 11, validator and repair loop: plain code checks every final answer (check_answer). Every number
+must come from the user's messages, the memory or a tool result; the answer must not claim a save
+(nothing is saved without Confirm); it must not be a raw tool call. If a check fails, the model gets the
+problems and writes the answer again, at most MAX_REPAIRS times. Then the loop stops with stop_reason
+"failed_check" and a fixed answer: the user never sees the unchecked text.
+
 Tool errors never crash the loop (step 5). Bad arguments, an unknown tool name or a failing tool
 become the tool's result, so the model can read the error and try again. MAX_STEPS still bounds
 how often it can try.
@@ -128,7 +134,60 @@ GAVE_UP = "I couldn't finish this within my limits. Try a simpler or more specif
 EMPTY_NUDGE = "Your reply was empty. Call a tool or give your answer."
 
 ChatFn = Callable[[Sequence[Mapping[str, Any]], Sequence[Mapping[str, Any]] | None], Message]
-StopReason = Literal["answered", "max_steps", "time_budget", "empty_reply", "needs_confirmation", "needs_clarification"]
+StopReason = Literal["answered", "max_steps", "time_budget", "empty_reply", "needs_confirmation",
+                     "needs_clarification", "failed_check"]
+
+# Step 11: the validator. Plain code checks the final answer; the model repairs what failed.
+MAX_REPAIRS = 2  # repair rounds per run: after that the user gets FAILED_CHECK, not the unchecked answer
+# Repairs have their own limit and don't use up MAX_STEPS: in the baseline, calc-4 needed 5 calls for
+# its tools, one repair took the 6th, and the run stopped at max_steps instead of answering.
+# One number, read whole: a sign ("-8", but not the "-" inside 2025-03-05), thousands ("1,000", only
+# groups of 3 with no space, so "101, 102" stays two ids), decimals and an exponent ("1e-07").
+NUMBER = re.compile(
+    r"(?:(?<![\w.\-])-)?(?<![\d.])(?:\d{1,3}(?:,\d{3})+(?!\d)|\d+)(?:\.\d+)?(?:[eE][+-]?\d+)?"
+)
+LIST_MARKER = re.compile(r"^\s*\d+[.)]\s", re.MULTILINE)  # "1. " in a numbered list is not a claim
+CLAIMS_SAVED = re.compile(
+    r"\b(?:i(?:'ve| have)?\s+(?:saved|added|logged|recorded|stored|remembered)"
+    r"|(?:has|have) been\s+(?:saved|added|logged|recorded|stored))\b"
+    # no subject: "Saved your note." at the start of a sentence
+    r"|(?:^|[.!?]\s+)(?:saved|added|logged|stored|recorded|remembered)\s+(?:your|the|it|this|that|a)\b",
+    re.IGNORECASE | re.MULTILINE,
+)
+CURLY = str.maketrans({"\u2019": "'", "\u2018": "'", "\u2212": "-"})  # I\u2019ve -> I've, \u22128 -> -8
+RAW_CALL = re.compile(r'^\s*(?:```(?:json)?\s*)?\{\s*"(?:name|function|tool)"\s*:|<tool_call>', re.IGNORECASE)
+REPAIR = (
+    "Your answer failed these checks:\n{problems}\n"
+    "Write the answer again and fix only these. Use only numbers from the tool results and messages above."
+)
+FAILED_CHECK = (
+    "I couldn't give an answer that passed my checks, so I won't guess. "
+    "Try asking again, or more specifically."
+)
+
+
+def numbers(text: str) -> set[float]:
+    """The numbers in a text, as values: "8", "8.0", "08" are the same number, so are "1,000" and "1000",
+    and "1e-07" and "0.0000001". "-8" and "8" are different numbers."""
+    plain = LIST_MARKER.sub("", text.translate(CURLY))
+    return {float(n.replace(",", "")) for n in NUMBER.findall(plain)}
+
+
+def check_answer(answer: str, grounding: str) -> list[str]:
+    """The validator: what is wrong with this final answer, or [] if it passes.
+    grounding: the user's messages, the memory and the results of the tools that ran."""
+    if RAW_CALL.search(answer):
+        return ["The answer is a raw tool call, not text. Make a real tool call or answer in plain words."]
+    problems = []
+    if CLAIMS_SAVED.search(answer.translate(CURLY)):
+        problems.append("The answer says something was saved. Nothing is saved until the user confirms: "
+                        "don't say it was saved.")
+    missing = sorted(numbers(answer) - numbers(grounding))
+    if missing:
+        shown_numbers = ", ".join(f"{n:g}" for n in missing)
+        problems.append(f"These numbers are not in the user's messages or any tool result: {shown_numbers}. "
+                        "Remove them, or use a number from the tool results.")
+    return problems
 Event = dict[str, Any]
 EventFn = Callable[[Event], None]
 StepStatus = Literal["ran", "repeated", "timed_out", "error"]
@@ -166,6 +225,7 @@ class PausedRun:
     at: float = field(default_factory=time.monotonic)  # when the question was asked, for PAUSE_SECONDS
     by_code: bool = False  # our code asked (a refused made-up note), not the model's askUser call
     ran: str = ""  # results of the tools that ran before the pause, so a note can still use them
+    history: str = ""  # the memory the run started with: numbers from it are not made up (step 11)
 
 
 def is_answer(reply: str) -> bool:
@@ -304,10 +364,12 @@ def run_agent(
         # the write check reads the earlier messages only when this reply really answers the question
         said = f"{resume.question}\n{question}" if is_answer(question) else question
         asked = resume.asked
+        remembered = resume.history
     else:
         messages = [{"role": "system", "content": SYSTEM_PROMPT}, *[dict(m) for m in history],
                     {"role": "user", "content": question}]
         said, asked = question, 0
+        remembered = "\n".join(str(m.get("content") or "") for m in history)
     result = AgentResult(answer=GAVE_UP, stop_reason="max_steps", model_calls=0, messages=messages)
     earlier: dict[str, str] = {}  # call key -> result, to catch repeated calls
     emit = on_event or (lambda event: None)
@@ -324,9 +386,10 @@ def run_agent(
               "status": step.status, "seconds": step.seconds})
 
     nudged = False  # asked once already after an empty reply
+    repairs = 0  # answers sent back to the model by the validator (step 11)
     started = clock()
 
-    while result.model_calls < max_steps:
+    while result.model_calls - repairs < max_steps:  # at most max_steps + MAX_REPAIRS model calls
         if clock() - started > time_budget:
             result.stop_reason = "time_budget"
             return result
@@ -346,10 +409,22 @@ def run_agent(
             nudged = True
             result.messages.append({"role": "user", "content": EMPTY_NUDGE})
             continue
-        if not calls:  # no tool asked: the model is done
-            result.answer = reply.content or ""
-            result.stop_reason = "answered"
-            return result
+        if not calls:  # no tool asked: the model is done, if its answer passes the checks
+            draft = reply.content or ""
+            # not our own REPAIR or nudge messages: a number we quote back must not count as grounded
+            problems = check_answer(draft, "\n".join([said, remembered, ran_so_far()]))
+            emit({"type": "check", "round": repairs + 1, "problems": problems})
+            if not problems:
+                result.answer = draft
+                result.stop_reason = "answered"
+                return result
+            if repairs >= MAX_REPAIRS:
+                result.answer = FAILED_CHECK
+                result.stop_reason = "failed_check"
+                return result
+            repairs += 1
+            result.messages.append({"role": "user", "content": REPAIR.format(problems="\n".join(problems))})
+            continue
 
         for call in calls:
             name, arguments = call.function.name, dict(call.function.arguments)
@@ -367,7 +442,8 @@ def run_agent(
                 if asked >= MAX_CLARIFICATIONS:
                     add_step(ToolStep(name, arguments, NO_MORE_QUESTIONS.format(n=asked), "error", 0.0))
                     continue
-                result.paused = PausedRun(said, list(result.messages), asked + 1, ran=ran_so_far())
+                result.paused = PausedRun(said, list(result.messages), asked + 1, ran=ran_so_far(),
+                                          history=remembered)
                 result.answer = shown(clarifying)
                 result.stop_reason = "needs_clarification"
                 return result
@@ -385,7 +461,7 @@ def run_agent(
                     add_step(ToolStep(name, arguments, NOT_SAID.format(name=name), "error", 0.0))
                     if call is calls[-1] and asked < MAX_CLARIFICATIONS:  # every call has its result: ask now
                         result.paused = PausedRun(said, list(result.messages), asked + 1, by_code=True,
-                                                  ran=ran_so_far())
+                                                  ran=ran_so_far(), history=remembered)
                         result.answer = WHAT_TO_SAVE.get(name, "What exactly should I save?")
                         result.stop_reason = "needs_clarification"
                         return result

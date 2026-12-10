@@ -46,6 +46,11 @@
   font-size: 0.85em;
 }
 
+.step .problems {
+  margin: 4px 0 0;
+  padding-left: 18px;
+}
+
 .step.status-error .kind,
 .step.status-timed_out .kind {
   color: var(--error);

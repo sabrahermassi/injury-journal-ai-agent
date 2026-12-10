@@ -376,7 +376,7 @@ def test_each_step_is_reported_as_it_happens() -> None:
     model = FakeModel(tool_call("calculator", a=12, op="+", b=30), text("12 + 30 is 42."))
     result = run_agent("What is 12 + 30?", chat=model, clock=clock, on_event=events.append)
 
-    assert [event["type"] for event in events] == ["model_call", "tool", "model_call"]
+    assert [event["type"] for event in events] == ["model_call", "tool", "model_call", "check"]
     assert events[0] == {"type": "model_call", "n": 1, "seconds": 0.0, "tools": ["calculator"]}
     assert events[1] == {"type": "tool", "tool": "calculator", "arguments": {"a": 12, "op": "+", "b": 30},
                          "result": result.steps[0].result, "status": "ran", "seconds": 0.0}
@@ -388,7 +388,7 @@ def test_bad_write_arguments_are_reported_as_a_tool_error() -> None:
     model = FakeModel(tool_call("addNote", text="   "), text("Sorry."))
     run_agent("Save an empty note", chat=model, on_event=events.append)
     assert [(event["type"], event.get("status")) for event in events] == [
-        ("model_call", None), ("tool", "error"), ("model_call", None)]
+        ("model_call", None), ("tool", "error"), ("model_call", None), ("check", None)]
 
 
 @pytest.mark.parametrize("question", ["What is my name?", "My knee hurts today.", "What notes do I have?"])
@@ -454,7 +454,7 @@ def test_ask_user_pauses_and_the_reply_resumes_the_same_run() -> None:
     assert first.stop_reason == "needs_clarification" and first.answer == "Which injury do you mean?"
     assert first.paused is not None and first.paused.asked == 1 and first.pending is None
 
-    model = FakeModel(text("Your knee was 6/10 at worst."))
+    model = FakeModel(text("Your knee was at its worst after the stairs."))
     second = run_agent("My knee", chat=model, resume=first.paused)
     sent = model.calls[0][0]
     assert sent[:len(first.messages)] == first.messages  # same run: the first question and the askUser call
@@ -468,7 +468,7 @@ def test_at_most_two_clarifying_questions() -> None:
     paused = run_agent("The leg", chat=FakeModel(tool_call("askUser", question="Which leg?")), resume=paused).paused
     assert paused is not None and paused.asked == 2
 
-    model = FakeModel(tool_call("askUser", question="Which day?"), text("Your left knee was 6/10."))
+    model = FakeModel(tool_call("askUser", question="Which day?"), text("Your left knee was the worst."))
     result = run_agent("Left", chat=model, resume=paused)
     assert result.stop_reason == "answered" and result.paused is None
     assert result.steps[0].status == "error" and "Do not ask again" in result.steps[0].result
@@ -573,3 +573,106 @@ def test_tool_results_from_before_a_pause_still_count() -> None:
 
     resumed = run_agent("push-ups", chat=FakeModel(tool_call("addNote", text="8 repetitions")), resume=first.paused)
     assert resumed.stop_reason == "needs_confirmation" and resumed.pending is not None
+
+
+# Step 11: the validator and repair loop.
+
+def test_an_answer_with_grounded_numbers_passes() -> None:
+    events: list[dict[str, Any]] = []
+    model = FakeModel(tool_call("calculator", a=12, op="+", b=30), text("12 + 30 is 42."))
+    result = run_agent("What is 12 + 30?", chat=model, on_event=events.append)
+    assert result.stop_reason == "answered" and result.answer == "12 + 30 is 42."
+    assert events[-1] == {"type": "check", "round": 1, "problems": []}
+
+
+def test_a_made_up_number_is_sent_back_and_repaired() -> None:
+    events: list[dict[str, Any]] = []
+    model = FakeModel(text("Your knee pain was 7/10."), text("Your knee pain was high, but no note gives a number."))
+    result = run_agent("How bad was my knee?", chat=model, on_event=events.append)
+
+    assert result.stop_reason == "answered" and result.model_calls == 2
+    assert result.answer == "Your knee pain was high, but no note gives a number."
+    repair = model.calls[1][0][-1]
+    assert repair["role"] == "user" and "7, 10" in repair["content"]
+    assert [e["round"] for e in events if e["type"] == "check"] == [1, 2]
+    assert events[-1]["problems"] == []
+
+
+def test_after_two_repairs_the_user_gets_no_unchecked_answer() -> None:
+    from app.assistant.agent import FAILED_CHECK, MAX_REPAIRS
+
+    model = FakeModel(*[text("Your knee pain was 7/10.") for _ in range(MAX_REPAIRS + 1)])
+    result = run_agent("How bad was my knee?", chat=model)
+    assert result.stop_reason == "failed_check" and result.answer == FAILED_CHECK
+    assert result.model_calls == MAX_REPAIRS + 1  # quoting 7 back in the repair message did not ground it
+
+
+@pytest.mark.parametrize(("answer", "grounding", "problem"), [
+    ("Your knee was 7/10.", "My knee hurts", "numbers"),
+    ("I've saved your note.", "Save: knee sore", "saved"),
+    ("Your note has been added.", "Add a note", "saved"),
+    ("I\u2019ve saved your note.", "Save: knee sore", "saved"),  # curly apostrophe
+    ("Saved your note.", "Save: knee sore", "saved"),  # no subject
+    ("Done. Added the note.", "Add a note", "saved"),
+    ("The answer is 8.", "result: -8", "numbers"),  # the sign counts
+    ("The answer is 1,000,000.", "result: 1,000", "numbers"),
+    ('{"name": "searchNotes", "arguments": {"query": "knee"}}', "knee?", "raw tool call"),
+    ('```json\n{"name": "searchNotes"}\n```', "knee?", "raw tool call"),
+])
+def test_the_validator_finds_each_problem(answer: str, grounding: str, problem: str) -> None:
+    from app.assistant.agent import check_answer
+
+    problems = check_answer(answer, grounding)
+    assert len(problems) == 1 and problem in problems[0]
+
+
+@pytest.mark.parametrize(("answer", "grounding"), [
+    ("Your pain was 6/10 on 2025-03-05.", "note 12 | 2025-03-05 | pain 6/10"),
+    ("8 is 8.0, and 08 is too.", "result: 8"),
+    ("1. Rest\n2. Ice\n3. Elevate", "What should I do?"),  # list markers are not claims
+    ("You told me you run 3 times a week.", "Earlier: I run 3 times a week."),
+    ("Your knee is getting better.", "Is my knee better?"),
+    ("The answer is -8.", "result: -8"),
+    ("The answer is \u22128.", "result: -8"),  # Unicode minus
+    ("The answer is 0.0000001.", "result: 1e-07"),  # same number, written out
+    ("The answer is 1e-07.", "result: 1e-07"),
+    ("The answer is 1,000.", "result: 1000"),
+    ("Notes 101, 102 mention it.", "ids: 101, 102"),  # a list, not a thousands number
+    ("Your knee went from 6 to 4 between 2025-03-01 and 2025-03-05.", "6/10 on 2025-03-01, 4/10 on 2025-03-05"),
+    ("Your pain was recorded as 4 in note 12.", "note 12 | pain 4"),  # reading a note is not a save claim
+])
+def test_the_validator_passes_good_answers(answer: str, grounding: str) -> None:
+    from app.assistant.agent import check_answer
+
+    assert check_answer(answer, grounding) == []
+
+
+def test_numbers_from_memory_count_as_grounded() -> None:
+    history = [{"role": "user", "content": "I run 3 times a week."}, {"role": "assistant", "content": "Noted."}]
+    result = run_agent("How often do I run?", chat=FakeModel(text("You run 3 times a week.")), history=history)
+    assert result.stop_reason == "answered"
+
+
+def test_numbers_from_before_a_pause_count_as_grounded() -> None:
+    model = FakeModel(tool_call("calculator", a=6, op="+", b=2), tool_call("askUser", question="Of what?"))
+    paused = run_agent("Add 6 and 2", chat=model).paused
+    assert paused is not None
+    result = run_agent("push-ups", chat=FakeModel(text("That is 8 push-ups.")), resume=paused)
+    assert result.stop_reason == "answered"
+
+
+def test_repairs_do_not_use_up_the_step_limit() -> None:
+    """Baseline calc-4: the tools used every step, then the repair round hit max_steps instead of answering."""
+    from app.assistant.agent import MAX_REPAIRS
+
+    tools = [tool_call("calculator", a=i, op="+", b=1) for i in range(MAX_STEPS - 1)]
+    answers = [text("The answer is 99.") for _ in range(MAX_REPAIRS)] + [text(f"The answer is {MAX_STEPS - 1}.")]
+    result = run_agent("Add them up", chat=FakeModel(*tools, *answers))
+    assert result.stop_reason == "answered" and result.model_calls == MAX_STEPS - 1 + MAX_REPAIRS + 1
+
+
+def test_the_repair_message_does_not_invite_new_tool_calls() -> None:
+    """Baseline multi-5: "get it with a tool" sent the model into 18 failed askDatabase calls."""
+    from app.assistant.agent import REPAIR
+
+    assert "tool results and messages above" in REPAIR and "with a tool" not in REPAIR
