@@ -47,7 +47,10 @@ SYSTEM_PROMPT = (
     "The calculator takes two numbers at a time: for a longer calculation, do one step per call "
     "and use the previous result in the next call. "
     "You may call tools several times, one after another, until you have what you need. "
-    "Then answer in one or two full sentences."
+    "Then answer in one or two full sentences. "
+    "Earlier messages of this conversation come before the new question. If the user asks about something "
+    "they said earlier (their name, a body part, a date), answer from those messages without calling a tool. "
+    "Answer only the newest question."
 )
 GAVE_UP = "I couldn't finish this within my limits. Try a simpler or more specific question."
 EMPTY_NUDGE = "Your reply was empty. Call a tool or give your answer."
@@ -127,7 +130,11 @@ def run_agent(
     history: Sequence[Mapping[str, Any]] = (),
 ) -> AgentResult:
     """history: earlier messages of this conversation (step 6, memory), placed between the rules
-    and the new question. Only questions, final answers and the summary: never tool chatter."""
+    and the new question. Only questions, final answers and the summary: never tool chatter.
+    A system message in history (the summary) is added to the rules, so the model gets one system message:
+    small models often ignore a second one in the middle of the conversation."""
+    extra_rules = "".join(f"\n\n{m['content']}" for m in history if m["role"] == "system")
+    past_messages = [dict(m) for m in history if m["role"] != "system"]
     registry = registry or default_registry()
     chat = chat or llm.chat_with_tools
     tools = registry.schemas()
@@ -136,8 +143,8 @@ def run_agent(
         stop_reason="max_steps",
         model_calls=0,
         messages=[
-            {"role": "system", "content": SYSTEM_PROMPT},
-            *(dict(message) for message in history),
+            {"role": "system", "content": SYSTEM_PROMPT + extra_rules},
+            *past_messages,
             {"role": "user", "content": question},
         ],
     )

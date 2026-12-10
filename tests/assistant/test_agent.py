@@ -277,6 +277,16 @@ def test_history_goes_between_the_rules_and_the_new_question() -> None:
     run_agent("Which knee?", chat=model, history=history)
 
     sent = model.calls[0][0]
-    assert sent[0]["role"] == "system"
+    assert sent[0] == {"role": "system", "content": SYSTEM_PROMPT}
     assert sent[1:3] == history
     assert sent[3] == {"role": "user", "content": "Which knee?"}
+
+
+def test_the_summary_joins_the_rules_as_one_system_message() -> None:
+    model = FakeModel(text("Sam."))
+    history = [{"role": "system", "content": "Summary: the user is Sam."}, {"role": "user", "content": "Hi"}]
+    run_agent("What is my name?", chat=model, history=history)
+
+    sent = model.calls[0][0]
+    assert sent[0] == {"role": "system", "content": SYSTEM_PROMPT + "\n\nSummary: the user is Sam."}
+    assert [m["role"] for m in sent] == ["system", "user", "user"]

@@ -27,8 +27,9 @@ SUMMARY_PREFIX = "Summary of the earlier conversation (older messages are not sh
 SUMMARY_PROMPT = (
     "You keep a short running summary of a conversation between a user and their injury journal assistant. "
     "You get the summary so far and some older messages. Return the updated summary only, at most 120 words. "
-    "Keep facts the user stated (body parts, sides, dates, severities, causes, treatments) and what was "
-    "asked and answered. Do not add anything that is not in the messages."
+    "First keep every fact the user stated about themselves, in their own words (name, body parts, sides, "
+    "dates, severities, causes, treatments). Then, briefly, what was asked and answered. "
+    "Do not add anything that is not in the messages."
 )
 
 ChatFn = Callable[[Sequence[Mapping[str, Any]], Sequence[Mapping[str, Any]] | None], Message]
