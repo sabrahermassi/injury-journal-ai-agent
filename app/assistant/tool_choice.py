@@ -47,8 +47,8 @@ def load_cases(path: Path = CASES_PATH) -> list[Case]:
 def tools_used(result: AgentResult) -> set[str]:
     """Every tool the model called, including a write it proposed and one refused for not being asked."""
     used = {step.tool for step in result.steps}
-    if result.paused:
-        used.add("askUser")  # a clarifying question is a tool choice too (step 10)
+    if result.paused and not result.paused.by_code:
+        used.add("askUser")  # the model asked a clarifying question (step 10); a question our code asks is not its choice
     return used | {result.pending.tool} if result.pending else used
 
 

@@ -269,3 +269,42 @@ def test_a_failed_resume_keeps_the_question_for_a_retry(monkeypatch: pytest.Monk
     assert ask("My knee", conversation_id)[-1]["type"] == "error"
     assert ask("My knee", conversation_id)[-1]["answer"] == "Done."
     assert seen[1] is not None and seen[2] is seen[1]
+
+
+def test_an_older_failed_run_does_not_bring_back_a_dropped_question(monkeypatch: pytest.MonkeyPatch) -> None:
+    """Review: A takes the question, B starts after it, then A fails: the question must stay gone."""
+    from app.assistant.router import answer
+    from app.assistant.conversations import Conversation
+
+    conversation = Conversation(paused=PausedRun("How bad was it?", [], 1))
+
+    def b_runs_while_a_waits(question: str, *, history: Sequence[Mapping[str, Any]], on_event: EventFn,
+                             resume: PausedRun | None = None) -> AgentResult:
+        monkeypatch.setattr(assistant_router, "run_agent", lambda *a, **k: AgentResult("4.", "answered", 1))
+        answer("What is 2 + 2?", conversation, lambda event: None)  # B, newer
+        raise ModelUnavailableError("Ollama is down")  # then A fails
+
+    monkeypatch.setattr(assistant_router, "run_agent", b_runs_while_a_waits)
+    with pytest.raises(ModelUnavailableError):
+        answer("My knee", conversation, lambda event: None)  # A
+    assert conversation.paused is None
+
+
+def test_an_older_run_does_not_overwrite_a_newer_question(monkeypatch: pytest.MonkeyPatch) -> None:
+    from app.assistant.router import answer
+    from app.assistant.conversations import Conversation
+
+    conversation = Conversation()
+    newer = PausedRun("Save a note", [], 1)
+    older = PausedRun("How bad?", [], 1)
+
+    def a_finishes_after_b(question: str, *, history: Sequence[Mapping[str, Any]], on_event: EventFn,
+                           resume: PausedRun | None = None) -> AgentResult:
+        monkeypatch.setattr(assistant_router, "run_agent",
+                            lambda *a, **k: AgentResult("What should it say?", "needs_clarification", 1, paused=newer))
+        answer("Save a note", conversation, lambda event: None)  # B, newer
+        return AgentResult("Which injury?", "needs_clarification", 1, paused=older)  # A finishes last
+
+    monkeypatch.setattr(assistant_router, "run_agent", a_finishes_after_b)
+    answer("How bad?", conversation, lambda event: None)
+    assert conversation.paused is newer

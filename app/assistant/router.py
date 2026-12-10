@@ -72,18 +72,21 @@ def answer(question: str, conversation: Conversation, emit: Any) -> AgentResult:
     with conversation.lock:
         paused = still_waiting(conversation.paused, question)
         conversation.paused = None
+        conversation.turn += 1
+        turn = conversation.turn  # a newer message in this conversation makes this one stale
         history = [] if paused else conversation.memory.context(recall(question))
     try:
         result = run_agent(question, history=history, on_event=emit, resume=paused)
     except Exception:
         if paused is not None:  # the run failed, not the user: keep the question so a retry still answers it
             with conversation.lock:
-                if conversation.paused is None:
+                if conversation.turn == turn:  # no newer message has started since this one
                     conversation.paused = paused
         raise
     if result.paused is not None:
         with conversation.lock:
-            conversation.paused = result.paused
+            if conversation.turn == turn:  # an older run must not overwrite a newer one's question
+                conversation.paused = result.paused
             conversation.memory.add(question, result.answer)
     elif result.pending is not None:
         conversation.proposals[result.pending.key] = Proposal(result.pending, question)

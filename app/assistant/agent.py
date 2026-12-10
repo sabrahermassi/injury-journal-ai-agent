@@ -106,8 +106,9 @@ WHAT_TO_SAVE = {"addNote": "What should the note say?", "rememberFact": "What sh
 
 
 def words(text: str) -> set[str]:
-    """Lowercase words without the write words, cut to 4 letters so "hurts" matches "hurt"."""
-    return {w[:4] for w in re.findall(r"[a-z0-9]+", text.lower()) if w not in WRITE_WORDS}
+    """Lowercase words in any script (\\w is Unicode: "膝が痛い" is a word), without the write words,
+    cut to 4 characters so "hurts" matches "hurt"."""
+    return {w[:4] for w in re.findall(r"\w+", text.lower()) if w not in WRITE_WORDS}
 
 
 def said_it(arguments: Mapping[str, Any], said: str) -> bool:
@@ -164,6 +165,7 @@ class PausedRun:
     asked: int  # clarifying questions asked in this run
     at: float = field(default_factory=time.monotonic)  # when the question was asked, for PAUSE_SECONDS
     by_code: bool = False  # our code asked (a refused made-up note), not the model's askUser call
+    ran: str = ""  # results of the tools that ran before the pause, so a note can still use them
 
 
 def is_answer(reply: str) -> bool:
@@ -310,6 +312,11 @@ def run_agent(
     earlier: dict[str, str] = {}  # call key -> result, to catch repeated calls
     emit = on_event or (lambda event: None)
 
+    def ran_so_far() -> str:
+        """Results of the tools that ran in this run, before and after any pause."""
+        earlier = resume.ran if resume is not None else ""
+        return "\n".join([earlier, *(step.result for step in result.steps if step.status == "ran")])
+
     def add_step(step: ToolStep) -> None:
         result.steps.append(step)
         result.messages.append({"role": "tool", "tool_name": step.tool, "content": step.result})
@@ -360,7 +367,7 @@ def run_agent(
                 if asked >= MAX_CLARIFICATIONS:
                     add_step(ToolStep(name, arguments, NO_MORE_QUESTIONS.format(n=asked), "error", 0.0))
                     continue
-                result.paused = PausedRun(said, list(result.messages), asked + 1)
+                result.paused = PausedRun(said, list(result.messages), asked + 1, ran=ran_so_far())
                 result.answer = shown(clarifying)
                 result.stop_reason = "needs_clarification"
                 return result
@@ -374,11 +381,11 @@ def run_agent(
                 except Exception as error:  # bad arguments go back to the model like any tool error
                     add_step(ToolStep(name, arguments, error_result(name, error), "error", 0.0))
                     continue
-                ran = "\n".join(step.result for step in result.steps if step.status == "ran")
-                if writes and not said_it(arguments, f"{said}\n{ran}"):  # asked to save, never said what
+                if writes and not said_it(arguments, f"{said}\n{ran_so_far()}"):  # asked to save, never said what
                     add_step(ToolStep(name, arguments, NOT_SAID.format(name=name), "error", 0.0))
                     if call is calls[-1] and asked < MAX_CLARIFICATIONS:  # every call has its result: ask now
-                        result.paused = PausedRun(said, list(result.messages), asked + 1, by_code=True)
+                        result.paused = PausedRun(said, list(result.messages), asked + 1, by_code=True,
+                                                  ran=ran_so_far())
                         result.answer = WHAT_TO_SAVE.get(name, "What exactly should I save?")
                         result.stop_reason = "needs_clarification"
                         return result

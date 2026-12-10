@@ -145,3 +145,12 @@ def test_a_clarifying_question_counts_as_ask_user() -> None:
     case = Case(id="clarify-1", question="How bad was it?", expected=["askUser"])
     assert tools_used(result) == {"askUser"}
     assert is_right(case, tools_used(result), result.stop_reason)
+
+
+def test_a_question_our_code_asked_is_not_counted_as_the_models_choice() -> None:
+    refused = ToolStep("addNote", {"text": "I hurt my ankle."}, "addNote was not run", "error", 0.0)
+    by_code = AgentResult("What should the note say?", "needs_clarification", 1, [refused],
+                          paused=PausedRun("Save a note.", [], 1, by_code=True))
+    by_model = AgentResult("Which injury?", "needs_clarification", 1, paused=PausedRun("How bad?", [], 1))
+    assert tools_used(by_code) == {"addNote"}
+    assert tools_used(by_model) == {"askUser"}

@@ -18,6 +18,7 @@ from app.assistant.agent import AgentResult, PausedRun, PendingWrite, run_agent,
 from app.assistant.memory import Memory
 from app.assistant.writes import WriteResult, confirm_write
 from app.core.env import require_env
+from app.core.model_call import ModelUnavailableError
 
 logger = logging.getLogger(__name__)
 
@@ -137,7 +138,11 @@ def chat_loop(read: Read, ask_fn: Ask, confirm: Confirm, resume_fn: Resume = res
             run_command(lambda: forget(question.removeprefix("/forget").strip()))
             continue
         started = time.monotonic()
-        result, answer = chat_once(question, memory, ask_fn, read, confirm, paused, resume_fn)
+        try:
+            result, answer = chat_once(question, memory, ask_fn, read, confirm, paused, resume_fn)
+        except ModelUnavailableError as error:  # keep the chat, its memory and any open question: retry works
+            print(f"Assistant: {error}")
+            continue
         paused = result.paused
         used = [step.tool for step in result.steps]
         if result.pending is not None:

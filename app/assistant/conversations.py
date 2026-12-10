@@ -30,6 +30,7 @@ class Conversation:
     memory: Memory = field(default_factory=Memory)
     proposals: dict[str, Proposal] = field(default_factory=dict)  # idempotency key -> proposal
     paused: PausedRun | None = None  # the agent asked a question: the next message answers it (step 10)
+    turn: int = 0  # counts messages: only the newest one may store or restore a paused run
     lock: threading.Lock = field(default_factory=threading.Lock)  # Memory is not thread-safe
 
 

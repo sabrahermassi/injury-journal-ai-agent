@@ -27,9 +27,12 @@ Rules, in code, not only in the prompt:
   "stop", "skip" or "no thanks". Then the old question is dropped and the reply starts a fresh run.
   This is the way out of a question you don't want to answer.
 - An unanswered question expires after 10 minutes (`PAUSE_SECONDS`).
-- If the resumed run fails (Ollama down), the question is kept, so retrying your answer still works.
+- If the resumed run fails (Ollama down), the question is kept, so retrying your answer still works. The
+  terminal chat keeps running too. On the web, only the newest message of a conversation may keep or
+  bring back a question, so two overlapping requests can't revive a question you already dropped.
 - A note or fact must use at least one real word you typed in this run, or a word a tool returned
-  ("Add 6 and 2, then save it" → "8 push-ups"). Words like save, note, add, my don't count. Seen on the
+  ("Add 6 and 2, then save it" → "8 push-ups"), also from before a question. Words in any script count
+  ("膝が痛い"). Words like save, note, add, my don't count. Seen on the
   page: "Save a note." made the 3B model propose "I hurt my ankle while playing basketball." Now that is
   refused, and the code itself asks "What should the note say?" (or "What should I remember?").
   The model was told to call askUser but wrote "I will ask the user what note to save next." instead,
@@ -51,5 +54,6 @@ Rules, in code, not only in the prompt:
 ## Measured
 
 Three new tool-choice cases (41 total), group `clarify`: "How bad was it?", "Save a note",
-"Is it getting better?". A clarifying question counts as using askUser.
+"Is it getting better?". The model calling askUser counts as using askUser. A question our code asked
+after refusing a made-up note does not: that run counts the refused addNote.
 Run `uv run --env-file .env python -m app.assistant.tool_choice --save eval/assistant/results/baseline.json`.

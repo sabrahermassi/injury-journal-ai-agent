@@ -362,3 +362,27 @@ def test_the_cli_answer_to_a_question_resumes_the_run(capsys: pytest.CaptureFixt
     out = capsys.readouterr().out
     assert "Assistant: Which injury do you mean?" in out and "Assistant: Your knee was 6/10." in out
     assert resumed == [("My knee", paused)]
+
+
+def test_the_cli_keeps_going_and_keeps_the_question_when_the_model_is_down(capsys: pytest.CaptureFixture[str]) -> None:
+    """Review: a failed resume used to end the CLI and lose the open question."""
+    from app.core.model_call import ModelUnavailableError
+
+    paused = PausedRun("How bad was it?", [], 1)
+    calls: list[PausedRun] = []
+
+    def ask_once(question: str, memory: Memory) -> AgentResult:
+        return AgentResult("Which injury do you mean?", "needs_clarification", 1, paused=paused)
+
+    def resume(reply: str, run: PausedRun) -> AgentResult:
+        calls.append(run)
+        if len(calls) == 1:
+            raise ModelUnavailableError("The language model is not answering. Is Ollama running?")
+        return AgentResult("Your knee was 6/10.", "answered", 1)
+
+    lines = iter(["How bad was it?", "My knee", "My knee", ""])
+    chat.main(read=lambda prompt: next(lines), ask_fn=ask_once, resume_fn=resume)
+
+    out = capsys.readouterr().out
+    assert "Is Ollama running?" in out and "Assistant: Your knee was 6/10." in out
+    assert calls == [paused, paused]  # the retry answered the same question

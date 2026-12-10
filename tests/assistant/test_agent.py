@@ -557,3 +557,19 @@ def test_after_two_questions_a_made_up_note_goes_back_to_the_model() -> None:
 def test_a_note_built_from_the_users_words_is_proposed(question: str, note: str) -> None:
     result = run_agent(question, chat=FakeModel(tool_call("addNote", text=note)))
     assert result.stop_reason == "needs_confirmation" and result.pending is not None
+
+
+def test_a_note_in_another_script_can_be_saved() -> None:
+    """Review: "Save: 膝が痛い" had no [a-z0-9] words, so even the exact text was refused."""
+    result = run_agent("Save: 膝が痛い", chat=FakeModel(tool_call("addNote", text="膝が痛い")))
+    assert result.stop_reason == "needs_confirmation" and result.pending is not None
+
+
+def test_tool_results_from_before_a_pause_still_count() -> None:
+    """Review: calculator -> 8, then a question, then the reply: "8 repetitions" was refused after the pause."""
+    model = FakeModel(tool_call("calculator", a=6, op="+", b=2), tool_call("askUser", question="Of what?"))
+    first = run_agent("Add 6 and 2 and save it", chat=model)
+    assert first.paused is not None and "8" in first.paused.ran
+
+    resumed = run_agent("push-ups", chat=FakeModel(tool_call("addNote", text="8 repetitions")), resume=first.paused)
+    assert resumed.stop_reason == "needs_confirmation" and resumed.pending is not None
