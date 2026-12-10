@@ -203,13 +203,19 @@ uv run python -m app.rag_evals.chart --results final
 
 ![Results chart](results.png)
 
-Paste the table the chart command prints:
+Hit rate@5 and MRR: all 80 golden questions, one run of the four modes together (`final.json`). Faithfulness and answer relevance: the first 20 questions, judged by qwen2.5:3b.
 
-| Mode                  | Hit rate@5 | MRR | Faithfulness | Answer relevance |
-| --------------------- | ---------- | --- | ------------ | ---------------- |
-| BM25                  |            |     |              |                  |
-| Vector                |            |     |              |                  |
-| Hybrid (RRF)          |            |     |              |                  |
-| Weighted 0.7 + MiniLM |            |     |              |                  |
+| Mode                  | Hit rate@5 | MRR  | Faithfulness | Answer relevance | Answered |
+| --------------------- | ---------- | ---- | ------------ | ---------------- | -------- |
+| BM25                  | 0.78       | 0.64 | 0.94         | 0.85             | 17/20    |
+| Vector                | 0.90       | 0.76 | 0.83         | 0.75             | 18/20    |
+| Hybrid (RRF)          | 0.91       | 0.73 | 0.94         | 0.85             | 17/20    |
+| Weighted 0.7 + MiniLM | 0.99       | 0.81 | 1.00         | 0.80             | 16/20    |
 
-Hybrid beats both baselines: yes / no. Final choice: ____, because ____.
+Hybrid (RRF) beats both baselines: **on hit rate yes, on MRR no** (0.73 against vector's 0.76). That is why step 7 tried weighted fusion.
+
+Final choice: **weighted 0.7 + MiniLM**, because it beats both baselines and hybrid on both retrieval scores (99% hit rate against 90% for vector, MRR 0.81 against 0.76), its answers are the most faithful, and it costs about 0.2 s per question once MiniLM is loaded (177 ms average here).
+
+- **Better search did not clearly give better answers.** Faithfulness and relevance differ by 1 to 3 answers out of 20 between modes (each answer is 5%), which is within noise for 20 questions. Relevance is even one answer lower for the final pipeline (80% against 85%).
+- **The answer step is the limit now, not search.** In every mode, the 3B model fails its own quote check on 2 to 4 of 20 questions and refuses; those refusals count as not relevant. A better answer model or prompt would move these scores more than more search work.
+- The first 20 golden questions are all keyword questions, where BM25 is already strong (93%), so the judged sample favours BM25. Paraphrase questions, where vector and MiniLM help most, were not judged.
