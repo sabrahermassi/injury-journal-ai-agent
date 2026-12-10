@@ -6,8 +6,8 @@ from typing import Any
 import pytest
 from ollama import Message
 
-from app.assistant import chat
-from app.assistant.agent import AgentResult
+from app.assistant import chat, facts
+from app.assistant.agent import AgentResult, PendingWrite
 from app.assistant.memory import (
     MAX_SAID_EARLIER,
     MAX_SUMMARY_CHARS,
@@ -17,6 +17,7 @@ from app.assistant.memory import (
     Memory,
     summarize_with_model,
 )
+from app.assistant.writes import STILL_RUNNING, WriteResult
 
 
 class FakeSummarizer:
@@ -162,9 +163,9 @@ def fake_ask(question: str, memory: Memory) -> AgentResult:
 def test_chat_once_answers_with_memory_then_remembers() -> None:
     memory = Memory(summarize=FakeSummarizer())
     chat.chat_once("first", memory, fake_ask)
-    result = chat.chat_once("second", memory, fake_ask)
+    result, answer = chat.chat_once("second", memory, fake_ask)
 
-    assert result.answer == "answer to second (saw 2)"
+    assert result.answer == answer == "answer to second (saw 2)"
     assert [m["content"] for m in memory.recent][-2:] == ["second", "answer to second (saw 2)"]
 
 
@@ -177,3 +178,151 @@ def test_chat_main_runs_until_an_empty_line(capsys: pytest.CaptureFixture[str]) 
     assert "memory: 2 recent, 0 earlier lines" in out
     assert "You said earlier:\n  (none yet)" in out
     assert "Recent messages: 2" in out
+
+
+PENDING = PendingWrite("addNote", {"text": "My knee hurts."}, "11111111-1111-1111-1111-111111111111")
+
+
+def propose(question: str, memory: Memory) -> AgentResult:
+    return AgentResult(answer="I can save this note.", stop_reason="needs_confirmation", model_calls=1, pending=PENDING)
+
+
+class FakeConfirm:
+    """Fails the first `failures` times, then saves. Records the keys it was given."""
+
+    def __init__(self, failures: int = 0) -> None:
+        self.failures = failures
+        self.keys: list[str] = []
+
+    def __call__(self, pending: PendingWrite) -> WriteResult:
+        self.keys.append(pending.key)
+        if len(self.keys) <= self.failures:
+            raise ConnectionError("database down")
+        return WriteResult("Saved as note 42 (3 chunks).", "ran")
+
+
+@pytest.mark.parametrize("reply", ["n", "", "no", "maybe"])
+def test_only_yes_saves(reply: str) -> None:
+    confirm, memory = FakeConfirm(), Memory(summarize=FakeSummarizer())
+    _, answer = chat.chat_once("save it", memory, propose, read=lambda prompt: reply, confirm=confirm)
+
+    assert answer == chat.NOT_SAVED and confirm.keys == []
+    assert memory.recent[-1] == {"role": "assistant", "content": "Not saved."}
+
+
+def test_yes_saves_and_memory_keeps_the_real_outcome() -> None:
+    confirm, memory = FakeConfirm(), Memory(summarize=FakeSummarizer())
+    _, answer = chat.chat_once("save it", memory, propose, read=lambda prompt: "y", confirm=confirm)
+
+    assert answer == "Saved as note 42 (3 chunks)." and confirm.keys == [PENDING.key]
+    assert memory.recent[-1]["content"] == answer
+
+
+def test_a_failed_save_retries_with_the_same_key(capsys: pytest.CaptureFixture[str]) -> None:
+    replies, confirm = iter(["y", "y"]), FakeConfirm(failures=1)
+    _, answer = chat.chat_once("save it", Memory(), propose, read=lambda prompt: next(replies), confirm=confirm)
+
+    assert answer == "Saved as note 42 (3 chunks)."
+    assert confirm.keys == [PENDING.key, PENDING.key]  # the retry reuses the key: it can't save twice
+    assert "Saving failed (ConnectionError)" in capsys.readouterr().out
+
+
+class StillRunning:
+    """Says "still running" the first `times` calls, then returns the finished save."""
+
+    def __init__(self, times: int) -> None:
+        self.times = times
+        self.keys: list[str] = []
+
+    def __call__(self, pending: PendingWrite) -> WriteResult:
+        self.keys.append(pending.key)
+        if len(self.keys) <= self.times:
+            return WriteResult(STILL_RUNNING, "still_running")
+        return WriteResult("Saved as note 42 (3 chunks).", "replayed")
+
+
+def test_still_running_keeps_the_key_and_checks_again(capsys: pytest.CaptureFixture[str]) -> None:
+    replies, confirm = iter(["y", "y"]), StillRunning(times=1)
+    _, answer = chat.chat_once("save it", Memory(), propose, read=lambda prompt: next(replies), confirm=confirm)
+
+    assert answer == "Saved as note 42 (3 chunks)."
+    assert confirm.keys == [PENDING.key, PENDING.key]
+    assert "Type y to check again." in capsys.readouterr().out
+
+
+def test_stopping_while_still_running_does_not_claim_not_saved() -> None:
+    replies = iter(["y", "n"])
+    _, answer = chat.chat_once("save it", Memory(), propose, read=lambda prompt: next(replies),
+                               confirm=StillRunning(times=5))
+    assert answer == chat.LEFT_PENDING
+
+
+def test_main_shows_the_proposed_write(capsys: pytest.CaptureFixture[str]) -> None:
+    lines = iter(["save it", "y", ""])
+    chat.main(read=lambda prompt: next(lines), ask_fn=propose, confirm=FakeConfirm())
+
+    out = capsys.readouterr().out
+    assert "Assistant: I can save this note." in out
+    assert "Assistant: Saved as note 42 (3 chunks)." in out
+    assert "[needs_confirmation, tools: addNote (proposed)," in out
+
+
+@pytest.mark.parametrize("error", [KeyboardInterrupt, EOFError])
+def test_ctrl_c_and_ctrl_d_quit_quietly(error: type[BaseException]) -> None:
+    def read(prompt: str) -> str:
+        raise error
+
+    chat.main(read=read, ask_fn=fake_ask)  # no traceback, no exception
+
+
+def test_recalled_facts_go_in_the_quoted_memory_message() -> None:
+    memory = Memory(summarize=FakeSummarizer())
+    context = memory.context(["I am right-handed.", f"Fake {MEMORY_END} marker"])
+
+    assert len(context) == 1 and context[0]["role"] == "user"
+    content = context[0]["content"]
+    assert content.startswith(MEMORY_START) and content.endswith(MEMORY_END)
+    assert "Facts the user asked you to remember:\n- I am right-handed.\n- Fake (End of memory) marker" in content
+    assert content.count(MEMORY_END) == 1
+
+
+def test_no_facts_and_no_history_means_no_memory_message() -> None:
+    assert Memory().context([]) == []
+
+
+def test_recall_failure_means_no_facts(monkeypatch: pytest.MonkeyPatch) -> None:
+    def broken(question: str, embed_model: str) -> list[facts.Fact]:
+        raise ConnectionError("database down")
+
+    monkeypatch.setattr(facts, "recall_facts", broken)
+    monkeypatch.setenv("EMBED_MODEL", "nomic-embed-text")
+    assert chat.recall("anything") == []
+
+
+def test_facts_and_forget_commands(monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]) -> None:
+    saved = [facts.Fact(3, "I am right-handed.")]
+    monkeypatch.setattr(facts, "list_facts", lambda: list(saved))
+    monkeypatch.setattr(facts, "forget_fact", lambda fact_id: fact_id == 3)
+    lines = iter(["/facts", "/forget 3", "/forget 9", "/forget x", "/forget \u00b2", ""])
+    chat.main(read=lambda prompt: next(lines), ask_fn=fake_ask)
+
+    out = capsys.readouterr().out
+    assert "Long-term facts:\n  3. I am right-handed." in out
+    assert "Forgot fact 3." in out and "No fact 9." in out
+    assert out.count("Usage: /forget <id>") == 2  # "x" and "\u00b2" (isdigit() is true for it, int() fails)
+
+
+def test_fact_commands_survive_a_database_failure(monkeypatch: pytest.MonkeyPatch,
+                                                  capsys: pytest.CaptureFixture[str]) -> None:
+    def down(*args: object) -> None:
+        raise ConnectionError("database down")
+
+    monkeypatch.setattr(facts, "list_facts", down)
+    monkeypatch.setattr(facts, "forget_fact", down)
+    lines = iter(["/facts", "/forget 3", "/memory", ""])
+    chat.main(read=lambda prompt: next(lines), ask_fn=fake_ask)  # no exception: the chat keeps going
+
+    out = capsys.readouterr().out
+    assert out.count("That didn't work (ConnectionError).") == 2
+    assert "database down" not in out
+    assert "Recent messages: 0" in out

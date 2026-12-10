@@ -2,27 +2,94 @@
 
     uv run --env-file .env python -m app.assistant.chat
 
-Type a question and press Enter. /memory shows what it remembers. An empty line quits.
+Type a question and press Enter. /memory shows this chat's memory, /facts the long-term facts,
+/forget <id> deletes a fact. An empty line, Ctrl+C or Ctrl+D quits.
+When the assistant wants to save a note (step 7), it shows the note and asks. Only "y" saves it.
+If the save fails, "y" again retries with the same idempotency key, so it can never save twice.
 """
 
+import logging
+import re
 import time
 from collections.abc import Callable
 
-from app.assistant.agent import AgentResult, run_agent
+from app.assistant import facts
+from app.assistant.agent import AgentResult, PendingWrite, run_agent
 from app.assistant.memory import Memory
+from app.assistant.writes import WriteResult, confirm_write
+from app.core.env import require_env
+
+logger = logging.getLogger(__name__)
 
 Ask = Callable[[str, Memory], AgentResult]
+Read = Callable[[str], str]
+Confirm = Callable[[PendingWrite], WriteResult]
+NOT_SAVED = "Not saved."
+LEFT_PENDING = "Not confirmed yet: the earlier save may still finish. It will not be saved twice."
+FACT_ID = re.compile(r"[0-9]{1,18}")  # ASCII digits only, small enough for a BIGINT id
+
+
+def recall(question: str) -> list[str]:
+    """Long-term facts for this question (step 6b). If recall fails, the chat goes on without them."""
+    try:
+        return [fact.text for fact in facts.recall_facts(question, require_env("EMBED_MODEL"))]
+    except Exception as error:
+        logger.warning("fact recall failed (%s): answering without long-term facts", type(error).__name__)
+        return []
 
 
 def ask(question: str, memory: Memory) -> AgentResult:
-    return run_agent(question, history=memory.context())
+    return run_agent(question, history=memory.context(recall(question)))
 
 
-def chat_once(question: str, memory: Memory, ask_fn: Ask = ask) -> AgentResult:
-    """One turn: answer with the memory, then remember the exchange."""
+def show_facts() -> None:
+    saved = facts.list_facts()
+    print("Long-term facts:", *([f"  {fact.id}. {fact.text}" for fact in saved] or ["  (none yet)"]), sep="\n")
+
+
+def forget(argument: str) -> None:
+    if not FACT_ID.fullmatch(argument):  # "²" passes isdigit() but int() rejects it
+        print("Usage: /forget <id>, with an id from /facts")
+    elif facts.forget_fact(int(argument)):
+        print(f"Forgot fact {argument}.")
+    else:
+        print(f"No fact {argument}.")
+
+
+def run_command(command: Callable[[], None]) -> None:
+    """/facts and /forget: if the database is down, say so and keep the chat (and its memory) going."""
+    try:
+        command()
+    except Exception as error:
+        print(f"That didn't work ({type(error).__name__}). Is the database running?")
+
+
+def decide(pending: PendingWrite, read: Read, confirm: Confirm) -> str:
+    """Ask the user about a proposed write. Every retry reuses the pending write's key."""
+    waiting = False  # an earlier save with this key is still running
+    while read("Save it? (y/n): ").strip().lower() in ("y", "yes"):
+        try:
+            result = confirm(pending)
+        except Exception as error:  # the database or Ollama was down: nothing was saved
+            print(f"Saving failed ({type(error).__name__}). Type y to try again, n to cancel.")
+            continue
+        if result.outcome != "still_running":
+            return result.message
+        waiting = True
+        print(f"{result.message} Type y to check again.")  # keep the key: checking again can't save twice
+    return LEFT_PENDING if waiting else NOT_SAVED
+
+
+def chat_once(question: str, memory: Memory, ask_fn: Ask = ask, read: Read = input,
+              confirm: Confirm = confirm_write) -> tuple[AgentResult, str]:
+    """One turn: answer with the memory, ask before any write, then remember the exchange."""
     result = ask_fn(question, memory)
-    memory.add(question, result.answer)
-    return result
+    answer = result.answer
+    if result.pending is not None:
+        print(f"Assistant: {answer}")
+        answer = decide(result.pending, read, confirm)
+    memory.add(question, answer)
+    return result, answer
 
 
 def describe(memory: Memory) -> str:
@@ -30,7 +97,14 @@ def describe(memory: Memory) -> str:
     return f"memory: {len(memory.recent)} recent, {len(memory.said_earlier)} earlier lines, summary {words} words"
 
 
-def main(read: Callable[[str], str] = input, ask_fn: Ask = ask) -> None:
+def main(read: Read = input, ask_fn: Ask = ask, confirm: Confirm = confirm_write) -> None:
+    try:
+        chat_loop(read, ask_fn, confirm)
+    except (KeyboardInterrupt, EOFError):  # Ctrl+C or Ctrl+D: quit quietly, like an empty line
+        print()
+
+
+def chat_loop(read: Read, ask_fn: Ask, confirm: Confirm) -> None:
     memory = Memory()
     print("Ask about your injury journal. /memory shows what I remember. Empty line to quit.")
     while True:
@@ -43,10 +117,19 @@ def main(read: Callable[[str], str] = input, ask_fn: Ask = ask) -> None:
             print(f"Summary: {memory.summary or '(none yet)'}")
             print(f"Recent messages: {len(memory.recent)}")
             continue
+        if question == "/facts":
+            run_command(show_facts)
+            continue
+        if question.startswith("/forget"):
+            run_command(lambda: forget(question.removeprefix("/forget").strip()))
+            continue
         started = time.monotonic()
-        result = chat_once(question, memory, ask_fn)
-        tools = ", ".join(step.tool for step in result.steps) or "none"
-        print(f"Assistant: {result.answer}")
+        result, answer = chat_once(question, memory, ask_fn, read, confirm)
+        used = [step.tool for step in result.steps]
+        if result.pending is not None:
+            used.append(f"{result.pending.tool} (proposed)")
+        tools = ", ".join(used) or "none"
+        print(f"Assistant: {answer}")
         print(f"[{result.stop_reason}, tools: {tools}, {time.monotonic() - started:.1f}s | {describe(memory)}]")
 
 

@@ -1,11 +1,21 @@
 import pytest
 from pydantic import BaseModel, ValidationError
 
-from app.assistant.tools import CALCULATOR, Tool, ToolRegistry, UnknownToolError, default_registry
+from app.ask_notes.ingest import IngestResult
+from app.assistant import tools
+from app.assistant.tools import (
+    ADD_NOTE,
+    CALCULATOR,
+    NeedsConfirmationError,
+    Tool,
+    ToolRegistry,
+    UnknownToolError,
+    default_registry,
+)
 
 
-def test_default_registry_has_the_three_tools() -> None:
-    assert default_registry().names() == ["askNotes", "calculator", "searchNotes"]
+def test_default_registry_has_the_five_tools() -> None:
+    assert default_registry().names() == ["addNote", "askNotes", "calculator", "rememberFact", "searchNotes"]
 
 
 def test_schema_is_in_the_format_ollama_expects() -> None:
@@ -92,3 +102,70 @@ def test_any_tool_can_be_registered() -> None:
     registry.register(Tool("echo", "Repeat the text.", EchoArgs, lambda args: args.text))
     assert registry.run("echo", {"text": "hi"}) == "hi"
     assert CALCULATOR.writes is False
+
+
+def test_only_add_note_and_remember_fact_write() -> None:
+    registry = default_registry()
+    assert [name for name in registry.names() if registry.get(name).writes] == ["addNote", "rememberFact"]
+
+
+def test_run_refuses_a_tool_that_writes(monkeypatch: pytest.MonkeyPatch) -> None:
+    saved: list[str] = []
+    monkeypatch.setattr(tools, "ingest_note", lambda text, model: saved.append(text))
+    with pytest.raises(NeedsConfirmationError):
+        default_registry().run("addNote", {"text": "My knee hurts."})
+    assert saved == []  # refused before anything ran
+
+
+def test_check_validates_without_running() -> None:
+    assert default_registry().check("addNote", {"text": "My knee hurts."}) == ADD_NOTE.args_model(text="My knee hurts.")
+    for bad in ({"text": ""}, {"text": "   "}, {"text": "a\x00b"}, {"text": "x" * 20_001}, {"text": "ok", "extra": 1}):
+        with pytest.raises(ValidationError):
+            default_registry().check("addNote", bad)
+
+
+@pytest.mark.parametrize(
+    ("created", "chunks", "expected"),
+    [
+        (True, 3, "Saved as note 42 (3 chunks)."),
+        (True, 1, "Saved as note 42 (1 chunk)."),
+        (False, 3, "This note was already saved as note 42."),
+    ],
+)
+def test_add_note_saves_with_ingest_after_confirmation(
+    monkeypatch: pytest.MonkeyPatch, created: bool, chunks: int, expected: str
+) -> None:
+    calls: list[tuple[str, str]] = []
+
+    def fake_ingest(text: str, embed_model: str) -> IngestResult:
+        calls.append((text, embed_model))
+        return IngestResult(note_id=42, chunks=chunks, created=created)
+
+    monkeypatch.setattr(tools, "ingest_note", fake_ingest)
+    monkeypatch.setenv("EMBED_MODEL", "nomic-embed-text")
+    assert default_registry().run_confirmed("addNote", {"text": "My knee hurts."}) == expected
+    assert calls == [("My knee hurts.", "nomic-embed-text")]
+
+
+def test_remember_fact_checks_its_argument() -> None:
+    for bad in ({"fact": ""}, {"fact": "  "}, {"fact": "x" * 301}, {"fact": "a\x00b"}, {"text": "I am right-handed."}):
+        with pytest.raises(ValidationError):
+            default_registry().check("rememberFact", bad)
+
+
+@pytest.mark.parametrize(
+    ("created", "expected"), [(True, "Remembered as fact 7."), (False, "I already remember this (fact 7).")]
+)
+def test_remember_fact_saves_after_confirmation(monkeypatch: pytest.MonkeyPatch, created: bool, expected: str) -> None:
+    calls: list[tuple[str, str]] = []
+
+    def fake_save(fact: str, embed_model: str) -> tuple[int, bool]:
+        calls.append((fact, embed_model))
+        return 7, created
+
+    monkeypatch.setattr(tools, "save_fact", fake_save)
+    monkeypatch.setenv("EMBED_MODEL", "nomic-embed-text")
+    with pytest.raises(NeedsConfirmationError):
+        default_registry().run("rememberFact", {"fact": "I am right-handed."})
+    assert default_registry().run_confirmed("rememberFact", {"fact": "I am right-handed."}) == expected
+    assert calls == [("I am right-handed.", "nomic-embed-text")]
