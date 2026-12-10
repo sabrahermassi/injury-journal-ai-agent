@@ -9,7 +9,7 @@ from ollama import Message
 from pydantic import BaseModel
 
 from app.assistant.agent import EMPTY_NUDGE, GAVE_UP, MAX_STEPS, SYSTEM_PROMPT, run_agent
-from app.assistant.tools import Tool, ToolRegistry, UnknownToolError, default_registry
+from app.assistant.tools import Tool, ToolRegistry, default_registry
 
 
 class FakeModel:
@@ -195,6 +195,77 @@ def test_two_empty_replies_stop_the_loop(empty: str) -> None:
     assert result.messages.count({"role": "user", "content": EMPTY_NUDGE}) == 1  # asked once only
 
 
-def test_other_tool_errors_still_raise_until_step_5() -> None:
-    with pytest.raises(UnknownToolError):
-        run_agent("Delete my notes", chat=FakeModel(tool_call("delete_notes")))
+def test_bad_arguments_go_back_to_the_model_which_fixes_them() -> None:
+    """Seen with qwen2.5:3b: the calculator called without op. Before step 5 this crashed the run."""
+    model = FakeModel(
+        tool_call("calculator", a=45, b=6),
+        tool_call("calculator", a=45, op="/", b=6),
+        text("45 divided by 6 is 7.5."),
+    )
+    result = run_agent("Divide 45 by 6", chat=model)
+
+    assert result.stop_reason == "answered"
+    assert result.answer == "45 divided by 6 is 7.5."
+    assert [s.status for s in result.steps] == ["error", "ran"]
+    error = result.steps[0].result
+    assert error.startswith("Error: invalid arguments for calculator: op: Field required")
+    assert error.endswith("Fix the arguments and call the tool again.")
+    assert model.calls[1][0][-1] == {"role": "tool", "tool_name": "calculator", "content": error}  # the model saw it
+
+
+def test_an_unknown_tool_lists_the_real_ones() -> None:
+    model = FakeModel(tool_call("deleteNotes"), text("I can't delete notes."))
+    result = run_agent("Delete my notes", chat=model)
+
+    assert result.stop_reason == "answered"
+    (step,) = result.steps
+    assert step.status == "error"
+    assert "Unknown tool 'deleteNotes'" in step.result
+    assert "askNotes, calculator, searchNotes" in step.result
+
+
+def test_a_failing_tool_reports_the_error() -> None:
+    model = FakeModel(tool_call("calculator", a=1, op="/", b=0), text("You can't divide by zero."))
+    result = run_agent("1 / 0", chat=model)
+
+    (step,) = result.steps
+    assert step.status == "error"
+    assert step.result == "Error: the calculator tool failed: ValueError: Cannot divide by zero"
+    assert result.stop_reason == "answered"
+
+
+def test_an_unexpected_tool_crash_is_reported_and_logged(caplog: pytest.LogCaptureFixture) -> None:
+    class NoArgs(BaseModel):
+        pass
+
+    def broken(args: NoArgs) -> str:
+        raise RuntimeError("database is down " + "x" * 1000)
+
+    registry = ToolRegistry()
+    registry.register(Tool(name="broken", description="Breaks.", args_model=NoArgs, run=broken))
+    model = FakeModel(tool_call("broken"), text("The tool is not working."))
+
+    with caplog.at_level("WARNING"):
+        result = run_agent("go", registry=registry, chat=model)
+
+    (step,) = result.steps
+    assert step.result.startswith("Error: the broken tool failed: RuntimeError: database is down")
+    assert len(step.result) < 400  # cut short: the model needs the gist, not 1000 characters
+    assert "broken" in caplog.text and "RuntimeError" in caplog.text
+    assert "database is down" not in caplog.text  # the log names the error type only
+
+
+def test_a_model_that_keeps_sending_bad_calls_still_stops() -> None:
+    model = FakeModel(*[tool_call("calculator", a=i) for i in range(MAX_STEPS + 3)])
+    result = run_agent("Keep failing", chat=model)
+
+    assert result.stop_reason == "max_steps"
+    assert result.model_calls == MAX_STEPS
+    assert all(step.status == "error" for step in result.steps)
+
+
+def test_an_error_is_not_cached_as_a_result() -> None:
+    """The same bad call twice gets the error twice, not 'you already called this'."""
+    model = FakeModel(tool_call("calculator", a=1, b=2), tool_call("calculator", a=1, b=2), text("Sorry."))
+    result = run_agent("1 2", chat=model)
+    assert [s.status for s in result.steps] == ["error", "error"]

@@ -3,7 +3,8 @@
 Used three times in Project 4: here (step 4) to check the tools are chosen well, in the Trace UI
 step for the baseline numbers, and in the Hybrid router step to compare against.
 
-A case is right when the agent used exactly the expected set of tools (order and repeats ignored).
+A case is right when the agent used exactly the expected set of tools (order and repeats ignored)
+and ended with an answer.
 Prints ids, tool names and numbers only: never answers or note text.
 
     uv run --env-file .env python -m app.assistant.tool_choice
@@ -35,8 +36,13 @@ def tools_used(result: AgentResult) -> set[str]:
     return {step.tool for step in result.steps}
 
 
-def is_right(case: Case, used: set[str]) -> bool:
-    return used == set(case.expected)
+def is_right(case: Case, used: set[str], stop_reason: str = "answered") -> bool:
+    """Right = exactly the expected tools (order and repeats ignored) AND the run ended with an answer.
+
+    A run that used the right tool but gave up (max_steps, time_budget, empty_reply) is a miss:
+    the user got no answer.
+    """
+    return stop_reason == "answered" and used == set(case.expected)
 
 
 @dataclass
@@ -56,7 +62,7 @@ def run_case(case: Case) -> Row:
     except Exception as error:  # step 5 turns tool errors into results; until then, count them here
         return Row(case, {f"error: {type(error).__name__}"}, False, time.monotonic() - started, None, "error")
     used = tools_used(result)
-    return Row(case, used, is_right(case, used), time.monotonic() - started, result.model_calls, result.stop_reason)
+    return Row(case, used, is_right(case, used, result.stop_reason), time.monotonic() - started, result.model_calls, result.stop_reason)
 
 
 @dataclass
