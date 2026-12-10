@@ -8,7 +8,7 @@ import pytest
 from ollama import Message
 from pydantic import BaseModel
 
-from app.assistant.agent import GAVE_UP, MAX_STEPS, SYSTEM_PROMPT, run_agent
+from app.assistant.agent import EMPTY_NUDGE, GAVE_UP, MAX_STEPS, SYSTEM_PROMPT, run_agent
 from app.assistant.tools import Tool, ToolRegistry, UnknownToolError, default_registry
 
 
@@ -171,6 +171,28 @@ def test_same_arguments_in_another_order_count_as_a_repeat() -> None:
     )
     result = run_agent("2+3", chat=model)
     assert [s.status for s in result.steps] == ["ran", "repeated"]
+
+
+def test_an_empty_reply_is_not_an_answer_and_the_model_is_asked_again() -> None:
+    """Seen with qwen2.5:3b: no text and no tool call. Before this fix it ended as an empty answer."""
+    model = FakeModel(text(""), tool_call("calculator", a=12, op="+", b=30), text("It is 42."))
+    result = run_agent("What is 12 + 30?", chat=model)
+
+    assert result.answer == "It is 42."
+    assert result.stop_reason == "answered"
+    assert result.model_calls == 3
+    assert {"role": "user", "content": EMPTY_NUDGE} in result.messages
+
+
+@pytest.mark.parametrize("empty", ["", "   \n"])
+def test_two_empty_replies_stop_the_loop(empty: str) -> None:
+    model = FakeModel(text(empty), text(empty), text("never reached"))
+    result = run_agent("What is 12 + 30?", chat=model)
+
+    assert result.stop_reason == "empty_reply"
+    assert result.answer == GAVE_UP
+    assert result.model_calls == 2
+    assert result.messages.count({"role": "user", "content": EMPTY_NUDGE}) == 1  # asked once only
 
 
 def test_other_tool_errors_still_raise_until_step_5() -> None:

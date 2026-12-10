@@ -9,6 +9,8 @@ that guarantee it ends:
 - TOOL_TIMEOUT_SECONDS: a tool that takes longer is cut off; the model is told and can carry on.
 - Repeated calls: the same tool with the same arguments is not run again; the model gets the
   earlier result back with a note.
+- Empty replies: no text and no tool call is not an answer. The model is asked once to try again;
+  a second empty reply stops the loop.
 
 Other tool errors (bad arguments, unknown tool, divide by zero) still raise: that is step 5.
 """
@@ -34,13 +36,16 @@ TOOL_TIMEOUT_SECONDS = 15.0
 SYSTEM_PROMPT = (
     "You are a helpful assistant for an injury journal. "
     "Use the calculator tool for any arithmetic, even simple sums. Never do the arithmetic yourself. "
+    "The calculator takes two numbers at a time: for a longer calculation, do one step per call "
+    "and use the previous result in the next call. "
     "You may call tools several times, one after another, until you have what you need. "
     "Then answer in one or two full sentences."
 )
 GAVE_UP = "I couldn't finish this within my limits. Try a simpler or more specific question."
+EMPTY_NUDGE = "Your reply was empty. Call a tool or give your answer."
 
 ChatFn = Callable[[Sequence[Mapping[str, Any]], Sequence[Mapping[str, Any]] | None], Message]
-StopReason = Literal["answered", "max_steps", "time_budget"]
+StopReason = Literal["answered", "max_steps", "time_budget", "empty_reply"]
 
 
 @dataclass
@@ -106,6 +111,7 @@ def run_agent(
         messages=[{"role": "system", "content": SYSTEM_PROMPT}, {"role": "user", "content": question}],
     )
     earlier: dict[str, str] = {}  # call key -> result, to catch repeated calls
+    nudged = False  # asked once already after an empty reply
     started = clock()
 
     while result.model_calls < max_steps:
@@ -118,6 +124,13 @@ def run_agent(
         result.messages.append(as_dict(reply))
 
         calls = reply.tool_calls or []
+        if not calls and not (reply.content or "").strip():  # empty: not an answer
+            if nudged:
+                result.stop_reason = "empty_reply"
+                return result
+            nudged = True
+            result.messages.append({"role": "user", "content": EMPTY_NUDGE})
+            continue
         if not calls:  # no tool asked: the model is done
             result.answer = reply.content or ""
             result.stop_reason = "answered"
