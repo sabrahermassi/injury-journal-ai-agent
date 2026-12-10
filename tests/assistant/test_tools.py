@@ -4,12 +4,12 @@ from pydantic import BaseModel, ValidationError
 from app.assistant.tools import CALCULATOR, Tool, ToolRegistry, UnknownToolError, default_registry
 
 
-def test_default_registry_has_the_calculator() -> None:
-    assert default_registry().names() == ["calculator"]
+def test_default_registry_has_the_three_tools() -> None:
+    assert default_registry().names() == ["askNotes", "calculator", "searchNotes"]
 
 
 def test_schema_is_in_the_format_ollama_expects() -> None:
-    (schema,) = default_registry().schemas()
+    (schema,) = [s for s in default_registry().schemas() if s["function"]["name"] == "calculator"]
     assert schema["type"] == "function"
     function = schema["function"]
     assert function["name"] == "calculator"

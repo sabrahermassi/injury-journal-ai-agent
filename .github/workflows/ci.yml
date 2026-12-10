@@ -8,6 +8,7 @@ on:
 jobs:
   test:
     runs-on: ubuntu-latest
+    timeout-minutes: 15  # a hang fails after 15 minutes, not GitHub's default of 6 hours
     # A real Postgres + pgvector for the database tests, like docker compose locally.
     services:
       db:

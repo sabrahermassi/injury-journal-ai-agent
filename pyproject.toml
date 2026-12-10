@@ -14,6 +14,7 @@ dependencies = [
     "pydantic>=2.14.3",
     "sentence-transformers>=6.3.0",
     "streamlit>=1.68.0",
+    "torch>=2.15.0",  # already installed by sentence-transformers; listed so the source below applies
 ]
 
 [dependency-groups]
@@ -21,6 +22,18 @@ dev = [
     "mypy>=2.4.1",
     "pytest>=9.2.0",
 ]
+
+# Linux (CI, servers) gets the CPU-only PyTorch: about 200 MB instead of several GB of NVIDIA GPU
+# packages that CI never uses. macOS keeps the normal PyPI build, which has no GPU packages anyway.
+[tool.uv.sources]
+torch = [
+    { index = "pytorch-cpu", marker = "sys_platform == 'linux'" },
+]
+
+[[tool.uv.index]]
+name = "pytorch-cpu"
+url = "https://download.pytorch.org/whl/cpu"
+explicit = true  # used only for torch, never for other packages
 
 [tool.pytest.ini_options]
 pythonpath = ["."]
