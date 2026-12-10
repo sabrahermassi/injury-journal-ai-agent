@@ -179,3 +179,16 @@ Run on the chosen pipeline (weighted 0.7 + MiniLM), first 20 golden questions, j
 - Fix: the judge lists each claim in the answer and marks it supported or not; code (not the model) decides faithful = every claim supported. Rewording and "my" to "your" count as supported. After the fix the judge agreed with the hand check on 10 of 10.
 - Limits: the hand check is 5 answers, and all 5 were good, so it shows the judge accepts correct answers but not yet that it rejects wrong ones. A stronger check would add answers with a deliberate wrong fact, and grade 30 or more.
 - Two answers (g013, g014) say "I" instead of "you". The facts are right, so they are faithful; the wording is a prompt issue for the answer step, not the judge.
+
+## Comparison UI (step 11)
+
+```bash
+uv run streamlit run app/rag_evals/ui.py
+```
+
+A = `rerank: weighted-0.7`, B = `rerank: weighted-0.7+minilm` (both from the step 8 run).
+
+From A to B: **4 fixed · 0 broke** · 7 ranked higher · 12 ranked lower · 57 same.
+
+- The 4 fixed questions are the jump from 94% to 99% hit@5 (75 to 79 of 80). MiniLM broke none.
+- 12 questions ranked lower but stayed in the top 5, so hit@5 did not drop; the 7 that ranked higher and the 4 fixed outweigh them, and MRR still went up (0.80 to 0.81).

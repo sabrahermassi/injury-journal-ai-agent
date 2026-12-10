@@ -7,10 +7,12 @@ requires-python = ">=3.12"
 dependencies = [
     "fastapi[standard]>=0.164.0",
     "ollama>=0.6.3",
+    "pandas>=3.1.2",
     "pgvector>=0.5.1",
     "psycopg[binary]>=3.3.9",
     "pydantic>=2.14.3",
     "sentence-transformers>=6.3.0",
+    "streamlit>=1.68.0",
 ]
 
 [dependency-groups]
@@ -25,3 +27,7 @@ testpaths = ["tests"]
 
 [tool.mypy]
 strict = true
+
+[[tool.mypy.overrides]]
+module = ["pandas", "pandas.*"]  # pandas ships no type information
+ignore_missing_imports = true
