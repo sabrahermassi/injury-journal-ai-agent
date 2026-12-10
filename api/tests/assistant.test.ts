@@ -1,0 +1,153 @@
+import request from "supertest";
+import { describe, expect, it } from "vitest";
+import { createApp } from "../src/app.js";
+import type { AssistantClient } from "../src/assistant/python-client.js";
+import type { AssistantRequest, ConfirmRequest } from "../src/assistant/schemas.js";
+import type { SemanticSearchClient } from "../src/semantic-search/python-client.js";
+
+const search: SemanticSearchClient = { search: async () => [], bodyParts: async () => [] };
+const CONVERSATION = "3f1c2b8a-5d4e-4f6a-9b7c-1a2b3c4d5e6f";
+const KEY = "60c6caa4-85ba-4bcb-aa06-e2e1765b67d7";
+
+const STEPS = [
+  { type: "model_call", n: 1, seconds: 3.4, tools: ["calculator"] },
+  { type: "tool", tool: "calculator", arguments: { a: 17, op: "*", b: 4 }, result: "68", status: "ran", seconds: 0.002 },
+  { type: "model_call", n: 2, seconds: 0.7, tools: [] },
+  { type: "done", answer: "17 times 4 is 68.", stop_reason: "answered", model_calls: 2, seconds: 4.1, pending: null },
+];
+
+type Fake = AssistantClient & { asked: AssistantRequest[]; confirmed: ConfirmRequest[] };
+
+function fakePython(events: unknown[], confirmAnswer = { status: 200, body: {} as unknown }): Fake {
+  const asked: AssistantRequest[] = [];
+  const confirmed: ConfirmRequest[] = [];
+  return {
+    asked,
+    confirmed,
+    async *stream(assistantRequest) {
+      asked.push(assistantRequest);
+      yield* events;
+    },
+    async confirm(confirmRequest) {
+      confirmed.push(confirmRequest);
+      return confirmAnswer;
+    },
+  };
+}
+
+const app = (python: AssistantClient) => createApp({ semanticSearch: search, assistant: python });
+
+function eventsIn(text: string): unknown[] {
+  return text
+    .split("\n")
+    .filter((line) => line.startsWith("data: "))
+    .map((line) => JSON.parse(line.slice("data: ".length)));
+}
+
+describe("Assistant API", () => {
+  it("streams each step of the trace to the browser", async () => {
+    const python = fakePython(STEPS);
+    const response = await request(app(python))
+      .post("/api/assistant/stream")
+      .send({ conversation_id: CONVERSATION, question: " What is 17 times 4? " });
+    expect(response.status).toBe(200);
+    expect(response.headers["content-type"]).toContain("text/event-stream");
+    expect(eventsIn(response.text)).toEqual(STEPS);
+    expect(python.asked).toEqual([{ conversation_id: CONVERSATION, question: "What is 17 times 4?" }]);
+  });
+
+  it("passes a proposed write through with its key", async () => {
+    const done = {
+      type: "done",
+      answer: 'I can save this note:\n"Knee sore."\nNothing is saved until you confirm.',
+      stop_reason: "needs_confirmation",
+      model_calls: 1,
+      seconds: 0.6,
+      pending: { key: KEY, tool: "addNote", arguments: { text: "Knee sore." } },
+    };
+    const response = await request(app(fakePython([STEPS[0], done])))
+      .post("/api/assistant/stream")
+      .send({ conversation_id: CONVERSATION, question: "Save: knee sore" });
+    expect(eventsIn(response.text)).toEqual([STEPS[0], done]);
+  });
+
+  it("rejects bad questions with 400 and never calls Python", async () => {
+    const python = fakePython(STEPS);
+    for (const body of [
+      { conversation_id: CONVERSATION, question: "  " },
+      { conversation_id: CONVERSATION, question: "knee\u0000" },
+      { conversation_id: CONVERSATION, question: "x".repeat(2001) },
+      { conversation_id: "not-an-id", question: "knee" },
+      { question: "knee" },
+    ]) {
+      expect((await request(app(python)).post("/api/assistant/stream").send(body)).status).toBe(400);
+    }
+    expect(python.asked).toEqual([]);
+  });
+
+  it("stops with an error event when Python sends something unexpected", async () => {
+    const response = await request(app(fakePython([{ type: "tool", tool: "calculator" }, STEPS[3]])))
+      .post("/api/assistant/stream")
+      .send({ conversation_id: CONVERSATION, question: "knee" });
+    expect(eventsIn(response.text)).toEqual([{ type: "error", message: "The AI service sent something unexpected." }]);
+  });
+
+  it("sends 'connection lost' when the Python stream drops", async () => {
+    const python = fakePython([]);
+    python.stream = async function* () {
+      yield STEPS[0];
+      throw new Error("socket hang up");
+    };
+    const response = await request(app(python))
+      .post("/api/assistant/stream")
+      .send({ conversation_id: CONVERSATION, question: "knee" });
+    expect(eventsIn(response.text)).toEqual([
+      STEPS[0],
+      { type: "error", message: "Connection to the AI service was lost." },
+    ]);
+  });
+
+  it("confirms with the key only: extra fields never reach Python", async () => {
+    const python = fakePython([], { status: 200, body: { message: "Saved as note 7 (1 chunk).", outcome: "ran" } });
+    const response = await request(app(python))
+      .post("/api/assistant/confirm")
+      .send({ conversation_id: CONVERSATION, key: KEY, decision: "confirm", arguments: { text: "evil" } });
+    expect(response.status).toBe(200);
+    expect(response.body).toEqual({ message: "Saved as note 7 (1 chunk).", outcome: "ran" });
+    expect(python.confirmed).toEqual([{ conversation_id: CONVERSATION, key: KEY, decision: "confirm" }]);
+  });
+
+  it("passes Python's 404 and 503 on with their message", async () => {
+    for (const [status, detail] of [
+      [404, "No pending save with this key. Ask again."],
+      [503, "Saving failed (ConnectionError). Try again: it can't save twice."],
+    ] as const) {
+      const response = await request(app(fakePython([], { status, body: { detail } })))
+        .post("/api/assistant/confirm")
+        .send({ conversation_id: CONVERSATION, key: KEY, decision: "confirm" });
+      expect(response.status).toBe(status);
+      expect(response.body).toEqual({ error: detail });
+    }
+  });
+
+  it("rejects a bad confirmation with 400 and answers 502 for anything unexpected", async () => {
+    const python = fakePython([], { status: 200, body: { outcome: "hacked" } });
+    const bad = await request(app(python)).post("/api/assistant/confirm").send({ conversation_id: CONVERSATION, key: KEY, decision: "maybe" });
+    expect(bad.status).toBe(400);
+    expect(python.confirmed).toEqual([]);
+    const odd = await request(app(python)).post("/api/assistant/confirm").send({ conversation_id: CONVERSATION, key: KEY, decision: "cancel" });
+    expect(odd.status).toBe(502);
+  });
+
+  it("answers 502 when Python is down", async () => {
+    const python = fakePython([]);
+    python.confirm = async () => {
+      throw new Error("ECONNREFUSED");
+    };
+    const response = await request(app(python))
+      .post("/api/assistant/confirm")
+      .send({ conversation_id: CONVERSATION, key: KEY, decision: "confirm" });
+    expect(response.status).toBe(502);
+    expect(response.body).toEqual({ error: "The AI service is not available." });
+  });
+});

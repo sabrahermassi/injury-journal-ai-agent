@@ -1,0 +1,85 @@
+// Project 4 step 8: the shapes the TS API sends back, and the two calls the Assistant page makes.
+
+export type ModelCallEvent = { type: "model_call"; n: number; seconds: number; tools: string[] };
+
+export type ToolEvent = {
+  type: "tool";
+  tool: string;
+  arguments: Record<string, unknown>;
+  result: string;
+  status: "ran" | "repeated" | "timed_out" | "error";
+  seconds: number;
+};
+
+export type Pending = { key: string; tool: string; arguments: Record<string, unknown> };
+
+export type StopReason = "answered" | "max_steps" | "time_budget" | "empty_reply" | "needs_confirmation";
+
+export type DoneEvent = {
+  type: "done";
+  answer: string;
+  stop_reason: StopReason;
+  model_calls: number;
+  seconds: number;
+  pending: Pending | null;
+};
+
+export type TraceEvent = ModelCallEvent | ToolEvent | DoneEvent | { type: "error"; message: string };
+
+export type ConfirmResult = {
+  message: string;
+  outcome: "ran" | "replayed" | "still_running" | "cancelled" | "left_pending";
+};
+
+export const MAX_QUESTION_LENGTH = 2000; // the API rejects longer questions
+
+export class InvalidQuestionError extends Error {}
+
+// Ask the agent and call onEvent for each step as it happens (Server-Sent Events).
+export async function streamTrace(
+  conversationId: string,
+  question: string,
+  onEvent: (event: TraceEvent) => void,
+  signal: AbortSignal,
+): Promise<void> {
+  const response = await fetch("/api/assistant/stream", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ conversation_id: conversationId, question }),
+    signal,
+  });
+  if (response.status === 400) throw new InvalidQuestionError("The question was rejected.");
+  if (!response.ok || response.body === null) throw new Error(`Ask failed: ${response.status}`);
+
+  const decoder = new TextDecoder();
+  const reader = response.body.getReader();
+  let buffer = "";
+  for (;;) {
+    const { done, value } = await reader.read();
+    if (done) return;
+    buffer += decoder.decode(value, { stream: true });
+    let end = buffer.indexOf("\n\n");
+    while (end !== -1) {
+      const line = buffer.slice(0, end);
+      buffer = buffer.slice(end + 2);
+      if (line.startsWith("data: ")) onEvent(JSON.parse(line.slice("data: ".length)));
+      end = buffer.indexOf("\n\n");
+    }
+  }
+}
+
+// Confirm or Cancel a proposed write. Only the key is sent: the server keeps what will be saved.
+export async function decideWrite(
+  conversationId: string,
+  key: string,
+  decision: "confirm" | "cancel",
+): Promise<ConfirmResult> {
+  const response = await fetch("/api/assistant/confirm", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ conversation_id: conversationId, key, decision }),
+  });
+  const body = await response.json().catch(() => ({}));
+  if (!response.ok) throw new Error(body.error ?? `Saving failed: ${response.status}`);
+  return body as ConfirmResult;
+}

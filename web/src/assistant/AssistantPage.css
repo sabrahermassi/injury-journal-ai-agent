@@ -1,0 +1,117 @@
+.turn {
+  margin-top: 24px;
+}
+
+.question {
+  margin: 0 0 8px;
+}
+
+.trace {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  border-left: 2px solid var(--border);
+}
+
+.step,
+.thinking {
+  position: relative;
+  padding: 6px 0 6px 14px;
+}
+
+.thinking {
+  color: var(--muted);
+}
+
+.step .kind {
+  font-weight: 600;
+}
+
+.step.tool .kind {
+  font-family: ui-monospace, Menlo, monospace;
+}
+
+.step .time {
+  float: right;
+  color: var(--muted);
+  font-variant-numeric: tabular-nums;
+}
+
+.step .badge {
+  margin-left: 8px;
+  padding: 0 6px;
+  border-radius: 4px;
+  border: 1px solid var(--error);
+  color: var(--error);
+  font-size: 0.85em;
+}
+
+.step.status-error .kind,
+.step.status-timed_out .kind {
+  color: var(--error);
+}
+
+.step.status-repeated .badge {
+  border-color: var(--muted);
+  color: var(--muted);
+}
+
+.io {
+  margin-top: 4px;
+  font-size: 0.9em;
+}
+
+.io .label,
+.io summary {
+  color: var(--muted);
+  margin-right: 6px;
+  cursor: default;
+}
+
+.io summary {
+  cursor: pointer;
+}
+
+.io code,
+.io pre {
+  font-family: ui-monospace, Menlo, monospace;
+  overflow-wrap: anywhere;
+}
+
+.io pre {
+  margin: 4px 0 0;
+  padding: 8px;
+  white-space: pre-wrap;
+  background: var(--card);
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  max-height: 240px;
+  overflow: auto;
+}
+
+.totals {
+  margin: 8px 0 0;
+  color: var(--muted);
+}
+
+.totals b {
+  color: var(--text);
+}
+
+.turn .answer p {
+  white-space: pre-wrap; /* the confirm preview has line breaks */
+}
+
+.confirm-row {
+  display: flex;
+  gap: 8px;
+  margin-top: 12px;
+}
+
+.decision {
+  font-weight: 600;
+}
+
+main > form.search-row {
+  margin-top: 24px;
+}

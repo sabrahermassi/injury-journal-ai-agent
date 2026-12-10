@@ -1,8 +1,9 @@
 import { useState } from "react";
 import AskPage from "./ask-notes/AskPage";
+import AssistantPage from "./assistant/AssistantPage";
 import SearchPage from "./semantic-search/SearchPage";
 
-type Page = "search" | "ask";
+type Page = "search" | "ask" | "assistant";
 
 // One web app for every project: a small menu, one page per project.
 function App() {
@@ -16,8 +17,11 @@ function App() {
         <button type="button" aria-pressed={page === "ask"} onClick={() => setPage("ask")}>
           Ask
         </button>
+        <button type="button" aria-pressed={page === "assistant"} onClick={() => setPage("assistant")}>
+          Assistant
+        </button>
       </nav>
-      {page === "search" ? <SearchPage /> : <AskPage />}
+      {page === "search" ? <SearchPage /> : page === "ask" ? <AskPage /> : <AssistantPage />}
     </>
   );
 }
