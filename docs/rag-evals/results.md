@@ -122,3 +122,40 @@ Worth the delay: **yes, for the MiniLM cross-encoder only**, because it is the o
 - **Hybrid rows**: kept for the later steps that use hybrid; reranking on top of RRF has the same problem (MRR 0.73 to 0.68).
 - **Caveat**: MiniLM was picked from 3 rerankers on the same 80 questions it was scored on, so the real gain may be a little smaller. 4 questions is a clearer margin than step 7's 3.
 - **Not changed yet**: this is the eval only. The app's `/ask` still uses vector search with the 0.65 cutoff. Using weighted 0.7 + MiniLM in the app is a separate change, and the cutoff would need re-tuning, because MiniLM scores are on a different scale.
+
+## Query rewriting (step 9)
+
+```bash
+uv run --env-file .env python -m app.rag_evals.compare --modes hybrid hybrid+rewrite hybrid+multi-query hybrid+hyde --cases <10 worst ids>
+uv run --env-file .env python -m app.rag_evals.compare --modes hybrid hybrid+rewrite hybrid+multi-query hybrid+hyde --save rewriting
+```
+
+| Mode                 | 10 worst: hit@5 | All 80: hit@5 | All 80: MRR | Avg ms |
+| -------------------- | --------------- | ------------- | ----------- | ------ |
+| Hybrid               |                 |               |             |        |
+| Hybrid + rewrite     |                 |               |             |        |
+| Hybrid + multi-query |                 |               |             |        |
+| Hybrid + HyDE        |                 |               |             |        |
+
+Kept: ____ (or none), because ____.
+
+On the chosen pipeline (weighted 0.7 + MiniLM):
+
+```bash
+uv run --env-file .env python -m app.rag_evals.compare --modes weighted-0.7+minilm weighted-0.7+rewrite+minilm weighted-0.7+multi-query+minilm weighted-0.7+hyde+minilm --save rewriting-minilm
+```
+
+| Mode                  | Hit@5 | Recall@5 | MRR  | Avg ms | Keyword | Paraphrase | Multi | Filtered |
+| --------------------- | ----- | -------- | ---- | ------ | ------- | ---------- | ----- | -------- |
+| Weighted 0.7 + MiniLM | 99%   | 98%      | 0.81 | 209    | 100%    | 98%        | 100%  | 100%     |
+| + rewrite             | 98%   | 97%      | 0.81 | 406    | 97%     | 98%        | 100%  | 100%     |
+| + multi-query         | 99%   | 98%      | 0.81 | 1026   | 100%    | 98%        | 100%  | 100%     |
+| + HyDE                | 96%   | 96%      | 0.80 | 1044   | 97%     | 95%        | 100%  | 100%     |
+
+Kept on the chosen pipeline: **none**, because no technique found more questions, and each one adds an LLM call before every search.
+
+- **Rewrite**: 78 of 80 against 79, about 0.2 s slower. It lost a keyword question (keyword 97% against 100%): the rewritten query dropped an exact word the note used.
+- **Multi-query**: same 79 of 80 and the same MRR, about 0.8 s slower. Four searches found nothing the first one missed.
+- **HyDE**: 77 of 80, the worst, about 0.8 s slower. The made-up note pulls the search toward invented details, and it lost keyword and paraphrase questions.
+- Why nothing helped here: the pipeline already found 79 of 80, so there was almost nothing left to fix, and the notes are short diary entries in the same words the questions use. These techniques matter more on long documents, where questions and text differ more; test them again there.
+- MiniLM's time (209 ms here, 749 ms in step 8) is lower because the model was already downloaded and cached; step 8's average included the first download and load.

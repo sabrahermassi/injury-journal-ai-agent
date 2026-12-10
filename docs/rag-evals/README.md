@@ -22,6 +22,7 @@ Measure how well the app finds the right passages in your notes, with numbers, t
 | `app/rag_evals/threshold.py`    | Threshold sweep: recall and unanswerable questions kept, per minimum score |
 | `app/rag_evals/fusion.py`       | Hybrid search: BM25 + vector merged with RRF, or with weighted scaled scores |
 | `app/rag_evals/rerank.py`       | LLM reranker: retrieve 20, score each 0 to 10, keep the best 5          |
+| `app/rag_evals/rewrite.py`      | Query rewriting: rewrite, multi-query and HyDE                          |
 | `tests/rag_evals/`              | This project's tests                                                    |
 
 ## Commands
@@ -39,6 +40,7 @@ Measure how well the app finds the right passages in your notes, with numbers, t
 | `uv run --env-file .env python -m app.rag_evals.compare --modes bm25 vector hybrid --save hybrid` | Hybrid against both baselines |
 | `uv run --env-file .env python -m app.rag_evals.compare --modes hybrid weighted-0.3 weighted-0.5 weighted-0.7 --save fusion` | RRF vs weighted fusion |
 | `uv run --env-file .env python -m app.rag_evals.compare --modes hybrid hybrid+rerank --save rerank` | With and without reranking |
+| `uv run --env-file .env python -m app.rag_evals.compare --modes hybrid hybrid+rewrite hybrid+multi-query hybrid+hyde --save rewriting` | The three rewriting techniques (add `--cases g031 ...` for a few questions) |
 
 ## Docs
 
@@ -50,6 +52,7 @@ Measure how well the app finds the right passages in your notes, with numbers, t
 - [Hybrid with RRF](hybrid-rrf.md): how RRF merges two lists, why ranks not scores, the keep rule.
 - [Weighted fusion vs RRF](weighted-fusion.md): scaling, the weight, when each wins, and the decision.
 - [Reranking](reranking.md): the LLM reranker, its safety rules, kinds of reranker, and the cost.
+- [Query rewriting](query-rewriting.md): rewrite, multi-query and HyDE, with an example of each.
 - [Results](results.md): every number so far, step by step.
 - [Streaming with a check at the end](../ask-notes/streaming.md): why answers stream before their quotes are checked.
 
@@ -63,7 +66,7 @@ Measure how well the app finds the right passages in your notes, with numbers, t
 - [x] Step 6: Hybrid with RRF
 - [x] Step 7: Weighted fusion vs RRF
 - [x] Step 8: Reranking
-- [ ] Step 9: Query rewriting
+- [x] Step 9: Query rewriting
 - [ ] Step 10: Faithfulness judge
 - [ ] Step 11: Comparison UI
 - [ ] Step 12: Results chart

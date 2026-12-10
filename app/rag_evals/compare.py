@@ -118,11 +118,16 @@ def main() -> None:
     parser.add_argument("--k", type=int, default=5)
     parser.add_argument("--filters", action="store_true", help="use the golden filters on filtered questions")
     parser.add_argument("--save", metavar="NAME", help="also save to eval/rag_evals/results/NAME.json")
+    parser.add_argument("--cases", nargs="+", metavar="ID", help="only these golden questions, e.g. g031 g037")
     args = parser.parse_args()
 
-    results = compare(
-        args.modes, load_golden(), resolve_note_ids(load_notes()), require_env("EMBED_MODEL"), args.k, args.filters
-    )
+    cases = load_golden()
+    if args.cases:
+        unknown = set(args.cases) - {c.id for c in cases}
+        if unknown:
+            parser.error(f"unknown golden ids: {sorted(unknown)}")
+        cases = [c for c in cases if c.id in set(args.cases)]
+    results = compare(args.modes, cases, resolve_note_ids(load_notes()), require_env("EMBED_MODEL"), args.k, args.filters)
     print(format_table(results))
     if args.save:
         print(f"\nSaved {save(results, args.save)}")
