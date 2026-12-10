@@ -85,9 +85,11 @@ def answer(question: str, conversation: Conversation, emit: Any) -> AgentResult:
         history = [] if paused else conversation.memory.context(recall(question))
     try:
         if paused is None and use_hybrid():  # an answer to a clarifying question always goes back to its run
-            result = run_hybrid(question, history=history, on_event=emit).result
+            routed = run_hybrid(question, history=history, on_event=emit)
+            result, remembered = routed.result, routed.remembered()  # a direct answer: ids only, no note text
         else:
             result = run_agent(question, history=history, on_event=emit, resume=paused)
+            remembered = result.answer
     except Exception:
         if paused is not None:  # the run failed, not the user: keep the question so a retry still answers it
             with conversation.lock:
@@ -98,12 +100,12 @@ def answer(question: str, conversation: Conversation, emit: Any) -> AgentResult:
         with conversation.lock:
             if conversation.turn == turn:  # an older run must not overwrite a newer one's question
                 conversation.paused = result.paused
-            conversation.memory.add(question, result.answer)
+            conversation.memory.add(question, remembered)
     elif result.pending is not None:
         conversation.proposals[result.pending.key] = Proposal(result.pending, question)
     else:
         with conversation.lock:
-            conversation.memory.add(question, result.answer)
+            conversation.memory.add(question, remembered)
     return result
 
 

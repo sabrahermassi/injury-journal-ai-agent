@@ -23,6 +23,10 @@ A direct route runs the tool with the agent's timeout and returns its result as 
 never reads it, so nothing in a note can steer it (step 12), and nothing can be made up (step 11):
 the answer is the tool's own output. If the tool fails, the question goes to the agent.
 
+Conversation memory gets a stand-in for that answer, never its text (remembered()): memory goes back
+to the model as history, outside the step 12 data label, so note text stored there could steer a later
+answer.
+
     uv run --env-file .env python -m app.assistant.hybrid --calibrate    pick MIN_SCORE and MIN_MARGIN
     uv run --env-file .env python -m app.assistant.tool_choice --hybrid  the 41 cases through the router
 """
@@ -124,6 +128,7 @@ SEVERAL = re.compile(r"\b(and (also )?(tell|show|list|find|say)|also|as well as|
 FOLLOW_UP = re.compile(r"^\s*(and|but|so|what about|how about)\b|\b(it|that|this|those|them|these)\b", re.IGNORECASE)
 MIN_SEVERITY = re.compile(r"severity (?:was |is |of )?(?:at least )?(\d{1,2})(?: or (?:more|higher|above))?", re.IGNORECASE)
 NOT_A_BODY_PART = {"left", "right", "upper", "lower", "both", "side"}
+NOTE_ID = re.compile(r"\bnote (\d+)\b")  # "note 7," in searchNotes, "(note 7)" in askNotes quotes
 BODY_PART = re.compile(
     r"\b(?:(?:left|right|lower|upper)\s+)?(?:head|neck|shoulders?|arms?|elbows?|wrists?|hands?|fingers?|thumbs?"
     r"|back|spine|chest|ribs?|hips?|legs?|thighs?|hamstrings?|knees?|shins?|calf|calves|ankles?|foot|feet|toes?"
@@ -232,6 +237,21 @@ class HybridResult:
     decision: Decision
     route_seconds: float = 0.0  # time to decide: the rules and one embedding
     notes: list[str] = field(default_factory=list)  # e.g. "tool failed, sent to the agent"
+
+    @property
+    def direct(self) -> bool:
+        """The router's tool gave the answer (no agent, no fallback)."""
+        return self.decision.route != "agent" and not self.notes
+
+    def remembered(self) -> str:
+        """What conversation memory keeps for this answer. The agent's answer was written by the model
+        and checked (step 11), so it is kept as is. A direct answer is the tool's raw output, note text
+        included: memory gets which tool ran and which notes it showed, never the text."""
+        if not self.direct:
+            return self.result.answer
+        ids = sorted(set(NOTE_ID.findall(self.result.answer)), key=int)
+        shown = f"notes {', '.join(ids)}" if ids else "no notes"
+        return f"(Shown to the user directly from {self.decision.route}: {shown}. The note text is not kept here.)"
 
 
 def run_hybrid(

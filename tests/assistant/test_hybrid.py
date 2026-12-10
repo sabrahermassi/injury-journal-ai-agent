@@ -100,7 +100,7 @@ def test_a_confident_match_routes_directly() -> None:
 
 
 def test_a_low_score_goes_to_the_agent() -> None:
-    decision = router_for({"vague": 45}, min_margin=0.0).decide("vague")  # 0.71 to both nearest examples
+    decision = router_for({"vague": 45}, min_score=0.75, min_margin=0.0).decide("vague")  # 0.71 < 0.75
     assert decision.route == "agent"
 
 
@@ -250,3 +250,24 @@ def test_examples_and_questions_are_compared_without_their_body_part() -> None:
 
     Router(embed=embed, examples={"searchNotes": ["List my wrist notes"]}).decide("Show my knee notes")
     assert sorted(seen) == ["List my body part notes", "Show my body part notes"]
+
+
+# ---------- conversation memory: a direct answer is kept as ids, never note text ----------
+
+def test_memory_keeps_the_note_ids_of_a_direct_answer_not_its_text() -> None:
+    ran: list[str] = []
+    routed = run_hybrid("show wrist notes", router_for({"show wrist notes": 5}), registry(ran), fake_agent([]))
+    assert routed.direct and "note 7" in routed.result.answer
+    assert routed.remembered() == (
+        "(Shown to the user directly from searchNotes: notes 7. The note text is not kept here.)")
+
+
+def test_memory_keeps_the_agents_checked_answer_as_is() -> None:
+    routed = run_hybrid("Save a note: knee sore", router_for({}), registry([]), fake_agent([]))
+    assert not routed.direct and routed.remembered() == "from the agent"
+
+
+def test_memory_keeps_the_agents_answer_after_a_failed_direct_route() -> None:
+    routed = run_hybrid("show wrist notes", router_for({"show wrist notes": 5}), registry([], fail=True),
+                        fake_agent([]))
+    assert not routed.direct and routed.remembered() == "from the agent"
