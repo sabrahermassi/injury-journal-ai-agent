@@ -1,70 +1,409 @@
+/* Project 4.1 design: warm cream and dark green, serif headings, rounded cards and pill buttons.
+   Every colour is a variable here, so dark mode only swaps the values. */
 :root {
-  --bg: #f7f7f8;
-  --card: #ffffff;
-  --text: #1c1c1e;
-  --muted: #6b6b70;
-  --border: #e2e2e6;
-  --accent: #3b5bdb;
-  --on-accent: #ffffff; /* text on an accent background */
-  --error: #c92a2a;
-  --success: #2b8a3e;
-  font-family:
-    system-ui,
-    -apple-system,
-    "Segoe UI",
-    sans-serif;
+  --bg: #fbf8f5; /* page */
+  --card: #f6f3ee; /* cards and the sidebar */
+  --raised: #fdfcfa; /* inputs and rows inside a card */
+  --text: #142922;
+  --muted: #6e7269;
+  --border: #efeae2; /* hairlines */
+  --input: #938b7d; /* field outlines: strong enough to see */
+  --accent: #21382b; /* dark green: main buttons, focus */
+  --on-accent: #f4f7f1;
+  --sage: #e7eee7; /* soft highlight: active nav, your question, pills */
+  --sage-text: #3b5c4a;
+  --chart: #7a8f72;
+  --error: #a5453f;
+  --success: #3b7a4a;
+  --serif: "Newsreader", ui-serif, Georgia, serif;
+  --sans: "Figtree", ui-sans-serif, system-ui, -apple-system, "Segoe UI", sans-serif;
+  --mono: ui-monospace, SFMono-Regular, Menlo, monospace;
+  color-scheme: light;
+  font-family: var(--sans);
+  font-size: 15px;
   color: var(--text);
   background: var(--bg);
 }
 
 @media (prefers-color-scheme: dark) {
   :root {
-    --bg: #161618;
-    --card: #222226;
-    --text: #ececef;
-    --muted: #9a9aa2;
-    --border: #34343a;
-    --accent: #7c95f5;
-    --on-accent: #161618; /* white on this light blue is too faint: use dark text */
-    --error: #ff8787;
-    --success: #69db7c;
+    --bg: #1b1916;
+    --card: #232019;
+    --raised: #2a2620;
+    --text: #eee9e0;
+    --muted: #a79e8e;
+    --border: #332f27;
+    --input: #746b5c;
+    --accent: #84a796;
+    --on-accent: #16211c;
+    --sage: #2e3b30;
+    --sage-text: #a7c4b0;
+    --chart: #96ac8c;
+    --error: #e08079;
+    --success: #8fc49c;
+    color-scheme: dark;
   }
+}
+
+* {
+  box-sizing: border-box;
 }
 
 body {
   margin: 0;
 }
 
-.menu {
+/* ---------- Layout: sidebar + content ---------- */
+.app {
+  display: grid;
+  grid-template-columns: 248px minmax(0, 1fr);
+  min-height: 100vh;
+}
+
+.sidebar {
+  position: sticky;
+  top: 0;
+  height: 100vh;
   display: flex;
-  justify-content: center;
-  gap: 8px;
-  padding: 16px 16px 0;
-}
-
-.menu button {
-  font: inherit;
-  padding: 6px 14px;
-  border-radius: 8px;
-  border: 1px solid var(--border);
+  flex-direction: column;
+  gap: 18px;
+  padding: 20px 14px;
   background: var(--card);
-  color: var(--text);
-  cursor: pointer;
+  border-right: 1px solid var(--border);
 }
 
-.menu button[aria-pressed="true"] {
+.brand {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 4px 8px;
+}
+
+.brand small {
+  display: block;
+  color: var(--muted);
+  font-size: 12px;
+}
+
+.brand-name {
+  display: block;
+  font-family: var(--serif);
+  font-weight: 500;
+  font-size: 17px;
+}
+
+.logo {
+  display: grid;
+  place-items: center;
+  width: 36px;
+  height: 36px;
+  flex: none;
+  border-radius: 10px;
   background: var(--accent);
-  border-color: var(--accent);
   color: var(--on-accent);
 }
 
-/* Project 4.1: the same loading and retry look on every page. */
-.loading {
+button.new-entry {
+  height: 46px;
+  outline-offset: 3px;
+  justify-content: flex-start;
+  padding: 0 18px;
+  font-size: 15px;
+}
+
+/* On the New entry page, a ring shows the button is the page you are on. */
+button.new-entry[aria-current="page"] {
+  box-shadow:
+    0 0 0 3px var(--card),
+    0 0 0 5px var(--accent);
+}
+
+.sidebar nav {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+button.nav-item {
+  height: 46px;
+  justify-content: flex-start;
+  gap: 11px;
+  padding: 0 16px;
+  background: none;
+  border-color: transparent;
+  color: var(--text);
+  font-weight: 400;
+}
+
+button.nav-item:hover:not(:disabled) {
+  filter: none;
+  background: color-mix(in oklab, var(--sage) 55%, transparent);
+}
+
+button.nav-item[aria-current="page"],
+button.nav-item[aria-current="page"]:hover:not(:disabled) {
+  background: var(--sage);
+  color: var(--sage-text);
+  font-weight: 600;
+}
+
+.sidebar-foot {
+  margin: auto 0 0;
+  padding: 0 12px;
+  color: var(--muted);
+  font-size: 12px;
+}
+
+.topbar,
+.scrim {
+  display: none;
+}
+
+.content {
+  min-width: 0;
+}
+
+main {
+  width: 100%;
+  max-width: 880px;
+  padding: 40px 44px 56px;
+}
+
+/* ---------- Page headings ---------- */
+.page-head {
+  margin-bottom: 28px;
+}
+
+.page-head h1 {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  margin: 0;
+  font-family: var(--serif);
+  font-weight: 300;
+  font-size: 42px;
+  letter-spacing: -0.01em;
+  line-height: 1.1;
+}
+
+.page-head p {
+  max-width: 600px;
+  margin: 8px 0 0;
+  color: var(--muted);
+  line-height: 1.55;
+}
+
+.badge {
+  padding: 4px 10px;
+  border-radius: 999px;
+  background: var(--sage);
+  color: var(--sage-text);
+  font-family: var(--sans);
+  font-size: 10px;
+  font-weight: 600;
+  letter-spacing: 0.06em;
+}
+
+h2 {
+  font-family: var(--serif);
+  font-weight: 500;
+}
+
+/* ---------- Controls ---------- */
+input,
+select,
+textarea,
+button {
+  font: inherit;
+  color: inherit;
+}
+
+input,
+select,
+textarea {
+  background: var(--raised);
+  border: 1px solid var(--input);
+  border-radius: 12px;
+  padding: 9px 12px;
+}
+
+button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  min-height: 40px;
+  padding: 0 18px;
+  border: 1px solid var(--accent);
+  border-radius: 999px;
+  background: var(--accent);
+  color: var(--on-accent);
+  font-size: 14px;
+  font-weight: 500;
+  cursor: pointer;
+}
+
+button:hover:not(:disabled) {
+  filter: brightness(1.12);
+}
+
+button.secondary {
+  background: var(--raised);
+  border-color: var(--input);
+  color: var(--text);
+}
+
+button.secondary:hover:not(:disabled) {
+  filter: none;
+  background: var(--sage);
+}
+
+button:disabled,
+input:disabled,
+select:disabled,
+textarea:disabled {
+  opacity: 0.55;
+  cursor: default;
+}
+
+:focus-visible {
+  outline: 3px solid color-mix(in oklab, var(--accent) 40%, transparent);
+  outline-offset: 2px;
+}
+
+input[type="range"] {
+  padding: 8px 0;
+  border: none;
+  background: none;
+  accent-color: var(--accent);
+}
+
+/* A search box and its button side by side. */
+.search-row {
+  display: flex;
+  gap: 10px;
+}
+
+.search-row input {
+  flex: 1;
+  min-width: 0;
+  border-radius: 999px;
+  padding: 10px 18px;
+}
+
+/* ---------- Shared bits ---------- */
+.card {
+  background: var(--card);
+  border: 1px solid var(--border);
+  border-radius: 24px;
+  padding: 20px 22px;
+}
+
+.sub {
+  margin: 0 0 14px;
+  color: var(--muted);
+  font-size: 13px;
+}
+
+.eyebrow {
+  margin: 16px 0 8px;
+  color: var(--muted);
+  font-size: 11px;
+  font-weight: 600;
+  letter-spacing: 0.07em;
+  text-transform: uppercase;
+}
+
+.pill {
+  padding: 4px 10px;
+  border-radius: 999px;
+  background: var(--sage);
+  color: var(--sage-text);
+  font-size: 12px;
+  font-weight: 600;
+  white-space: nowrap;
+}
+
+.loading,
+.empty {
   color: var(--muted);
 }
 
+.error {
+  color: var(--error);
+}
+
 button.retry {
+  min-height: 30px;
   margin-left: 8px;
-  padding: 4px 10px;
-  font-size: 14px;
+  padding: 0 12px;
+  font-size: 13px;
+}
+
+.visually-hidden {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip: rect(0 0 0 0);
+  white-space: nowrap;
+}
+
+/* ---------- Phone: the sidebar slides in from a menu button ---------- */
+@media (max-width: 760px) {
+  .app {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .topbar {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    padding: 10px 16px;
+    background: var(--bg);
+    border-bottom: 1px solid var(--border);
+  }
+
+  button.menu-button {
+    min-height: 38px;
+    padding: 0 10px;
+    background: none;
+    border-color: transparent;
+    color: var(--text);
+  }
+
+  .sidebar {
+    position: fixed;
+    z-index: 20;
+    left: 0;
+    width: 260px;
+    transform: translateX(-100%);
+    transition: transform 0.2s ease;
+  }
+
+  .sidebar.open {
+    transform: none;
+  }
+
+  .scrim {
+    display: block;
+    position: fixed;
+    inset: 0;
+    z-index: 10;
+    background: rgb(0 0 0 / 30%);
+  }
+
+  main {
+    padding: 22px 16px 40px;
+  }
+
+  .page-head h1 {
+    font-size: 34px;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .sidebar {
+    transition: none;
+  }
 }

@@ -1,21 +1,21 @@
+/* Project 4.1 design: your question as a sage bubble, the answer as a card with its quotes. */
 .turn {
-  margin-top: 24px;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  margin-bottom: 18px;
 }
 
 .question {
-  margin: 0 0 8px;
-}
-
-.trace {
-  list-style: none;
+  align-self: flex-end;
+  max-width: 75%;
   margin: 0;
-  padding: 0;
-  border-left: 2px solid var(--border);
-}
-
-.step {
-  position: relative;
-  padding: 6px 0 6px 14px;
+  padding: 11px 16px;
+  border-radius: 20px 20px 6px 20px;
+  background: var(--sage);
+  color: var(--sage-text);
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
 }
 
 .thinking {
@@ -23,12 +23,183 @@
   color: var(--muted);
 }
 
+.answer,
+.note {
+  align-self: flex-start;
+  max-width: 88%;
+  padding: 16px 18px;
+  background: var(--card);
+  border: 1px solid var(--border);
+  border-radius: 20px 20px 20px 6px;
+  line-height: 1.55;
+}
+
+/* A proposed save: the confirm card stands on its own. */
+.answer.bare {
+  padding: 0;
+  background: none;
+  border: none;
+}
+
+.answer p {
+  margin: 0;
+  white-space: pre-wrap;
+}
+
+.answer p + p {
+  margin-top: 8px;
+}
+
+.answer .stopped {
+  margin-top: 10px;
+  color: var(--muted);
+}
+
+.answer .eyebrow {
+  margin-top: 14px;
+}
+
+.sources {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+button.cite {
+  width: 100%;
+  min-height: 0;
+  justify-content: flex-start;
+  padding: 10px 14px;
+  background: var(--raised);
+  border: 1px solid var(--border);
+  border-radius: 16px;
+  color: var(--text);
+  font-family: var(--serif);
+  font-size: 15px;
+  font-weight: 400;
+  text-align: left;
+}
+
+button.cite:hover:not(:disabled) {
+  filter: none;
+  border-color: var(--input);
+}
+
+.note h2 {
+  margin: 0 0 8px;
+  font-size: 18px;
+}
+
+.note p {
+  margin: 0 0 12px;
+  white-space: pre-wrap;
+}
+
+mark {
+  border-radius: 4px;
+  padding: 0 2px;
+  background: #f2dd8f;
+  color: #142922;
+}
+
+/* The confirm card: written by our code, with a coloured edge for how it ended. */
+.confirm-card {
+  padding: 16px 20px;
+  background: var(--card);
+  border: 1px solid var(--border);
+  border-left: 4px solid var(--accent);
+  border-radius: 20px;
+}
+
+.confirm-card h3 {
+  margin: 0 0 10px;
+  font-family: var(--serif);
+  font-size: 19px;
+  font-weight: 500;
+}
+
+.confirm-text {
+  margin: 0;
+  padding: 10px 14px;
+  background: var(--raised);
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  font-family: var(--mono);
+  font-size: 13.5px;
+  white-space: pre-wrap; /* the exact text: its line breaks and tabs stay */
+  overflow-wrap: anywhere;
+}
+
+.confirm-note {
+  margin: 8px 0 0;
+  color: var(--muted);
+  font-size: 12.5px;
+}
+
+.confirm-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-top: 14px;
+}
+
+.confirm-card.tone-done {
+  border-left-color: var(--success);
+}
+
+.confirm-card.tone-cancelled,
+.confirm-card.tone-waiting {
+  border-left-color: var(--muted);
+}
+
+.confirm-card.tone-failed {
+  border-left-color: var(--error);
+}
+
+.decision {
+  margin: 12px 0 0;
+}
+
+/* Show steps: a developer view, kept quiet. */
+.steps {
+  margin-top: 2px;
+  font-size: 14px;
+}
+
+.steps summary {
+  color: var(--muted);
+  cursor: pointer;
+}
+
+.steps .totals {
+  margin: 8px 0;
+  color: var(--muted);
+}
+
+.totals b {
+  color: var(--text);
+}
+
+.trace {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  border-left: 2px solid var(--border);
+}
+
+.step {
+  padding: 6px 0 6px 14px;
+}
+
 .step .kind {
   font-weight: 600;
 }
 
 .step.tool .kind {
-  font-family: ui-monospace, Menlo, monospace;
+  font-family: var(--mono);
 }
 
 .step .time {
@@ -40,8 +211,8 @@
 .step .badge {
   margin-left: 8px;
   padding: 0 6px;
-  border-radius: 4px;
   border: 1px solid var(--error);
+  border-radius: 4px;
   color: var(--error);
   font-size: 0.85em;
 }
@@ -68,9 +239,8 @@
 
 .io .label,
 .io summary {
-  color: var(--muted);
   margin-right: 6px;
-  cursor: default;
+  color: var(--muted);
 }
 
 .io summary {
@@ -79,163 +249,33 @@
 
 .io code,
 .io pre {
-  font-family: ui-monospace, Menlo, monospace;
+  font-family: var(--mono);
   overflow-wrap: anywhere;
 }
 
 .io pre {
+  max-height: 240px;
   margin: 4px 0 0;
   padding: 8px;
-  white-space: pre-wrap;
-  background: var(--card);
-  border: 1px solid var(--border);
-  border-radius: 6px;
-  max-height: 240px;
   overflow: auto;
-}
-
-.totals {
-  margin: 8px 0 0;
-  color: var(--muted);
-}
-
-.totals b {
-  color: var(--text);
-}
-
-.turn .answer p {
-  white-space: pre-wrap; /* the confirm preview has line breaks */
-}
-
-.confirm-row {
-  display: flex;
-  gap: 8px;
-  margin-top: 12px;
-}
-
-.confirm-card {
-  margin-top: 4px;
+  white-space: pre-wrap;
+  background: var(--raised);
   border: 1px solid var(--border);
-  border-left: 4px solid var(--accent);
   border-radius: 8px;
-  padding: 12px 16px;
-  background: var(--bg);
 }
 
-.confirm-card h3 {
-  margin: 0 0 8px;
-  font-size: 16px;
-}
-
-.confirm-text {
-  margin: 0;
-  padding: 8px 12px;
-  background: var(--card);
-  border: 1px solid var(--border);
-  border-radius: 6px;
-  white-space: pre-wrap; /* the exact text: its line breaks and tabs stay */
-  overflow-wrap: anywhere;
-  font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
-  font-size: 14px;
-}
-
-.confirm-note {
-  margin: 8px 0 0;
-  font-size: 13px;
-  color: var(--muted);
-}
-
-.confirm-card.tone-done {
-  border-left-color: var(--success);
-}
-
-.confirm-card.tone-cancelled,
-.confirm-card.tone-waiting {
-  border-left-color: var(--muted);
-}
-
-.confirm-card.tone-failed {
-  border-left-color: var(--error);
-}
-
-.decision {
-  margin: 12px 0 0;
-}
-
+/* The ask box under the chat. */
 main > form.search-row {
-  margin-top: 24px;
-}
-
-/* Project 4.1: the answer first, with its quotes; the steps behind a toggle.
-   The answer card, the grey button and the highlight used to come from the Ask page's CSS. */
-.answer,
-.note {
-  margin-top: 8px;
-  padding: 16px;
-  background: var(--card);
-  border: 1px solid var(--border);
-  border-radius: 8px;
-}
-
-.answer p {
-  margin: 0;
-}
-
-.answer p + p {
   margin-top: 8px;
 }
 
-.answer .stopped {
-  color: var(--muted);
-}
+@media (max-width: 760px) {
+  .question {
+    max-width: 90%;
+  }
 
-.sources {
-  margin: 12px 0 0;
-  padding-left: 20px;
-}
-
-button.cite {
-  padding: 0;
-  background: none;
-  border: none;
-  color: var(--accent);
-  text-align: left;
-  cursor: pointer;
-}
-
-button.cite:hover {
-  text-decoration: underline;
-}
-
-.note h2 {
-  margin: 0 0 8px;
-  font-size: 1rem;
-}
-
-.note p {
-  white-space: pre-wrap; /* keep the note's paragraphs */
-}
-
-mark {
-  background: #ffe066;
-  color: #1c1c1e;
-}
-
-button.secondary {
-  background: var(--card);
-  border-color: var(--border);
-  color: var(--text);
-}
-
-.steps {
-  margin-top: 8px;
-}
-
-.steps summary {
-  color: var(--muted);
-  cursor: pointer;
-}
-
-.steps .totals {
-  margin: 8px 0;
+  .answer,
+  .note {
+    max-width: 100%;
+  }
 }

@@ -163,21 +163,24 @@ export default function AssistantPage() {
 
   return (
     <main>
-      <h1>Assistant</h1>
-      <p className="subtitle">
-        Ask anything about your journal. Answers from your notes come with the quotes they rest on.
-      </p>
+      <header className="page-head">
+        <h1>
+          AI Assistant <span className="badge">AI</span>
+        </h1>
+        <p>Ask about your own notes. Every answer quotes the notes it rests on, and nothing is saved until you confirm.</p>
+      </header>
 
       {turns.map((turn, index) => (
         <section key={index} className="turn">
           <p className="question">
-            <b>You:</b> {turn.question}
+            <span className="visually-hidden">You: </span>
+            {turn.question}
           </p>
 
           {!turn.done && !turn.error && <p className="thinking">{working(turn.steps)}…</p>}
 
           {turn.done && (
-            <div className="answer">
+            <div className={turn.done.pending ? "answer bare" : "answer"}>
               {/* A proposed write shows the card instead: the same words, written by our code. */}
               {!turn.done.pending && <p>{turn.done.answer}</p>}
               {turn.done.stop_reason !== "answered" && turn.done.stop_reason !== "needs_confirmation" && (
@@ -189,6 +192,9 @@ export default function AssistantPage() {
                     </button>
                   )}
                 </p>
+              )}
+              {turn.done.citations.length > 0 && (
+                <p className="eyebrow">Sources</p>
               )}
               {turn.done.citations.length > 0 && (
                 <ol className="sources" aria-label="Quotes from your notes">

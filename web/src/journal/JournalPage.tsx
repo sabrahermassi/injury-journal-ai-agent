@@ -1,12 +1,13 @@
 import { useEffect, useRef, useState, type FormEvent } from "react";
-import AddNote from "./AddNote";
 import Failed from "./Failed";
+import NoteList from "./NoteList";
 import Timeline from "./Timeline";
 import { fetchBodyParts, fetchNotes, type JournalFilters, type JournalNote } from "./api";
 import "./JournalPage.css";
 
-// Project 4.1: your notes from Postgres, with exact filters (no language model guesses them).
-// No text: newest first. Text: ranked by meaning with the embedding model.
+// Project 4.1: how you've been feeling (the chart), then search your notes in Postgres, with exact filters (no language model guesses them).
+// No results show until you search. No text: newest first. Text: ranked by meaning with the embedding model.
+// Writing a note lives on the New entry page.
 export default function JournalPage() {
   const [query, setQuery] = useState("");
   const [bodyParts, setBodyParts] = useState<string[]>([]);
@@ -15,16 +16,15 @@ export default function JournalPage() {
   const [dateFrom, setDateFrom] = useState("");
   const [dateTo, setDateTo] = useState("");
 
-  const [notes, setNotes] = useState<JournalNote[] | null>(null); // null = still loading the first time
-  const [loading, setLoading] = useState(true); // the newest notes load as soon as the page opens
+  const [notes, setNotes] = useState<JournalNote[] | null>(null); // null = nothing searched yet
+  const [loading, setLoading] = useState(false);
+  const [searches, setSearches] = useState(0); // each result list starts again at its first rows
   // Two separate errors: a failed dropdown load must not hide or replace the notes.
   const [bodyPartsError, setBodyPartsError] = useState("");
   const [notesError, setNotesError] = useState("");
-  const [filtered, setFiltered] = useState(false); // the list on screen came from text or a filter
-  const [version, setVersion] = useState(0); // goes up when a note is added or fixed: the timeline reloads
   const latest = useRef(0); // number of the latest request: an older answer arriving late is ignored
   const latestBodyParts = useRef(0); // the same for the body part list
-  // The search last submitted. A refresh after a save repeats it, even from an older render's callback.
+  // The search last submitted: "Try again" repeats it.
   const lastSearch = useRef<{ text: string; filters: JournalFilters }>({ text: "", filters: {} });
 
   // Ask for the notes; only the latest request may change the page.
@@ -34,7 +34,7 @@ export default function JournalPage() {
       .then((found) => {
         if (thisRequest !== latest.current) return;
         setNotes(found);
-        setFiltered(text !== "" || Object.keys(filters).length > 0);
+        setSearches((n) => n + 1);
       })
       .catch(() => {
         if (thisRequest === latest.current) setNotesError("Loading the notes failed. Are all 3 services running?");
@@ -58,10 +58,9 @@ export default function JournalPage() {
       });
   }
 
-  // When the page opens: fill the dropdown, and show the newest notes.
+  // When the page opens: fill the dropdown. The notes wait for a search.
   useEffect(() => {
     loadBodyParts();
-    void load("", {});
   }, []);
 
   // Show the notes for what is typed and the filters that are set (only those are sent).
@@ -75,7 +74,7 @@ export default function JournalPage() {
     repeatSearch();
   }
 
-  // Run the search last submitted again (Try again, or the list changed).
+  // Run the search last submitted again (Try again).
   function repeatSearch() {
     setLoading(true);
     setNotesError("");
@@ -87,24 +86,18 @@ export default function JournalPage() {
     showNotes();
   }
 
-  // A note was added or its fields fixed: a new body part can appear, and the list changes.
-  function handleChanged() {
-    setVersion((v) => v + 1);
-    loadBodyParts();
-    repeatSearch();
-  }
-
   return (
     <main>
-      <h1>Journal</h1>
-      <p className="subtitle">
-        Your notes, newest first. Filters are exact; type something to rank the notes by meaning.
-      </p>
+      <header className="page-head">
+        <h1>Journal</h1>
+        <p>See how you've been feeling, then search your notes. Filters are exact; type something to rank the notes by meaning, or leave it empty for the newest.</p>
+      </header>
 
-      <AddNote onChanged={handleChanged} />
-      <Timeline version={version} />
+      <Timeline version={0} />
 
-      <form onSubmit={handleSubmit}>
+      <h2 className="section-title">Search your notes</h2>
+
+      <form onSubmit={handleSubmit} className="search">
         <div className="search-row">
           <input
             type="search"
@@ -114,7 +107,7 @@ export default function JournalPage() {
             onChange={(event) => setQuery(event.target.value)}
           />
           <button type="submit" disabled={loading}>
-            {loading ? "Loading…" : "Show notes"}
+            {loading ? "Searching…" : "Search"}
           </button>
         </div>
 
@@ -157,35 +150,17 @@ export default function JournalPage() {
       {bodyPartsError && <Failed message={bodyPartsError} onRetry={loadBodyParts} />}
       {notesError && <Failed message={notesError} onRetry={repeatSearch} />}
 
-      {notes === null && loading && <p className="loading">Loading your notes…</p>}
-      {notes !== null && notes.length === 0 && !notesError && (
-        <p className="empty">{filtered ? "No notes match these filters." : "No notes yet. Add your first one above."}</p>
+      {loading && notes === null && <p className="loading">Searching your notes…</p>}
+      {notes !== null && notes.length === 0 && !notesError && <p className="empty">No notes match this search.</p>}
+      {notes !== null && notes.length > 0 && (
+        <>
+          <p className="result-count">
+            {notes.length} {notes.length === 1 ? "note" : "notes"}
+            {notes.length === 50 ? " (the first 50)" : ""}
+          </p>
+          <NoteList key={searches} notes={notes} step={10} />
+        </>
       )}
-
-      <ul className="results">
-        {notes?.map((note) => (
-          <li key={note.id}>
-            <div className="result-top">
-              <p className="note-text">{note.text}</p>
-              {note.score !== null && <span className="score">{note.score.toFixed(2)}</span>}
-            </div>
-            <dl className="fields">
-              <Field label="Date" value={note.note_date} />
-              <Field label="Body part" value={note.body_part} />
-              <Field label="Severity" value={note.severity} />
-            </dl>
-          </li>
-        ))}
-      </ul>
     </main>
-  );
-}
-
-function Field({ label, value }: { label: string; value: string | number | null }) {
-  return (
-    <div>
-      <dt>{label}</dt>
-      <dd>{value ?? "—"}</dd>
-    </div>
   );
 }

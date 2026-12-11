@@ -1,213 +1,175 @@
-main {
-  max-width: 760px;
-  margin: 0 auto;
-  padding: 32px 16px;
+/* Project 4.1 design: the Journal as cards: add a note, the timeline, then the notes. */
+.add-note,
+.timeline {
+  margin-bottom: 18px;
+  background: var(--card);
+  border: 1px solid var(--border);
+  border-radius: 24px;
+  padding: 20px 22px;
 }
 
-h1 {
+.add-note h2,
+.timeline h2 {
   margin: 0 0 4px;
-}
-
-.subtitle {
-  margin: 0 0 24px;
-  color: var(--muted);
-}
-
-.search-row {
-  display: flex;
-  gap: 8px;
-}
-
-input,
-select,
-button {
-  font: inherit;
-  color: inherit;
-  background: var(--card);
-  border: 1px solid var(--border);
-  border-radius: 8px;
-  padding: 8px 12px;
-}
-
-.search-row input {
-  flex: 1;
-  min-width: 0;
-}
-
-button {
-  background: var(--accent);
-  border-color: var(--accent);
-  color: var(--on-accent);
-  cursor: pointer;
-}
-
-button:disabled {
-  opacity: 0.6;
-  cursor: default;
-}
-
-.filters {
-  display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(160px, 1fr));
-  gap: 12px;
-  margin-top: 16px;
-}
-
-.filters label {
-  display: flex;
-  flex-direction: column;
-  gap: 4px;
-  font-size: 14px;
-  color: var(--muted);
-}
-
-.filters input[type="range"] {
-  padding: 8px 0;
-  border: none;
-  background: none;
-  accent-color: var(--accent);
-}
-
-.error {
-  color: var(--error);
-}
-
-.empty {
-  color: var(--muted);
-}
-
-.results {
-  list-style: none;
-  padding: 0;
-  margin: 24px 0 0;
-  display: flex;
-  flex-direction: column;
-  gap: 12px;
-}
-
-.results li {
-  background: var(--card);
-  border: 1px solid var(--border);
-  border-radius: 12px;
-  padding: 16px;
-}
-
-.result-top {
-  display: flex;
-  justify-content: space-between;
-  align-items: flex-start;
-  gap: 12px;
-}
-
-.note-text {
-  margin: 0;
-  font-weight: 500;
-  white-space: pre-wrap; /* keep the note's paragraphs */
-}
-
-.score {
-  font-variant-numeric: tabular-nums;
-  font-size: 14px;
-  color: var(--accent);
-  white-space: nowrap;
-}
-
-.fields {
-  display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(110px, 1fr));
-  gap: 8px;
-  margin: 12px 0 0;
-}
-
-.fields dt {
-  font-size: 12px;
-  color: var(--muted);
-}
-
-.fields dd {
-  margin: 0;
-  font-size: 14px;
-}
-
-.add-note {
-  margin-bottom: 24px;
-}
-
-.add-note h2 {
-  margin: 0 0 8px;
-  font-size: 18px;
+  font-size: 22px;
 }
 
 .add-note form {
   display: flex;
   flex-direction: column;
   align-items: flex-start;
-  gap: 8px;
+  gap: 10px;
 }
 
 .add-note textarea {
   width: 100%;
-  box-sizing: border-box;
-  font: inherit;
-  color: inherit;
-  background: var(--card);
-  border: 1px solid var(--border);
-  border-radius: 8px;
-  padding: 8px 12px;
+  min-height: 84px;
   resize: vertical;
 }
 
+.saved-message {
+  margin: 0;
+  color: var(--muted);
+  font-size: 13px;
+}
+
+/* After saving: confirm or fix the fields the model read. */
 .confirm {
-  margin-top: 12px;
-  background: var(--card);
+  margin-top: 14px;
+  padding: 16px 18px;
+  background: var(--raised);
   border: 1px solid var(--border);
-  border-radius: 12px;
-  padding: 16px;
+  border-radius: 16px;
 }
 
 .confirm p {
+  margin: 0 0 4px;
+}
+
+.confirm-fields {
+  min-width: 0;
   margin: 0;
+  padding: 0;
+  border: none;
 }
 
 .confirm-buttons {
   display: flex;
+  flex-wrap: wrap;
   gap: 8px;
   margin-top: 16px;
 }
 
-.saved-message {
-  color: var(--muted);
+/* Search and filters. */
+form.search {
+  margin-bottom: 18px;
 }
 
-.timeline {
-  margin-bottom: 24px;
+.filters {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(160px, 1fr));
+  gap: 12px;
+  margin-top: 12px;
+}
+
+.filters label {
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+  color: var(--muted);
+  font-size: 13px;
+}
+
+/* The notes: one card, a row per note, a few at a time. */
+.section-title {
+  margin: 28px 0 12px;
+  font-size: 22px;
+}
+
+.result-count {
+  margin: 0 0 10px;
+  color: var(--muted);
+  font-size: 13px;
+}
+
+button.show-more {
+  display: flex;
+  margin: 14px auto 0;
+}
+
+.results {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  overflow: hidden;
   background: var(--card);
   border: 1px solid var(--border);
-  border-radius: 12px;
-  padding: 16px;
+  border-radius: 24px;
 }
 
+.results li {
+  display: grid;
+  grid-template-columns: 110px minmax(0, 1fr) auto;
+  gap: 16px;
+  align-items: center;
+  padding: 16px 22px;
+  border-top: 1px solid var(--border);
+}
+
+.results li:first-child {
+  border-top: none;
+}
+
+.when {
+  color: var(--muted);
+  font-size: 12.5px;
+  font-variant-numeric: tabular-nums;
+}
+
+.part {
+  font-family: var(--serif);
+  font-size: 18px;
+  text-transform: capitalize;
+}
+
+.note-text {
+  margin: 2px 0 0;
+  color: color-mix(in oklab, var(--text) 82%, transparent);
+  font-size: 14px;
+  white-space: pre-wrap; /* keep the note's paragraphs */
+  overflow-wrap: anywhere;
+}
+
+.tags {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  gap: 6px;
+}
+
+.score {
+  color: var(--muted);
+  font-size: 12px;
+  font-variant-numeric: tabular-nums;
+}
+
+/* The timeline card. */
 .timeline-top {
   display: flex;
   flex-wrap: wrap;
   justify-content: space-between;
-  align-items: center;
-  gap: 8px;
+  align-items: flex-start;
+  gap: 12px;
 }
 
-.timeline-top h2 {
-  margin: 0;
-  font-size: 18px;
-}
-
-.timeline-top label {
+.timeline-top select {
+  border-color: var(--border);
   font-size: 14px;
-  color: var(--muted);
 }
 
 .chart {
   position: relative;
-  margin-top: 12px;
+  margin-top: 8px;
 }
 
 .chart svg {
@@ -223,19 +185,20 @@ button:disabled {
 
 .chart .axis {
   fill: var(--muted);
+  font-family: var(--sans);
   font-size: 12px;
   font-variant-numeric: tabular-nums;
 }
 
 .chart .series {
   fill: none;
-  stroke: var(--accent);
-  stroke-width: 2;
+  stroke: var(--chart);
+  stroke-width: 2.5;
   stroke-linejoin: round;
 }
 
 .chart .dot {
-  fill: var(--accent);
+  fill: var(--chart);
   stroke: var(--card); /* a ring so dots stay apart from the line */
   stroke-width: 2;
 }
@@ -255,16 +218,21 @@ button:disabled {
   outline: none;
 }
 
+.chart .hit:focus-visible {
+  stroke: var(--accent);
+  stroke-width: 2;
+}
+
 .tooltip {
   position: absolute;
-  transform: translate(-50%, calc(-100% - 12px));
+  padding: 4px 10px;
+  border-radius: 8px;
   background: var(--text);
   color: var(--bg);
   font-size: 13px;
-  padding: 4px 8px;
-  border-radius: 6px;
   white-space: nowrap;
   pointer-events: none;
+  transform: translate(-50%, calc(-100% - 12px));
 }
 
 .timeline-table {
@@ -273,8 +241,8 @@ button:disabled {
 }
 
 .timeline-table summary {
-  cursor: pointer;
   color: var(--muted);
+  cursor: pointer;
 }
 
 .timeline-table table {
@@ -284,14 +252,27 @@ button:disabled {
 
 .timeline-table th,
 .timeline-table td {
-  text-align: left;
   padding: 4px 16px 4px 0;
+  text-align: left;
   font-variant-numeric: tabular-nums;
 }
 
-.confirm-fields {
-  border: none;
-  margin: 0;
-  padding: 0;
-  min-width: 0;
+@media (max-width: 760px) {
+  .add-note,
+  .timeline {
+    padding: 16px;
+  }
+
+  .results li {
+    grid-template-columns: minmax(0, 1fr) auto;
+    padding: 14px 16px;
+  }
+
+  .results .when {
+    grid-column: 1 / -1;
+  }
+
+  .filters {
+    grid-template-columns: 1fr 1fr;
+  }
 }

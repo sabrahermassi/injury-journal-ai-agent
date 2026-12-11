@@ -72,8 +72,11 @@ export default function AddNote({ onChanged }: { onChanged: () => void }) {
   return (
     <section className="add-note">
       <h2>Add a note</h2>
+      <p className="sub">The body part, severity and date are read for you, and you can fix them after saving.</p>
       <form onSubmit={handleSave}>
         <textarea
+          id="new-note"
+          aria-label="New note"
           rows={3}
           placeholder="e.g. Left knee sore after a 5k run, about 4/10."
           value={text}

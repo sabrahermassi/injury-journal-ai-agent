@@ -45,7 +45,7 @@ export default function Timeline({ version }: { version: number }) {
     return (
       <section className="timeline">
         <div className="timeline-top">
-          <h2>Injury timeline</h2>
+          <h2>How you've been feeling</h2>
         </div>
         {error ? <Failed message={error} onRetry={retry} /> : <p className="loading">Loading the timeline…</p>}
       </section>
@@ -62,10 +62,13 @@ export default function Timeline({ version }: { version: number }) {
   return (
     <section className="timeline">
       <div className="timeline-top">
-        <h2>Injury timeline</h2>
+        <div>
+          <h2>How you've been feeling</h2>
+          <p className="sub">Severity over time{part ? ` · ${part}` : ""}</p>
+        </div>
         {parts.length > 0 && (
           <label>
-            Body part{" "}
+            <span className="visually-hidden">Body part</span>
             <select value={part} onChange={(event) => setChosen(event.target.value)}>
               {parts.map((name) => (
                 <option key={name} value={name}>
