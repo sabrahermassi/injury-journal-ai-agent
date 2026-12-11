@@ -108,7 +108,8 @@ def answer(question: str, conversation: Conversation, emit: Any) -> AgentResult:
         with conversation.lock:
             conversation.paused = None  # a pending question is dropped: this needs help now
             conversation.turn += 1
-            conversation.memory.add(question, for_memory(urgent.answer, urgent.stop_reason))
+            # no model call here: the summary waits for the next message, the emergency reply doesn't
+            conversation.memory.add(question, for_memory(urgent.answer, urgent.stop_reason), summarize=False)
         return urgent
     with conversation.lock:
         paused = still_waiting(conversation.paused, question)

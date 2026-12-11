@@ -7,6 +7,7 @@ import pytest
 from ollama import ChatResponse, Message
 
 from app.core import llm, query_log
+from app.core.model_call import ModelUnavailableError
 
 TOOLS = [{"type": "function", "function": {"name": "calculator", "description": "Do arithmetic", "parameters": {}}}]
 MESSAGES = [{"role": "user", "content": "What is 6 * 7?"}]
@@ -82,12 +83,14 @@ class FakeStreamClient(FakeClient):
 
     pieces: ClassVar[list[Message]] = []
     closed = False
+    finishes = True  # False: the stream ends without Ollama's last record (done)
 
     def chat(self, **kwargs: Any) -> Any:
         FakeClient.sent.append(kwargs)
         parts = [ChatResponse(model="fake", message=piece, done=False) for piece in FakeStreamClient.pieces]
-        parts.append(ChatResponse(model="fake", message=Message(role="assistant", content=""), done=True,
-                                  prompt_eval_count=12, eval_count=3))
+        if FakeStreamClient.finishes:
+            parts.append(ChatResponse(model="fake", message=Message(role="assistant", content=""), done=True,
+                                      prompt_eval_count=12, eval_count=3))
 
         def stream() -> Iterator[ChatResponse]:
             try:
@@ -98,11 +101,12 @@ class FakeStreamClient(FakeClient):
         return stream()
 
 
-def stream_with(monkeypatch: pytest.MonkeyPatch, *pieces: Message) -> tuple[Message, list[str]]:
-    FakeStreamClient.pieces, FakeStreamClient.closed = list(pieces), False
+def stream_with(monkeypatch: pytest.MonkeyPatch, *pieces: Message, finishes: bool = True,
+                time_left: float | None = None) -> tuple[Message, list[str]]:
+    FakeStreamClient.pieces, FakeStreamClient.closed, FakeStreamClient.finishes = list(pieces), False, finishes
     monkeypatch.setattr(llm, "Client", FakeStreamClient)
     seen: list[str] = []
-    return llm.chat_with_tools_stream(MESSAGES, TOOLS, seen.append), seen
+    return llm.chat_with_tools_stream(MESSAGES, TOOLS, seen.append, time_left=time_left), seen
 
 
 def test_the_stream_sends_each_piece_and_returns_the_whole_reply(
@@ -124,3 +128,24 @@ def test_the_stream_returns_tool_calls(
     message, seen = stream_with(monkeypatch, Message(role="assistant", content="", tool_calls=[call]))
     assert seen == []
     assert message.tool_calls is not None and message.tool_calls[0].function.name == "calculator"
+
+
+def test_a_stream_cut_off_before_its_last_record_is_not_an_answer(
+    tokens: list[tuple[int | None, int | None]], monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """CodeRabbit: Ollama can end a stream without its done record. The partial text must not be returned."""
+    with pytest.raises(ModelUnavailableError):
+        stream_with(monkeypatch, Message(role="assistant", content="Hello"), finishes=False)
+    assert FakeStreamClient.closed
+
+
+def test_a_stream_past_its_time_is_closed(
+    tokens: list[tuple[int | None, int | None]], monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """CodeRabbit: the HTTP timeout only limits the wait between pieces, not the whole answer."""
+    ticks = iter([0.0, 5.0, 20.0, 20.0])  # the start, then one clock read per piece
+    monkeypatch.setattr(llm, "now", lambda: next(ticks))
+    pieces = [Message(role="assistant", content="Your "), Message(role="assistant", content="knee")]
+    with pytest.raises(llm.StreamTooSlowError):
+        stream_with(monkeypatch, *pieces, time_left=15)
+    assert FakeStreamClient.closed

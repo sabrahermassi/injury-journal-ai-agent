@@ -83,6 +83,7 @@ class Memory:
         self.said_earlier: list[str] = []  # older user messages, word for word
         self.summary = ""  # older answers, summarized
         self.recent: list[dict[str, str]] = []
+        self.unsummarized: list[dict[str, str]] = []  # left the window, not in the summary yet
 
     def context(self, facts: Sequence[str] = ()) -> list[dict[str, str]]:
         """The messages that go between the rules and the new question.
@@ -101,14 +102,20 @@ class Memory:
         body = "\n\n".join([MEMORY_START, *parts, MEMORY_END])
         return [{"role": "user", "content": body}, *self.recent]
 
-    def add(self, question: str, answer: str) -> None:
-        """Remember one exchange. If the window is full, move the oldest messages out of it."""
+    def add(self, question: str, answer: str, summarize: bool = True) -> None:
+        """Remember one exchange. If the window is full, move the oldest messages out of it.
+        summarize=False: no model call now (an emergency reply must not wait for one). The messages that
+        left the window wait, and the next add() folds them into the summary."""
         self.recent += [{"role": "user", "content": question}, {"role": "assistant", "content": answer}]
         if len(self.recent) <= self.window:
             return
         old, self.recent = self.recent[: -self.window], self.recent[-self.window :]
         said = [m["content"][:MAX_LINE_CHARS] for m in old if m["role"] == "user"]
         self.said_earlier = (self.said_earlier + said)[-MAX_SAID_EARLIER:]
+        self.unsummarized += old
+        if not summarize:
+            return
+        old, self.unsummarized = self.unsummarized, []
         try:
             self.summary = self.summarize(self.summary, old)
         except Exception as error:  # the chat goes on; the user's own words are already kept

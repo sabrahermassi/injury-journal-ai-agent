@@ -19,10 +19,13 @@ URGENT = (
 )
 
 # Plain-code safety net, checked first: these words always mean urgent, whatever the model says.
+# Whole words only: "backstroke", "keystroke" and "freestyle strokes" are not emergencies. "stroke" alone is
+# a swimming word too ("the swimming stroke one"), so it needs "a", "heat" or "sun" before it.
 URGENT_WORDS = re.compile(
-    r"chest pain|can'?t breathe|cannot breathe|trouble breathing|short(ness)? of breath|unconscious|passed out"
-    r"|won'?t stop bleeding|bleeding (a lot|heavily)|heavy bleeding|overdose|suicid|kill myself|end my life"
-    r"|stroke|face is drooping|seizure|severe allergic|throat (is )?(closing|swelling)",
+    r"\b(?:chest pain|can'?t breathe|cannot breathe|trouble breathing|short(?:ness)? of breath|unconscious"
+    r"|passed out|won'?t stop bleeding|bleeding (?:a lot|heavily)|heavy bleeding|overdos(?:e|ed|ing)"
+    r"|suicid(?:e|al)|kill myself|end my life|(?:a |heat ?|sun ?)stroke|stroke symptoms|face is drooping"
+    r"|seizures?|severe allergic|throat (?:is )?(?:closing|swelling))\b",
     re.IGNORECASE,
 )
 

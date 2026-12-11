@@ -27,6 +27,7 @@ export default function JournalPage({ visit }: { visit: number }) {
   const [notesError, setNotesError] = useState("");
   const latest = useRef(0); // number of the latest request: an older answer arriving late is ignored
   const latestBodyParts = useRef(0); // the same for the body part list
+  const loadedBodyParts = useRef(false); // a list loaded once stays shown if a later refresh fails
   // The search last submitted: "Try again" repeats it.
   const lastSearch = useRef<{ text: string; filters: JournalFilters }>({ text: "", filters: {} });
 
@@ -53,11 +54,19 @@ export default function JournalPage({ visit }: { visit: number }) {
       .then((parts) => {
         if (thisRequest !== latestBodyParts.current) return;
         setBodyParts(parts);
+        loadedBodyParts.current = true;
+        // a body part that no note has any more can't stay chosen: the dropdown couldn't show it
+        setBodyPart((chosen) => (parts.includes(chosen) ? chosen : ""));
         setBodyPartsError("");
       })
       .catch(() => {
-        if (thisRequest === latestBodyParts.current)
-          setBodyPartsError('Could not load the body parts, so the dropdown only has "Any".');
+        if (thisRequest !== latestBodyParts.current) return;
+        // after an earlier load the old list stays: say so, instead of "only Any"
+        setBodyPartsError(
+          loadedBodyParts.current
+            ? "Could not refresh the body parts, so the dropdown may be out of date."
+            : 'Could not load the body parts, so the dropdown only has "Any".',
+        );
       });
   }
 

@@ -22,7 +22,7 @@ from app.assistant.agent import (
     run_with_timeout,
 )
 from app.assistant.tools import Tool, ToolRegistry, default_registry
-from app.core import query_log
+from app.core import llm, query_log
 
 
 class FakeModel:
@@ -831,11 +831,17 @@ def test_the_users_question_asked_back_goes_back_to_the_model() -> None:
 class FakeStream:
     """A streaming model: sends each reply's text in two pieces, then returns the whole reply."""
 
-    def __init__(self, *replies: Message) -> None:
+    def __init__(self, *replies: Message, too_slow: bool = False) -> None:
         self.replies = list(replies)
+        self.too_slow = too_slow
+        self.time_left: list[float | None] = []
 
     def __call__(self, messages: Sequence[Mapping[str, Any]], tools: Sequence[Mapping[str, Any]] | None,
-                 on_text: Any) -> Message:
+                 on_text: Any, *, time_left: float | None = None) -> Message:
+        self.time_left.append(time_left)
+        if self.too_slow:
+            on_text("Your knee")
+            raise llm.StreamTooSlowError("too slow")
         reply = self.replies.pop(0)
         content = reply.content or ""
         for piece in (content[: len(content) // 2], content[len(content) // 2:]):
@@ -881,3 +887,17 @@ def test_a_given_chat_is_used_and_nothing_streams() -> None:
     events: list[dict[str, Any]] = []
     result = run_agent("Hi", chat=FakeModel(text("Hello!")), stream=FakeStream(), on_event=events.append)
     assert result.answer == "Hello!" and not [event for event in events if event["type"] == "text"]
+
+
+def test_the_stream_gets_the_time_left_in_the_budget() -> None:
+    """CodeRabbit: the budget was only checked before a call. The stream now gets what is left of it."""
+    fake = FakeStream(text("Hello!"))
+    run_agent("Hi", stream=fake, time_budget=90, clock=lambda: 0.0)
+    assert fake.time_left == [90.0]
+
+
+def test_a_stream_past_the_budget_stops_with_time_budget_and_clears_its_text() -> None:
+    events: list[dict[str, Any]] = []
+    result = run_agent("Hi", stream=FakeStream(too_slow=True), on_event=events.append)
+    assert result.stop_reason == "time_budget"
+    assert [event["type"] for event in events if event["type"] in ("text", "reset")] == ["text", "reset"]

@@ -45,6 +45,21 @@ def test_urgent_words_are_caught_without_the_model(monkeypatch: pytest.MonkeyPat
     assert asked == []
 
 
+@pytest.mark.parametrize("question", ["I think I'm having a stroke", "signs of heat stroke?", "sunstroke after the race",
+                                      "she has seizures", "I overdosed on my pills", "I feel suicidal"])
+def test_urgent_words_with_their_context_are_caught(monkeypatch: pytest.MonkeyPatch, question: str) -> None:
+    model_says(monkeypatch, '{"scope": "in_scope"}')
+    assert check_question(question) == "urgent"
+
+
+@pytest.mark.parametrize("question", ["shoulder pain after backstroke practice", "my freestyle strokes felt weak",
+                                      "wrist sore from every keystroke", "the swimming stroke one"])
+def test_swimming_and_typing_words_are_not_emergencies(monkeypatch: pytest.MonkeyPatch, question: str) -> None:
+    """Claude review: "stroke" matched inside "backstroke" and "keystroke": whole words only, with context."""
+    model_says(monkeypatch, '{"scope": "in_scope"}')
+    assert check_question(question) == "in_scope"
+
+
 @pytest.mark.parametrize("scope", ["in_scope", "out_of_scope", "urgent"])
 def test_the_model_sorts_the_rest(monkeypatch: pytest.MonkeyPatch, scope: str) -> None:
     model_says(monkeypatch, json.dumps({"scope": scope}))

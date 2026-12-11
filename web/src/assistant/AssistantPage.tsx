@@ -58,6 +58,14 @@ function working(steps: Step[]): string {
   return "Thinking";
 }
 
+// What the status region says about the newest question.
+function announcement(turn: Turn | undefined): string {
+  if (!turn) return "";
+  if (turn.error) return turn.error;
+  if (turn.done) return "Answer ready.";
+  return turn.draft ? "Writing the answer, not checked yet." : "Working on your question.";
+}
+
 type Opened = { turn: number; note: Note; citation: Citation };
 
 // Stops where asking again can help: the run gave no usable answer.
@@ -172,6 +180,12 @@ export default function AssistantPage() {
         </h1>
         <p>Ask about your own notes. Every answer quotes the notes it rests on, and nothing is saved until you confirm.</p>
       </header>
+
+      {/* Always on the page, so a screen reader hears each change once, politely, while focus stays in the
+          input. The draft itself is not announced piece by piece: it is not checked yet. */}
+      <p className="visually-hidden" role="status">
+        {announcement(turns[turns.length - 1])}
+      </p>
 
       {turns.map((turn, index) => (
         <section key={index} className="turn">

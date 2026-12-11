@@ -56,7 +56,7 @@ from collections.abc import Callable, Mapping, Sequence
 from concurrent.futures import ThreadPoolExecutor
 from concurrent.futures import TimeoutError as ToolTimeoutError
 from dataclasses import dataclass, field
-from typing import Any, Literal
+from typing import Any, Literal, Protocol
 from urllib.parse import urlsplit
 
 from ollama import Message
@@ -162,7 +162,11 @@ EMPTY_NUDGE = "Your reply was empty. Call a tool or give your answer."
 
 ChatFn = Callable[[Sequence[Mapping[str, Any]], Sequence[Mapping[str, Any]] | None], Message]
 # Like ChatFn, plus a function called with each piece of text as it is written (llm.chat_with_tools_stream).
-StreamChatFn = Callable[[Sequence[Mapping[str, Any]], Sequence[Mapping[str, Any]] | None, Callable[[str], None]], Message]
+class StreamChatFn(Protocol):
+    """A model call that sends its text as it is written (llm.chat_with_tools_stream)."""
+
+    def __call__(self, messages: Sequence[Mapping[str, Any]], tools: Sequence[Mapping[str, Any]] | None,
+                 on_text: Callable[[str], None], *, time_left: float | None = None) -> Message: ...
 StopReason = Literal["answered", "max_steps", "time_budget", "empty_reply", "needs_confirmation",
                      "needs_clarification", "failed_check"]
 
@@ -554,7 +558,8 @@ def run_agent(
         streaming = stream
 
         def chat(messages: Sequence[Mapping[str, Any]], tools: Sequence[Mapping[str, Any]] | None) -> Message:
-            return streaming(messages, tools, send_text)
+            # the budget holds while the answer streams too, not only before the call starts
+            return streaming(messages, tools, send_text, time_left=max(0.0, time_budget - (clock() - started)))
 
     chat = chat or llm.chat_with_tools
 
@@ -587,7 +592,12 @@ def run_agent(
             return result
 
         call_started = clock()
-        reply = chat(result.messages, tools)
+        try:
+            reply = chat(result.messages, tools)
+        except llm.StreamTooSlowError:
+            clear_draft()  # the unfinished text is not the answer
+            result.stop_reason = "time_budget"
+            return result
         result.model_calls += 1
         result.messages.append(as_dict(reply))
 

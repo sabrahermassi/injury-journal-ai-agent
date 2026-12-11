@@ -358,6 +358,27 @@ def test_a_possible_emergency_skips_the_router_and_the_agent(monkeypatch: pytest
     assert trace.scope == "urgent" and trace.outcome == "answered"
 
 
+def test_an_emergency_does_not_wait_for_the_memory_summary(monkeypatch: pytest.MonkeyPatch) -> None:
+    """CodeRabbit: after 3 exchanges the next add() summarized with a model call before the emergency reply."""
+    use(monkeypatch, FakeAgent())
+    conversation_id = str(uuid.uuid4())
+    for n in range(3):
+        ask(f"40 + {n}", conversation_id)
+    memory = assistant_router.conversations.get(conversation_id).memory
+    memory.summarize = lambda summary, old: pytest.fail("the emergency waited for a model call")
+    events = ask("I have chest pain", conversation_id)
+    assert events[-1]["answer"] == URGENT
+
+
+def test_a_backstroke_note_reaches_the_agent(monkeypatch: pytest.MonkeyPatch) -> None:
+    """Claude review: "backstroke" got the emergency message, so the note was never saved."""
+    agent = FakeAgent()
+    use(monkeypatch, agent)
+    events = ask("Add a note: shoulder pain after backstroke practice", str(uuid.uuid4()))
+    assert events[-1]["answer"] != URGENT
+    assert len(agent.histories) == 1
+
+
 def test_the_answer_streams_to_the_page_as_it_is_written(monkeypatch: pytest.MonkeyPatch) -> None:
     """Project 4.1: the agent gets the streaming model call; its text and reset events reach the page."""
     agent = FakeAgent()
