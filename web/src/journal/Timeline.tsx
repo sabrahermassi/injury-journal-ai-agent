@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 import { fetchTimeline, type TimelinePoint } from "./api";
+import Failed from "./Failed";
 
 // Project 4.1: severity over time for one body part, from the saved fields. No language model.
 // Notes without a date, a severity or a body part can't be placed, so they aren't on the chart.
@@ -17,6 +18,7 @@ export default function Timeline({ version }: { version: number }) {
   const [error, setError] = useState("");
   const [chosen, setChosen] = useState(""); // "" = the body part with the most notes
   const [hovered, setHovered] = useState<TimelinePoint | null>(null);
+  const [attempt, setAttempt] = useState(0); // "Try again" adds one: the timeline loads again
 
   useEffect(() => {
     fetchTimeline()
@@ -25,10 +27,23 @@ export default function Timeline({ version }: { version: number }) {
         setError("");
       })
       .catch(() => setError("Could not load the timeline. Are all 3 services running?"));
-  }, [version]);
+  }, [version, attempt]);
 
-  if (error) return <p className="error">{error}</p>;
-  if (points === null) return null;
+  function retry() {
+    setError("");
+    setAttempt((n) => n + 1);
+  }
+
+  if (points === null) {
+    return (
+      <section className="timeline">
+        <div className="timeline-top">
+          <h2>Injury timeline</h2>
+        </div>
+        {error ? <Failed message={error} onRetry={retry} /> : <p className="loading">Loading the timeline…</p>}
+      </section>
+    );
+  }
 
   // Body parts, the one with the most notes first.
   const counts = new Map<string, number>();
@@ -55,6 +70,7 @@ export default function Timeline({ version }: { version: number }) {
         )}
       </div>
 
+      {error && <Failed message={error} onRetry={retry} />}
       {shown.length === 0 ? (
         <p className="empty">No notes with a date, a severity and a body part yet.</p>
       ) : (

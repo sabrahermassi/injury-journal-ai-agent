@@ -59,6 +59,9 @@ function working(steps: Step[]): string {
 
 type Opened = { turn: number; note: Note; citation: Citation };
 
+// Stops where asking again can help: the run gave no usable answer.
+const RETRYABLE: DoneEvent["stop_reason"][] = ["max_steps", "time_budget", "empty_reply", "failed_check"];
+
 // Project 4: chat with the agent. Project 4.1: the answer comes first, with clickable quotes;
 // the steps it took are behind "Show steps" (a developer view).
 export default function AssistantPage() {
@@ -67,6 +70,7 @@ export default function AssistantPage() {
   const [turns, setTurns] = useState<Turn[]>([]);
   const [running, setRunning] = useState(false);
   const [opened, setOpened] = useState<Opened | null>(null);
+  const [opening, setOpening] = useState<number | null>(null); // the turn whose quote is loading
   const controller = useRef<AbortController | null>(null);
   const lookup = useRef(0); // number of the latest citation click: older lookups are ignored
 
@@ -74,16 +78,20 @@ export default function AssistantPage() {
 
   async function openCitation(turn: number, citation: Citation) {
     const thisLookup = ++lookup.current;
+    setOpening(turn);
     try {
       const note = await fetchNote(citation.note_id);
       if (thisLookup === lookup.current) setOpened({ turn, note, citation }); // still the latest click
     } catch {
-      if (thisLookup === lookup.current) update(turn, { error: "Could not load that note." });
+      if (thisLookup === lookup.current) update(turn, { error: "Could not load that note. Is the AI service running?" });
+    } finally {
+      if (thisLookup === lookup.current) setOpening(null);
     }
   }
 
   function closeNote() {
     lookup.current += 1; // a lookup still loading must not reopen it
+    setOpening(null);
     setOpened(null);
   }
 
@@ -173,7 +181,14 @@ export default function AssistantPage() {
               {/* A proposed write shows the card instead: the same words, written by our code. */}
               {!turn.done.pending && <p>{turn.done.answer}</p>}
               {turn.done.stop_reason !== "answered" && turn.done.stop_reason !== "needs_confirmation" && (
-                <p className="stopped">{STOP_LABELS[turn.done.stop_reason]}</p>
+                <p className="stopped">
+                  {STOP_LABELS[turn.done.stop_reason]}
+                  {RETRYABLE.includes(turn.done.stop_reason) && (
+                    <button type="button" className="secondary retry" disabled={running} onClick={() => void ask(turn.question)}>
+                      Ask again
+                    </button>
+                  )}
+                </p>
               )}
               {turn.done.citations.length > 0 && (
                 <ol className="sources" aria-label="Quotes from your notes">
@@ -212,7 +227,19 @@ export default function AssistantPage() {
             </section>
           )}
 
-          {turn.error && <p className="error">{turn.error}</p>}
+          {opening === index && <p className="thinking">Opening the note…</p>}
+
+          {turn.error && (
+            <p className="error" role="alert">
+              {turn.error}{" "}
+              {!turn.done && (
+                <button type="button" className="secondary retry" disabled={running} onClick={() => void ask(turn.question)}>
+                  Try again
+                </button>
+              )}
+            </p>
+          )}
+
 
           {turn.steps.length > 0 && (
             <details className="steps">

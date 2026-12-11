@@ -45,6 +45,10 @@ own page, never to the logs.
   the button's label ("Save note", "Remember", "Run query"), never the model. After the click the card
   says how it ended: Done, Cancelled, Still saving, or Failed with the buttons kept to try again.
 - Tool results can hold note text. They go to your own page, never to the logs.
+- Project 4.1, loading and errors: while the agent works, the page says what it is doing ("Searching your
+  notes…"); opening a quote says "Opening the note…". A run that failed (model down, connection lost) has
+  **Try again**, and a run that stopped without an answer (time or step limit, failed checks) has
+  **Ask again**. Both send the same question as a new turn.
 
 ## Baseline: the 34 tool-choice questions
 

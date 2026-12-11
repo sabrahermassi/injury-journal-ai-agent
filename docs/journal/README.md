@@ -50,6 +50,15 @@ assistant uses.
   fields puts it there. Up to 1,000 points.
 - Drawn in plain SVG: no chart library, so no new dependency. It reloads after a note is added or fixed.
 
+## Loading and errors
+
+- While something loads, the page says so ("Loading your notes…", "Loading the timeline…"), and the
+  button that started it is disabled, so a double click sends nothing twice.
+- A failed load says what probably went wrong and has a **Try again** button that sends the same request.
+  Notes, body parts and the timeline fail separately: one failing never hides the others.
+- Empty is not an error: "No notes yet. Add your first one above." when nothing is filtered, "No notes
+  match these filters." when something is.
+
 ## Decisions
 
 | Choice                               | Instead of                     | Trade-off                                                                 |

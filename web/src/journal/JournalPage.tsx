@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState, type FormEvent } from "react";
 import AddNote from "./AddNote";
+import Failed from "./Failed";
 import Timeline from "./Timeline";
 import { fetchBodyParts, fetchNotes, type JournalFilters, type JournalNote } from "./api";
 import "./JournalPage.css";
@@ -19,6 +20,7 @@ export default function JournalPage() {
   // Two separate errors: a failed dropdown load must not hide or replace the notes.
   const [bodyPartsError, setBodyPartsError] = useState("");
   const [notesError, setNotesError] = useState("");
+  const [filtered, setFiltered] = useState(false); // the list on screen came from text or a filter
   const [version, setVersion] = useState(0); // goes up when a note is added or fixed: the timeline reloads
   const latest = useRef(0); // number of the latest request: an older answer arriving late is ignored
 
@@ -27,7 +29,9 @@ export default function JournalPage() {
     const thisRequest = ++latest.current;
     return fetchNotes(text, filters)
       .then((found) => {
-        if (thisRequest === latest.current) setNotes(found);
+        if (thisRequest !== latest.current) return;
+        setNotes(found);
+        setFiltered(text !== "" || Object.keys(filters).length > 0);
       })
       .catch(() => {
         if (thisRequest === latest.current) setNotesError("Loading the notes failed. Are all 3 services running?");
@@ -136,10 +140,13 @@ export default function JournalPage() {
         </div>
       </form>
 
-      {bodyPartsError && <p className="error">{bodyPartsError}</p>}
-      {notesError && <p className="error">{notesError}</p>}
+      {bodyPartsError && <Failed message={bodyPartsError} onRetry={loadBodyParts} />}
+      {notesError && <Failed message={notesError} onRetry={showNotes} />}
 
-      {notes !== null && notes.length === 0 && <p className="empty">No notes match these filters.</p>}
+      {notes === null && loading && <p className="loading">Loading your notes…</p>}
+      {notes !== null && notes.length === 0 && !notesError && (
+        <p className="empty">{filtered ? "No notes match these filters." : "No notes yet. Add your first one above."}</p>
+      )}
 
       <ul className="results">
         {notes?.map((note) => (

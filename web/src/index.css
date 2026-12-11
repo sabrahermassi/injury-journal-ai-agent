@@ -57,3 +57,14 @@ body {
   border-color: var(--accent);
   color: var(--on-accent);
 }
+
+/* Project 4.1: the same loading and retry look on every page. */
+.loading {
+  color: var(--muted);
+}
+
+button.retry {
+  margin-left: 8px;
+  padding: 4px 10px;
+  font-size: 14px;
+}
