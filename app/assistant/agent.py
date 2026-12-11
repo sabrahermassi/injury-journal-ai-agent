@@ -341,6 +341,25 @@ class PausedRun:
     history: str = ""  # the memory the run started with: numbers from it are not made up (step 11)
 
 
+# Fix list #6: the model copies "(note 7422, dated 2026-04-06)" and "(fact 220)" from tool results into
+# its answer. The user never needs an id: code takes them out of what the page and the terminal show.
+# Memory keeps the answer as written, ids included, so a follow-up can still find the note.
+NOTE_TAG = re.compile(r"\s*\(notes?\s+\d+(?:\s*(?:,|and)\s*(?:note\s+)?\d+)*"
+                      r"(?:,\s*(?:(?:dated|date)\s+(\d{4}-\d{2}-\d{2}|unknown)|no date))?\)", re.IGNORECASE)
+FACT_TAG = re.compile(r"\s*\(fact \d+\)", re.IGNORECASE)
+NOTE_NUMBER = re.compile(r"\b([Nn])ote\s+\d+\b")
+
+
+def without_ids(answer: str) -> str:
+    """"Severity 8 (note 7422, dated 2026-04-02)." -> "Severity 8 (2026-04-02).", "in note 7422" -> "in the note"."""
+    def tag(match: re.Match[str]) -> str:
+        date = match.group(1)
+        return f" ({date})" if date and date[0].isdigit() else ""
+
+    answer = FACT_TAG.sub("", NOTE_TAG.sub(tag, answer))
+    return NOTE_NUMBER.sub(lambda match: "The note" if match.group(1) == "N" else "the note", answer)
+
+
 def same_text(a: str, b: str) -> bool:
     """True if two texts have the same words, ignoring case and punctuation."""
     return re.findall(r"\w+", a.lower()) == re.findall(r"\w+", b.lower())

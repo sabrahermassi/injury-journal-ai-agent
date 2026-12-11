@@ -42,7 +42,12 @@ Layer 3 uses Postgres's own parser, the one that would run the query, instead of
 no new dependency, and nothing differs between what is checked and what runs.
 
 When a query finds no rows, the result lists the `body_part` values that exist, so the model can fix a
-guess like `'knees'` and try again.
+guess like `'knees'` and try again. The model sees that hint; you never do.
+
+After you press Run, the page shows a plain sentence written by code from the rows (`plain_answer`):
+"4 notes about knee." for a `count(*)`, "No notes about seizure." when nothing matches (the words come from
+the query's `ILIKE '%…%'`), "Last date: 2026-04-02" for one value, one line per row otherwise. The SQL and
+the rows are folded under it.
 
 Layer 5 is the weakest: a 3B model rating its own confidence is not reliable. Layers 1 to 4 are the
 safety; layer 5 only saves you from running a query you didn't mean.

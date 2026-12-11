@@ -28,6 +28,7 @@ type Turn = {
   emergency: Emergency | null; // the medical warning, shown above the answer as soon as it arrives
   error: string;
   decision: string; // what Confirm or Cancel answered
+  details: string; // a query you ran: the SQL and the rows, folded under the answer
   outcome: ConfirmResult["outcome"] | null; // how it ended, for the card's colour and label
   deciding: boolean; // a Confirm or Cancel is on its way: the buttons are disabled
   decided: boolean; // saved, cancelled or left pending: no more buttons
@@ -41,6 +42,16 @@ const STOP_LABELS: Record<DoneEvent["stop_reason"], string> = {
   time_budget: "stopped: time limit",
   empty_reply: "stopped: empty reply",
   failed_check: "stopped: the answer failed the checks",
+};
+
+// The steps summary once you pressed the button or Cancel (fix list #4: it still said "waiting for your confirm").
+const DECIDED_LABELS: Record<ConfirmResult["outcome"], string> = {
+  ran: "done after your OK",
+  replayed: "done after your OK",
+  still_running: "still saving",
+  cancelled: "cancelled",
+  left_pending: "cancelled, may still save",
+  refused: "failed",
 };
 
 // What the page says while the agent works, from the last step it reported.
@@ -128,7 +139,7 @@ export default function AssistantPage() {
     controller.current = current;
     setTurns((all) => [
       ...all,
-      { question: text, steps: [], draft: "", done: null, emergency: null, error: "", decision: "", outcome: null, deciding: false, decided: false },
+      { question: text, steps: [], draft: "", done: null, emergency: null, error: "", decision: "", details: "", outcome: null, deciding: false, decided: false },
     ]);
     setQuestion("");
     setRunning(true);
@@ -158,10 +169,15 @@ export default function AssistantPage() {
   }
 
   async function decide(index: number, key: string, decision: "confirm" | "cancel") {
-    update(index, { deciding: true, decision: "", outcome: null }); // disabled at once: a double click sends nothing twice
+    update(index, { deciding: true, decision: "", details: "", outcome: null }); // disabled at once: a double click sends nothing twice
     try {
       const result = await decideWrite(conversationId, key, decision);
-      update(index, { decision: result.message, outcome: result.outcome, decided: result.outcome !== "still_running" });
+      update(index, {
+        decision: result.message,
+        details: result.details ?? "",
+        outcome: result.outcome,
+        decided: result.outcome !== "still_running",
+      });
     } catch (error) {
       // Nothing was saved and the server kept the key: Confirm again retries it, never twice.
       update(index, { decision: error instanceof Error ? error.message : "Saving failed. Try again.", outcome: "refused" });
@@ -293,7 +309,8 @@ export default function AssistantPage() {
               <summary>Show steps ({turn.steps.length})</summary>
               {turn.done && (
                 <p className="totals">
-                  <b>{STOP_LABELS[turn.done.stop_reason]}</b> · {turn.done.model_calls} LLM{" "}
+                  <b>{turn.decided && turn.outcome ? DECIDED_LABELS[turn.outcome] : STOP_LABELS[turn.done.stop_reason]}</b> ·{" "}
+                  {turn.done.model_calls} LLM{" "}
                   {turn.done.model_calls === 1 ? "call" : "calls"} · {turn.done.seconds.toFixed(1)} s ·{" "}
                   {turn.steps.filter((step) => step.type === "tool").length} tool steps
                 </p>
@@ -342,7 +359,8 @@ function ConfirmCardView({ card, turn, onDecide }: { card: ConfirmCard; turn: Tu
     <section className={`confirm-card${result ? ` tone-${result.tone}` : ""}`} aria-label={card.title}>
       <h3>{card.title}</h3>
       <p className="confirm-text">{card.text}</p>
-      <p className="confirm-note">Written by the app, not the AI. Nothing changes until you press {card.action}.</p>
+      {/* Fix list #3: the AI wrote the note, fact or SQL. The app shows it exactly as it will be used. */}
+      <p className="confirm-note">Shown exactly as it will be used. Nothing changes until you press {card.action}.</p>
       {!turn.decided && (
         <div className="confirm-row">
           <button type="button" disabled={turn.deciding} onClick={() => onDecide("confirm")}>
@@ -357,6 +375,12 @@ function ConfirmCardView({ card, turn, onDecide }: { card: ConfirmCard; turn: Tu
         <p className="decision" role="status">
           <b>{result.label}:</b> {turn.decision}
         </p>
+      )}
+      {turn.details && (
+        <details className="decision-details">
+          <summary>Show the query and rows</summary>
+          <pre>{turn.details}</pre>
+        </details>
       )}
     </section>
   );

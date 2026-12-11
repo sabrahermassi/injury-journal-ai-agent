@@ -8,6 +8,7 @@ import pytest
 from app.assistant import hybrid
 from app.assistant.agent import AgentResult
 from app.assistant.hybrid import (Calibration, Decision, Label, Router, body_part_in, calibrate, neutral, rule, run_hybrid,
+                                  shown_answer,
                                   search_arguments)
 from app.assistant.tool_choice import load_cases
 from app.assistant.tools import AskNotesArgs, SearchNotesArgs, Tool, ToolRegistry
@@ -271,3 +272,19 @@ def test_memory_keeps_the_agents_answer_after_a_failed_direct_route() -> None:
     routed = run_hybrid("show wrist notes", router_for({"show wrist notes": 5}), registry([], fail=True),
                         fake_agent([]))
     assert not routed.direct and routed.remembered() == "from the agent"
+
+
+# ---------- fix list #15: a direct route shows the answer, not the tool's raw text ----------
+
+def test_a_direct_ask_notes_shows_only_the_answer() -> None:
+    text = 'Answer: No X-ray was needed.\nQuotes from the notes:\n- "no X-ray was needed" (note 70, dated 2026-03-05)'
+    assert shown_answer("askNotes", text) == "No X-ray was needed."
+    assert shown_answer("askNotes", "No checked answer: I could not find that in your notes.") == (
+        "I could not find that in your notes.")
+
+
+def test_a_direct_search_notes_list_has_no_note_ids() -> None:
+    text = ("Found 2 notes, best first:\n1. note 7422, date 2026-04-06, body part knee, severity 6: Twisted.\n"
+            "2. note 9, date unknown, body part unknown, severity unknown: Sore.")
+    assert shown_answer("searchNotes", text) == (
+        "Found 2 notes, best first:\n1. 2026-04-06 · knee · severity 6: Twisted.\n2. unknown · unknown · severity unknown: Sore.")

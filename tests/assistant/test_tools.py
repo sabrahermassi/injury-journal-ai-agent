@@ -128,9 +128,9 @@ def test_check_validates_without_running() -> None:
 @pytest.mark.parametrize(
     ("created", "chunks", "expected"),
     [
-        (True, 3, "Saved as note 42 (3 chunks)."),
-        (True, 1, "Saved as note 42 (1 chunk)."),
-        (False, 3, "This note was already saved as note 42."),
+        (True, 3, "Saved your note."),
+        (True, 1, "Saved your note."),
+        (False, 3, "This note was already saved."),
     ],
 )
 def test_add_note_saves_with_ingest_after_confirmation(
@@ -155,7 +155,7 @@ def test_remember_fact_checks_its_argument() -> None:
 
 
 @pytest.mark.parametrize(
-    ("created", "expected"), [(True, "Remembered as fact 7."), (False, "I already remember this (fact 7).")]
+    ("created", "expected"), [(True, "Remembered."), (False, "I already remember this.")]
 )
 def test_remember_fact_saves_after_confirmation(monkeypatch: pytest.MonkeyPatch, created: bool, expected: str) -> None:
     calls: list[tuple[str, str]] = []
@@ -170,3 +170,15 @@ def test_remember_fact_saves_after_confirmation(monkeypatch: pytest.MonkeyPatch,
         default_registry().run("rememberFact", {"fact": "I am right-handed."})
     assert default_registry().run_confirmed("rememberFact", {"fact": "I am right-handed."}) == expected
     assert calls == [("I am right-handed.", "nomic-embed-text")]
+
+
+def test_a_confirmed_query_gives_a_plain_answer_and_details(monkeypatch: pytest.MonkeyPatch) -> None:
+    """Fix list #2: after Run, a plain sentence, with the SQL and rows (no body part hint) folded under it."""
+    from app.assistant.agent import PendingWrite
+    from app.assistant.database import QueryResult
+    from app.assistant.writes import WriteResult, confirm_write
+
+    sql = "SELECT count(*) FROM journal WHERE body_part ILIKE '%knee%'"
+    monkeypatch.setattr(tools, "run_query", lambda query: QueryResult(query, ["count"], [(4,)], False))
+    request = PendingWrite("askDatabase", {"sql": sql, "confidence": "low"}, "k", writes=False)
+    assert confirm_write(request) == WriteResult("4 notes about knee.", "ran", f"SQL: {sql}\n1 row:\ncount\n4")

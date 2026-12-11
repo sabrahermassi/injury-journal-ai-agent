@@ -250,9 +250,29 @@ class HybridResult:
         included: memory gets which tool ran and which notes it showed, never the text."""
         if not self.direct:
             return for_memory(self.result.answer, self.result.stop_reason)
-        ids = sorted(set(NOTE_ID.findall(self.result.answer)), key=int)
+        raw = self.result.steps[0].result if self.result.steps else self.result.answer  # the tool's text, ids in it
+        ids = sorted(set(NOTE_ID.findall(raw)), key=int)
         shown = f"notes {', '.join(ids)}" if ids else "no notes"
         return f"(Shown to the user directly from {self.decision.route}: {shown}. The note text is not kept here.)"
+
+
+# Fix list #15: a direct route showed the tool's raw text ("Answer: ... Quotes from the notes: ...",
+# "No checked answer: ...", "1. note 7422, date ..."). The page shows the answer; the quotes are under Sources.
+ASK_ANSWER = re.compile(r"^Answer: (.*?)\nQuotes from the notes:", re.DOTALL)
+NOT_ANSWERED = "No checked answer: "
+FOUND_LINE = re.compile(r"^(\d+)\. note \d+, date (\S+), body part (.+?), severity (\S+): ", re.MULTILINE)
+
+
+def shown_answer(tool: str, text: str) -> str:
+    """What the user sees when the router runs a tool directly. The trace keeps the raw text."""
+    if tool == "askNotes":
+        if text.startswith(NOT_ANSWERED):
+            return text.removeprefix(NOT_ANSWERED)
+        found = ASK_ANSWER.match(text)
+        return found.group(1).strip() if found else text
+    if tool == "searchNotes":
+        return FOUND_LINE.sub(lambda m: f"{m.group(1)}. {m.group(2)} · {m.group(3)} · severity {m.group(4)}: ", text)
+    return text
 
 
 def run_hybrid(
@@ -292,7 +312,8 @@ def run_hybrid(
                         seconds=round(time.monotonic() - tool_started, 3))
         emit({"type": "tool", "tool": name, "arguments": arguments, "result": text, "status": "ran",
               "seconds": step.seconds})
-        return HybridResult(AgentResult(answer=text, stop_reason="answered", model_calls=0, steps=[step]),
+        return HybridResult(AgentResult(answer=shown_answer(name, text), stop_reason="answered", model_calls=0,
+                                        steps=[step]),
                             decision, route_seconds)
 
     result = agent(question, registry, on_event=on_event, tool_timeout=tool_timeout, **agent_options)

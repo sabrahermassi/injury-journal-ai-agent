@@ -42,6 +42,7 @@ class KeyReusedError(ValueError):
 class WriteResult:
     message: str
     outcome: Outcome  # ran: this call did the write; replayed: an earlier call did; still_running: one is
+    details: str | None = None  # a confirmed read: the SQL and the rows, folded under the message (#2)
 
 
 def fingerprint(pending: PendingWrite) -> str:
@@ -92,6 +93,9 @@ def confirm_write(pending: PendingWrite, registry: ToolRegistry | None = None, u
             raise ValueError(f"{pending.tool} does not write; it needs no confirmation")
         # A read the user OKed (askDatabase, step 9): running it twice changes nothing, so no key is needed.
         try:
+            if tool.confirmed is not None:
+                message, details = tool.confirmed(registry.check(pending.tool, pending.arguments))
+                return WriteResult(message, "ran", details)
             return WriteResult(registry.run_confirmed(pending.tool, pending.arguments), "ran")
         except UnsafeQueryError as error:  # refused for good (bad column, not allowed): retrying won't help
             return WriteResult(f"Not run: {error}.", "refused")

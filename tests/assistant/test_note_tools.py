@@ -108,7 +108,7 @@ def test_ask_notes_returns_the_answer_and_its_quotes(asked: list[str]) -> None:
     text = default_registry().run("askNotes", {"question": "Did I need an X-ray?"})
     assert asked == ["Did I need an X-ray?"]
     assert text == ('Answer: No, no X-ray was needed.\nQuotes from the notes:\n'
-                    '- "She said no X-ray was needed" (note 70, date unknown)')
+                    '- "She said no X-ray was needed" (note 70, no date)')
 
 
 def test_ask_notes_gives_each_quote_its_note_date(monkeypatch: pytest.MonkeyPatch, asked: list[str]) -> None:
@@ -117,7 +117,7 @@ def test_ask_notes_gives_each_quote_its_note_date(monkeypatch: pytest.MonkeyPatc
                      note_date=date(2026, 3, 5))
     monkeypatch.setattr(tools, "ask", lambda question, embed_model: ANSWER.model_copy(update={"citations": [dated]}))
     text = default_registry().run("askNotes", {"question": "Did I need an X-ray?"})
-    assert text.endswith('- "She said no X-ray was needed" (note 70, date 2026-03-05)')
+    assert text.endswith('- "She said no X-ray was needed" (note 70, dated 2026-03-05)')
 
 
 def test_ask_notes_passes_on_a_refusal(monkeypatch: pytest.MonkeyPatch, asked: list[str]) -> None:
@@ -141,3 +141,12 @@ def test_the_model_sees_seven_tools_with_clear_jobs() -> None:
     assert "only when the user asks" in descriptions["addNote"] and "until the user confirms" in descriptions["addNote"]
     assert "list" in descriptions["searchNotes"] and "does not answer questions" in descriptions["searchNotes"]
     assert "Answer a question" in descriptions["askNotes"]
+
+
+def test_the_notes_search_notes_lists_become_sources(searched: list[dict[str, Any]]) -> None:
+    """Fix list #14: an answer from searchNotes had no Sources, only askNotes answers did."""
+    with tools.collecting_citations() as found:
+        default_registry().run("searchNotes", {"query": "knee"})
+    assert [(c.note_id, c.chunk_id, c.start, c.end) for c in found] == [(1, 10, 0, 24), (2, 20, 0, 400)]
+    assert found[0].quote == "Twisted my knee running." and found[0].note_date == date(2026, 4, 6)
+    assert found[1].quote == "x" * tools.SOURCE_CHARS + "…"

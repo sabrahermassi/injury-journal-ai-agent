@@ -69,6 +69,7 @@ export type TraceEvent =
 export type ConfirmResult = {
   message: string;
   outcome: "ran" | "replayed" | "still_running" | "cancelled" | "left_pending" | "refused";
+  details?: string | null; // a query you ran: the SQL and the rows, folded under the message
 };
 
 export const MAX_QUESTION_LENGTH = 2000; // the API rejects longer questions

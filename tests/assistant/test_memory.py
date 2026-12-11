@@ -247,7 +247,7 @@ class FakeConfirm:
         self.keys.append(pending.key)
         if len(self.keys) <= self.failures:
             raise ConnectionError("database down")
-        return WriteResult("Saved as note 42 (3 chunks).", "ran")
+        return WriteResult("Saved your note.", "ran")
 
 
 @pytest.mark.parametrize("reply", ["n", "", "no", "maybe"])
@@ -264,7 +264,7 @@ def test_yes_saves_and_memory_keeps_the_real_outcome() -> None:
     confirm, memory = FakeConfirm(), Memory(summarize=FakeSummarizer())
     _, answer = chat.chat_once("save it", memory, propose, read=lambda prompt: "y", confirm=confirm)
 
-    assert answer == "Saved as note 42 (3 chunks)." and confirm.keys == [PENDING.key]
+    assert answer == "Saved your note." and confirm.keys == [PENDING.key]
     assert memory.recent[-1]["content"] == answer
 
 
@@ -272,7 +272,7 @@ def test_a_failed_save_retries_with_the_same_key(capsys: pytest.CaptureFixture[s
     replies, confirm = iter(["y", "y"]), FakeConfirm(failures=1)
     _, answer = chat.chat_once("save it", Memory(), propose, read=lambda prompt: next(replies), confirm=confirm)
 
-    assert answer == "Saved as note 42 (3 chunks)."
+    assert answer == "Saved your note."
     assert confirm.keys == [PENDING.key, PENDING.key]  # the retry reuses the key: it can't save twice
     assert "Saving failed (ConnectionError)" in capsys.readouterr().out
 
@@ -288,14 +288,14 @@ class StillRunning:
         self.keys.append(pending.key)
         if len(self.keys) <= self.times:
             return WriteResult(STILL_RUNNING, "still_running")
-        return WriteResult("Saved as note 42 (3 chunks).", "replayed")
+        return WriteResult("Saved your note.", "replayed")
 
 
 def test_still_running_keeps_the_key_and_checks_again(capsys: pytest.CaptureFixture[str]) -> None:
     replies, confirm = iter(["y", "y"]), StillRunning(times=1)
     _, answer = chat.chat_once("save it", Memory(), propose, read=lambda prompt: next(replies), confirm=confirm)
 
-    assert answer == "Saved as note 42 (3 chunks)."
+    assert answer == "Saved your note."
     assert confirm.keys == [PENDING.key, PENDING.key]
     assert "Type y to check again." in capsys.readouterr().out
 
@@ -313,7 +313,7 @@ def test_main_shows_the_proposed_write(capsys: pytest.CaptureFixture[str]) -> No
 
     out = capsys.readouterr().out
     assert "Assistant: I can save this note." in out
-    assert "Assistant: Saved as note 42 (3 chunks)." in out
+    assert "Assistant: Saved your note." in out
     assert "[needs_confirmation, tools: addNote (proposed)," in out
 
 
