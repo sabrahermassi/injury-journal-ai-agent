@@ -1,10 +1,12 @@
 import { useEffect, useRef, useState, type FormEvent } from "react";
+import { fetchNote, type Note } from "../ask-notes/api";
 import {
   decideWrite,
   InvalidQuestionError,
   MAX_QUESTION_LENGTH,
   streamTrace,
   type CheckEvent,
+  type Citation,
   type DoneEvent,
   type ModelCallEvent,
   type RouteEvent,
@@ -35,15 +37,52 @@ const STOP_LABELS: Record<DoneEvent["stop_reason"], string> = {
   failed_check: "stopped: the answer failed the checks",
 };
 
-// Project 4: chat with the agent and watch each step it takes, live.
+// What the page says while the agent works, from the last step it reported.
+const WORKING: Record<string, string> = {
+  askNotes: "Reading your notes",
+  searchNotes: "Searching your notes",
+  askDatabase: "Looking through your journal",
+  calculator: "Calculating",
+  addNote: "Preparing the note",
+  rememberFact: "Preparing the fact",
+};
+
+function working(steps: Step[]): string {
+  const last = steps[steps.length - 1];
+  if (last?.type === "tool") return WORKING[last.tool] ?? "Working";
+  if (last?.type === "route" && last.route !== "agent") return WORKING[last.route] ?? "Working";
+  return "Thinking";
+}
+
+type Opened = { turn: number; note: Note; citation: Citation };
+
+// Project 4: chat with the agent. Project 4.1: the answer comes first, with clickable quotes;
+// the steps it took are behind "Show steps" (a developer view).
 export default function AssistantPage() {
   const [conversationId] = useState(() => crypto.randomUUID()); // memory lives on the server, per id
   const [question, setQuestion] = useState("");
   const [turns, setTurns] = useState<Turn[]>([]);
   const [running, setRunning] = useState(false);
+  const [opened, setOpened] = useState<Opened | null>(null);
   const controller = useRef<AbortController | null>(null);
+  const lookup = useRef(0); // number of the latest citation click: older lookups are ignored
 
   useEffect(() => () => controller.current?.abort(), []);
+
+  async function openCitation(turn: number, citation: Citation) {
+    const thisLookup = ++lookup.current;
+    try {
+      const note = await fetchNote(citation.note_id);
+      if (thisLookup === lookup.current) setOpened({ turn, note, citation }); // still the latest click
+    } catch {
+      if (thisLookup === lookup.current) update(turn, { error: "Could not load that note." });
+    }
+  }
+
+  function closeNote() {
+    lookup.current += 1; // a lookup still loading must not reopen it
+    setOpened(null);
+  }
 
   function update(index: number, change: Partial<Turn> | ((turn: Turn) => Partial<Turn>)) {
     setTurns((all) =>
@@ -115,7 +154,7 @@ export default function AssistantPage() {
     <main>
       <h1>Assistant</h1>
       <p className="subtitle">
-        Ask anything about your journal. Each step the agent takes shows up below as it happens.
+        Ask anything about your journal. Answers from your notes come with the quotes they rest on.
       </p>
 
       {turns.map((turn, index) => (
@@ -124,53 +163,90 @@ export default function AssistantPage() {
             <b>You:</b> {turn.question}
           </p>
 
-          <ol className="trace">
-            {turn.steps.map((step, stepIndex) => (
-              <TraceRow key={stepIndex} step={step} />
-            ))}
-            {!turn.done && !turn.error && <li className="thinking">Thinking…</li>}
-          </ol>
+          {!turn.done && !turn.error && <p className="thinking">{working(turn.steps)}…</p>}
 
           {turn.done && (
-            <>
-              <p className="totals">
-                <b>{STOP_LABELS[turn.done.stop_reason]}</b> · {turn.done.model_calls} LLM{" "}
-                {turn.done.model_calls === 1 ? "call" : "calls"} · {turn.done.seconds.toFixed(1)} s ·{" "}
-                {turn.steps.filter((step) => step.type === "tool").length} tool steps
-              </p>
-              <div className="answer">
-                <p>{turn.done.answer}</p>
-                {turn.done.pending && !turn.decided && (
-                  <div className="confirm-row">
-                    <button
-                      type="button"
-                      disabled={turn.deciding}
-                      onClick={() => void decide(index, turn.done!.pending!.key, "confirm")}
-                    >
-                      Confirm
-                    </button>
-                    <button
-                      type="button"
-                      className="secondary"
-                      disabled={turn.deciding}
-                      onClick={() => void decide(index, turn.done!.pending!.key, "cancel")}
-                    >
-                      Cancel
-                    </button>
-                  </div>
-                )}
-                {turn.decision && <p className="decision">{turn.decision}</p>}
-              </div>
-            </>
+            <div className="answer">
+              <p>{turn.done.answer}</p>
+              {turn.done.stop_reason !== "answered" && turn.done.stop_reason !== "needs_confirmation" && (
+                <p className="stopped">{STOP_LABELS[turn.done.stop_reason]}</p>
+              )}
+              {turn.done.citations.length > 0 && (
+                <ol className="sources" aria-label="Quotes from your notes">
+                  {turn.done.citations.map((citation, citationIndex) => (
+                    <li key={citationIndex}>
+                      <button type="button" className="cite" onClick={() => void openCitation(index, citation)}>
+                        “{citation.quote}”
+                      </button>
+                    </li>
+                  ))}
+                </ol>
+              )}
+              {turn.done.pending && !turn.decided && (
+                <div className="confirm-row">
+                  <button
+                    type="button"
+                    disabled={turn.deciding}
+                    onClick={() => void decide(index, turn.done!.pending!.key, "confirm")}
+                  >
+                    Confirm
+                  </button>
+                  <button
+                    type="button"
+                    className="secondary"
+                    disabled={turn.deciding}
+                    onClick={() => void decide(index, turn.done!.pending!.key, "cancel")}
+                  >
+                    Cancel
+                  </button>
+                </div>
+              )}
+              {turn.decision && <p className="decision">{turn.decision}</p>}
+            </div>
           )}
+
+          {opened?.turn === index && (
+            <section className="note">
+              <h2>
+                Note {opened.note.note_date ?? ""} {opened.note.body_part ? `· ${opened.note.body_part}` : ""}
+              </h2>
+              <p>
+                {opened.note.text.slice(0, opened.citation.start)}
+                <mark>{opened.note.text.slice(opened.citation.start, opened.citation.end)}</mark>
+                {opened.note.text.slice(opened.citation.end)}
+              </p>
+              <button type="button" className="secondary" onClick={closeNote}>
+                Close
+              </button>
+            </section>
+          )}
+
           {turn.error && <p className="error">{turn.error}</p>}
+
+          {turn.steps.length > 0 && (
+            <details className="steps">
+              <summary>Show steps ({turn.steps.length})</summary>
+              {turn.done && (
+                <p className="totals">
+                  <b>{STOP_LABELS[turn.done.stop_reason]}</b> · {turn.done.model_calls} LLM{" "}
+                  {turn.done.model_calls === 1 ? "call" : "calls"} · {turn.done.seconds.toFixed(1)} s ·{" "}
+                  {turn.steps.filter((step) => step.type === "tool").length} tool steps
+                </p>
+              )}
+              <ol className="trace">
+                {turn.steps.map((step, stepIndex) => (
+                  <TraceRow key={stepIndex} step={step} />
+                ))}
+              </ol>
+            </details>
+          )}
         </section>
       ))}
 
       <form onSubmit={handleSubmit} className="search-row">
         <input
           type="search"
-          placeholder="e.g. what is 17 times 4? or: did my knee hurt last week?"
+          placeholder="e.g. did I need an X-ray for my ankle? or: what is 17 times 4?"
           value={question}
           maxLength={MAX_QUESTION_LENGTH}
           onChange={(event) => setQuestion(event.target.value)}

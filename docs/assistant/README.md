@@ -25,7 +25,7 @@ Code sets the limits; the model only chooses.
 | `app/assistant/injection_eval.py`       | Prompt injection eval: 8 planted instructions (`injection_cases.json`)                                  |
 | `eval/assistant/results/`               | Saved eval results: `baseline.json`, `hybrid.json`, `injection.json`                                    |
 | `api/src/assistant/`                    | TS API: `POST /api/assistant/stream` and `/api/assistant/confirm`, every event checked with Zod          |
-| `web/src/assistant/AssistantPage.tsx`   | The Assistant page: the answer, the live trace, Confirm and Cancel for writes                           |
+| `web/src/assistant/AssistantPage.tsx`   | The Assistant page: the answer with clickable quotes, the trace behind Show steps, Confirm and Cancel    |
 | `tests/assistant/`                      | Its tests. The models are faked: tests never call Ollama                                                |
 
 ## How it works

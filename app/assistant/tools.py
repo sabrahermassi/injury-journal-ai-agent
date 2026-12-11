@@ -10,13 +10,15 @@ Our code checks the arguments and runs the function.
 
 import json
 import math
-from collections.abc import Callable
+from collections.abc import Callable, Iterator
+from contextlib import contextmanager
+from contextvars import ContextVar
 from dataclasses import dataclass
 from typing import Any, Literal
 
 from pydantic import BaseModel, ConfigDict, Field, field_validator
 
-from app.ask_notes.answer import MIN_SCORE, ask
+from app.ask_notes.answer import MIN_SCORE, Citation, ask
 from app.ask_notes.ingest import ingest_note
 from app.assistant.database import SCHEMA, format_result, run_query
 from app.assistant.facts import MAX_FACT_CHARS, save_fact
@@ -210,11 +212,41 @@ class AskNotesArgs(BaseModel):
     question: str = Field(min_length=1, max_length=1_000, description="The user's question, in their own words")
 
 
+# The checked quotes askNotes found during one run, so the page can link the answer to its notes.
+# A context variable, like the query log: the tool runs in a worker thread with a copy of the run's context.
+_citations: ContextVar[list[Citation] | None] = ContextVar("citations", default=None)
+
+
+@contextmanager
+def collecting_citations() -> Iterator[list[Citation]]:
+    """Inside this block, every quote askNotes checks is added to the returned list."""
+    found: list[Citation] = []
+    token = _citations.set(found)
+    try:
+        yield found
+    finally:
+        _citations.reset(token)
+
+
+def keep_citations(found: list[Citation]) -> None:
+    """Add one accepted tool call's quotes to the run's list, if a run is collecting.
+
+    Called by run_with_timeout only when the tool's result is used, never from inside the tool:
+    a call that timed out keeps running in its thread, and its late quotes must not reach the answer.
+    """
+    run = _citations.get()
+    if run is not None:
+        run.extend(found)
+
+
 def ask_notes(args: AskNotesArgs) -> str:
-    """Project 2's Ask My Notes: input check, retrieval, answer, quote check. Same code as /ask."""
+    """Project 2's Ask My Notes: input check, retrieval, answer, quote check (the same ask() code)."""
     result = ask(args.question, require_env("EMBED_MODEL"))
     if result.refused:
         return f"No checked answer: {result.answer}"
+    found = _citations.get()
+    if found is not None:
+        found.extend(result.citations)
     quotes = "\n".join(f'- "{citation.quote}" (note {citation.note_id})' for citation in result.citations)
     return f"Answer: {result.answer}\nQuotes from the notes:\n{quotes}"
 

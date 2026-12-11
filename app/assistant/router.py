@@ -26,12 +26,14 @@ from fastapi.responses import StreamingResponse
 from pydantic import BaseModel, Field, field_validator
 from starlette.concurrency import run_in_threadpool
 
+from app.ask_notes.answer import Citation
 from app.ask_notes.router import reject_nul
 from app.assistant.agent import AgentResult, Event, run_agent, still_waiting
 from app.assistant.chat import LEFT_PENDING, NOT_RUN, NOT_SAVED, recall
 from app.assistant.conversations import Conversation, Conversations, Proposal
 from app.assistant.hybrid import run_hybrid
 from app.assistant.memory import CANCELLED, for_memory
+from app.assistant.tools import collecting_citations
 from app.assistant.writes import confirm_write
 from app.core import query_log
 from app.core.model_call import ModelUnavailableError
@@ -100,12 +102,14 @@ def answer(question: str, conversation: Conversation, emit: Any) -> AgentResult:
         turn = conversation.turn  # a newer message in this conversation makes this one stale
         history = [] if paused else conversation.memory.context(recall(question))
     try:
-        if paused is None and use_hybrid():  # an answer to a clarifying question always goes back to its run
-            routed = run_hybrid(question, history=history, on_event=emit)
-            result, remembered = routed.result, routed.remembered()  # a direct answer: ids only, no note text
-        else:
-            result = run_agent(question, history=history, on_event=emit, resume=paused)
-            remembered = for_memory(result.answer, result.stop_reason)
+        with collecting_citations() as found:
+            if paused is None and use_hybrid():  # an answer to a clarifying question always goes back to its run
+                routed = run_hybrid(question, history=history, on_event=emit)
+                result, remembered = routed.result, routed.remembered()  # a direct answer: ids only, no note text
+            else:
+                result = run_agent(question, history=history, on_event=emit, resume=paused)
+                remembered = for_memory(result.answer, result.stop_reason)
+        result.citations = unique(found)
     except Exception:
         if paused is not None:  # the run failed, not the user: keep the question so a retry still answers it
             with conversation.lock:
@@ -125,8 +129,23 @@ def answer(question: str, conversation: Conversation, emit: Any) -> AgentResult:
     return result
 
 
+def unique(citations: list[Citation]) -> list[Citation]:
+    """Each quote once, in the order found: askNotes can run twice and find the same passage."""
+    seen: set[tuple[int, int, int]] = set()
+    kept = []
+    for citation in citations:
+        place = (citation.note_id, citation.start, citation.end)
+        if place not in seen:
+            seen.add(place)
+            kept.append(citation)
+    return kept
+
+
 def done_event(result: AgentResult, seconds: float) -> Event:
+    """The last event. Citations only with a real answer: a stopped or failed run has nothing to back up.
+    They hold quotes from the user's own notes: they go to the user's page, never to the logs."""
     pending = result.pending
+    answered = result.stop_reason == "answered"
     return {
         "type": "done",
         "answer": result.answer,
@@ -135,6 +154,7 @@ def done_event(result: AgentResult, seconds: float) -> Event:
         "seconds": round(seconds, 3),
         "pending": None if pending is None else {"key": pending.key, "tool": pending.tool,
                                                  "arguments": pending.arguments},
+        "citations": [citation.model_dump() for citation in result.citations] if answered else [],
     }
 
 

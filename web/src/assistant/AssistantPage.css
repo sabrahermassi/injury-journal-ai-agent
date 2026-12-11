@@ -13,13 +13,13 @@
   border-left: 2px solid var(--border);
 }
 
-.step,
-.thinking {
+.step {
   position: relative;
   padding: 6px 0 6px 14px;
 }
 
 .thinking {
+  margin: 0;
   color: var(--muted);
 }
 
@@ -119,4 +119,78 @@
 
 main > form.search-row {
   margin-top: 24px;
+}
+
+/* Project 4.1: the answer first, with its quotes; the steps behind a toggle.
+   The answer card, the grey button and the highlight used to come from the Ask page's CSS. */
+.answer,
+.note {
+  margin-top: 8px;
+  padding: 16px;
+  background: var(--card);
+  border: 1px solid var(--border);
+  border-radius: 8px;
+}
+
+.answer p {
+  margin: 0;
+}
+
+.answer p + p {
+  margin-top: 8px;
+}
+
+.answer .stopped {
+  color: var(--muted);
+}
+
+.sources {
+  margin: 12px 0 0;
+  padding-left: 20px;
+}
+
+button.cite {
+  padding: 0;
+  background: none;
+  border: none;
+  color: var(--accent);
+  text-align: left;
+  cursor: pointer;
+}
+
+button.cite:hover {
+  text-decoration: underline;
+}
+
+.note h2 {
+  margin: 0 0 8px;
+  font-size: 1rem;
+}
+
+.note p {
+  white-space: pre-wrap; /* keep the note's paragraphs */
+}
+
+mark {
+  background: #ffe066;
+  color: #1c1c1e;
+}
+
+button.secondary {
+  background: var(--card);
+  border-color: var(--border);
+  color: var(--text);
+}
+
+.steps {
+  margin-top: 8px;
+}
+
+.steps summary {
+  color: var(--muted);
+  cursor: pointer;
+}
+
+.steps .totals {
+  margin: 8px 0;
 }
