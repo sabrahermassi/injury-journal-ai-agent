@@ -46,7 +46,9 @@ guess like `'knees'` and try again. The model sees that hint; you never do.
 
 After you press Run, the page shows a plain sentence written by code from the rows (`plain_answer`):
 "4 notes about knee." for a `count(*)`, "No notes about seizure." when nothing matches (the words come from
-the query's `ILIKE '%…%'`), "Last date: 2026-04-02" for one value, one line per row otherwise. The SQL and
+the query's `ILIKE '%…%'`), "Last date: 2026-04-02" for one value, one line per row otherwise. A topic is
+named only when the whole `WHERE` is `ILIKE '%word%'` checks joined by `OR`: with a `NOT`, an `AND` or
+another condition, the page says "Nothing in your journal matches." or "2 notes match." instead. The SQL and
 the rows are folded under it.
 
 Layer 5 is the weakest: a 3B model rating its own confidence is not reliable. Layers 1 to 4 are the

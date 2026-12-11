@@ -451,3 +451,28 @@ def test_a_run_with_no_answer_is_remembered_as_done(stop_reason: StopReason) -> 
 
     assert answer == "I couldn't give an answer."  # the user still sees it
     assert memory.recent[-1] == {"role": "assistant", "content": NOT_ANSWERED}
+
+
+def test_a_run_query_prints_the_rows_as_written(capsys: pytest.CaptureFixture[str]) -> None:
+    """Review: after Run, the id filter rewrote a row's note text ("repeat note 3 exercises", "(fact 2)")."""
+    query = PendingWrite("askDatabase", {"sql": "SELECT text FROM journal", "confidence": "low"}, PENDING.key,
+                         writes=False)
+
+    def propose_query(question: str, memory: Memory) -> AgentResult:
+        return AgentResult("I'm not sure.", "needs_confirmation", 1, pending=query)
+
+    def run(pending: PendingWrite) -> WriteResult:
+        return WriteResult("1 result:\n- repeat note 3 exercises (fact 2)", "ran", "SQL: SELECT text FROM journal")
+
+    lines = iter(["notes?", "y", ""])
+    chat.main(read=lambda prompt: next(lines), ask_fn=propose_query, confirm=run)
+    assert "- repeat note 3 exercises (fact 2)\nSQL: SELECT text FROM journal" in capsys.readouterr().out
+
+
+def test_a_model_answer_still_loses_its_ids(capsys: pytest.CaptureFixture[str]) -> None:
+    def answer(question: str, memory: Memory) -> AgentResult:
+        return AgentResult("Severity 8 (note 7422, dated 2026-04-02).", "answered", 1)
+
+    lines = iter(["how bad?", ""])
+    chat.main(read=lambda prompt: next(lines), ask_fn=answer)
+    assert "Assistant: Severity 8 (2026-04-02)." in capsys.readouterr().out
