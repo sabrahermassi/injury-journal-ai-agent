@@ -138,5 +138,5 @@ def test_timeline_skips_notes_without_a_severity_or_body_part(user: str) -> None
     assert [p.body_part for p in timeline(user)] == ["right knee", "knee"]
 
 
-def test_timeline_has_a_cap(user: str) -> None:
-    assert len(timeline(user, limit=2)) == 2
+def test_timeline_cap_keeps_the_newest_notes_in_date_order(user: str) -> None:
+    assert [p.note_date for p in timeline(user, limit=2)] == [date(2026, 3, 14), date(2026, 7, 5)]

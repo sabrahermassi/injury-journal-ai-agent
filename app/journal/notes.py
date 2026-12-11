@@ -60,12 +60,16 @@ ORDER BY 1
 MAX_POINTS = 1_000  # the timeline's cap: years of daily notes
 
 # Only notes with all three fields can go on the chart. Body parts in lower case, like the dropdown.
+# Over the cap, the newest notes are kept: pick them newest first, then put them back in date order.
 TIMELINE = """
-SELECT id, note_date, lower(body_part), severity FROM notes
-WHERE user_id = %s AND note_date IS NOT NULL AND severity IS NOT NULL
-  AND body_part IS NOT NULL AND body_part <> ''
+SELECT id, note_date, body_part, severity FROM (
+    SELECT id, note_date, lower(body_part) AS body_part, severity FROM notes
+    WHERE user_id = %s AND note_date IS NOT NULL AND severity IS NOT NULL
+      AND body_part IS NOT NULL AND body_part <> ''
+    ORDER BY note_date DESC, id DESC
+    LIMIT %s
+) newest
 ORDER BY note_date, id
-LIMIT %s
 """
 
 
@@ -121,7 +125,8 @@ class TimelinePoint(BaseModel):
 
 
 def timeline(user_id: str = "demo", limit: int = MAX_POINTS) -> list[TimelinePoint]:
-    """Severity over time, oldest first, for every note with a date, a severity and a body part."""
+    """Severity over time, oldest first, for every note with a date, a severity and a body part.
+    Over the limit, the newest notes are the ones kept."""
     with connect(read_limits=True) as conn:
         rows = conn.execute(TIMELINE, (user_id, limit)).fetchall()
     return [TimelinePoint(note_id=r[0], note_date=r[1], body_part=r[2], severity=r[3]) for r in rows]
