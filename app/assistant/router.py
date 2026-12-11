@@ -1,7 +1,8 @@
 """Project 4 step 8: the agent's web endpoints, for the Trace UI.
 
 POST /assistant/stream   ask a question. Server-Sent Events, one per step as it happens:
-                         model_call, tool, then done (or error).
+                         model_call, tool, then done (or error). Project 4.1: text events carry the
+                         answer as it is written (not checked yet); reset clears text that was not the answer.
 POST /assistant/confirm  Confirm or Cancel a write the agent proposed, by its idempotency key.
 
 Each question gets one query log row (feature "agent", ids and numbers only). Its id goes back in the
@@ -34,6 +35,7 @@ from app.assistant.agent import (
     confirm_card,
     run_agent,
     still_waiting,
+    urgent_result,
 )
 from app.assistant.chat import LEFT_PENDING, NOT_RUN, NOT_SAVED, recall
 from app.assistant.conversations import Conversation, Conversations, Proposal
@@ -41,7 +43,7 @@ from app.assistant.hybrid import run_hybrid
 from app.assistant.memory import CANCELLED, for_memory
 from app.assistant.tools import collecting_citations
 from app.assistant.writes import confirm_write
-from app.core import query_log
+from app.core import llm, query_log
 from app.core.model_call import ModelUnavailableError
 from app.core.request_limits import StrictRequest
 
@@ -101,6 +103,14 @@ def answer(question: str, conversation: Conversation, emit: Any) -> AgentResult:
     """Run the agent with this conversation's memory. A proposed write is kept until the user decides.
     If the agent asked a clarifying question last time and this message answers it, that run goes on.
     A new request (ends with "?", "never mind", ...) or a late reply drops the question and starts fresh."""
+    urgent = urgent_result(question)  # before the hybrid router too: it can answer without the agent
+    if urgent is not None:
+        with conversation.lock:
+            conversation.paused = None  # a pending question is dropped: this needs help now
+            conversation.turn += 1
+            # no model call here: the summary waits for the next message, the emergency reply doesn't
+            conversation.memory.add(question, for_memory(urgent.answer, urgent.stop_reason), summarize=False)
+        return urgent
     with conversation.lock:
         paused = still_waiting(conversation.paused, question)
         conversation.paused = None
@@ -110,18 +120,26 @@ def answer(question: str, conversation: Conversation, emit: Any) -> AgentResult:
     try:
         with collecting_citations() as found:
             if paused is None and use_hybrid():  # an answer to a clarifying question always goes back to its run
-                routed = run_hybrid(question, history=history, on_event=emit)
+                routed = run_hybrid(question, history=history, on_event=emit, stream=llm.chat_with_tools_stream)
                 result, remembered = routed.result, routed.remembered()  # a direct answer: ids only, no note text
             else:
-                result = run_agent(question, history=history, on_event=emit, resume=paused)
+                result = run_agent(question, history=history, on_event=emit, resume=paused,
+                                   stream=llm.chat_with_tools_stream)  # the answer's text reaches the page as written
                 remembered = for_memory(result.answer, result.stop_reason)
         result.citations = unique(found)
+        if result.stop_reason == "answered":
+            remembered = with_sources(remembered, result.citations)
     except Exception:
         if paused is not None:  # the run failed, not the user: keep the question so a retry still answers it
             with conversation.lock:
                 if conversation.turn == turn:  # no newer message has started since this one
                     conversation.paused = paused
         raise
+    if paused is not None and result.paused is None and result.stop_reason == "time_budget":
+        # the reply ran out of time, not the user: keep the question so "Ask again" still answers it
+        with conversation.lock:
+            if conversation.turn == turn:
+                conversation.paused = paused
     if result.paused is not None:
         with conversation.lock:
             if conversation.turn == turn:  # an older run must not overwrite a newer one's question
@@ -133,6 +151,18 @@ def answer(question: str, conversation: Conversation, emit: Any) -> AgentResult:
         with conversation.lock:
             conversation.memory.add(question, remembered)
     return result
+
+
+def with_sources(remembered: str, citations: list[Citation]) -> str:
+    """Memory keeps which notes the answer quoted and their dates, never their text. UI test: asked
+    "When was that?" after an ankle answer, the model said the date was not in the notes."""
+    dates: dict[int, str] = {}
+    for citation in citations:
+        dates.setdefault(citation.note_id, citation.note_date.isoformat() if citation.note_date else "no date")
+    if not dates:
+        return remembered
+    listed = ", ".join(f"note {note_id} dated {when}" for note_id, when in dates.items())
+    return f"{remembered}\n(Sources: {listed}.)"
 
 
 def unique(citations: list[Citation]) -> list[Citation]:
@@ -160,7 +190,7 @@ def done_event(result: AgentResult, seconds: float) -> Event:
         "seconds": round(seconds, 3),
         "pending": None if pending is None else {"key": pending.key, "tool": pending.tool,
                                                  "arguments": pending.arguments, "card": confirm_card(pending)},
-        "citations": [citation.model_dump() for citation in result.citations] if answered else [],
+        "citations": [citation.model_dump(mode="json") for citation in result.citations] if answered else [],
     }
 
 

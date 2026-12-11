@@ -1,10 +1,10 @@
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { fetchTimeline, type TimelinePoint } from "./api";
 import Failed from "./Failed";
 
 // Project 4.1: severity over time for one body part, from the saved fields. No language model.
 // Notes without a date, a severity or a body part can't be placed, so they aren't on the chart.
-// `version` changes when a note is added or fixed: the chart reloads.
+// `version` goes up each time the Journal is shown: the chart reloads (0 = not shown yet, nothing loads).
 
 const HEIGHT = 240;
 const LEFT = 36; // room for the severity labels
@@ -21,6 +21,7 @@ export default function Timeline({ version }: { version: number }) {
   const [attempt, setAttempt] = useState(0); // "Try again" adds one: the timeline loads again
 
   useEffect(() => {
+    if (version === 0) return; // the page has not been shown yet
     let current = true; // false once a newer request started: a late, older answer is ignored
     fetchTimeline()
       .then((found) => {
@@ -120,13 +121,17 @@ function Chart({
   hovered: TimelinePoint | null;
   onHover: (point: TimelinePoint | null) => void;
 }) {
-  // Drawn at its real width, so the labels stay readable on a phone.
+  // Drawn at its real width, so the labels stay readable on a phone. Measured before the first paint
+  // (no jump from a guessed width), and a hidden page (width 0) keeps the last width.
   const box = useRef<HTMLDivElement>(null);
   const [width, setWidth] = useState(700);
-  useEffect(() => {
+  useLayoutEffect(() => {
     const element = box.current;
     if (!element) return;
-    const observer = new ResizeObserver(([entry]) => setWidth(Math.max(240, entry.contentRect.width)));
+    if (element.clientWidth > 0) setWidth(Math.max(240, element.clientWidth));
+    const observer = new ResizeObserver(([entry]) => {
+      if (entry.contentRect.width > 0) setWidth(Math.max(240, entry.contentRect.width));
+    });
     observer.observe(element);
     return () => observer.disconnect();
   }, []);

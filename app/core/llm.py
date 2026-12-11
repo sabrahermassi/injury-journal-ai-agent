@@ -1,5 +1,8 @@
 import itertools
-from collections.abc import Generator, Iterator, Mapping, Sequence
+import queue
+import threading
+import time
+from collections.abc import Callable, Generator, Iterator, Mapping, Sequence
 from typing import Any
 
 from ollama import ChatResponse, Client, Message
@@ -43,6 +46,105 @@ def chat_with_tools(
     )
     query_log.add_tokens(response.prompt_eval_count, response.eval_count)
     return response.message
+
+
+def now() -> float:
+    """The clock the stream's time limit reads. Its own function, so tests can replace it."""
+    return time.monotonic()
+
+
+class StreamTooSlowError(Exception):
+    """A streamed answer went past the time it was given."""
+
+
+def chat_with_tools_stream(
+    messages: Sequence[Mapping[str, Any]],
+    tools: Sequence[Mapping[str, Any]] | None,
+    on_text: Callable[[str], None],
+    model: str | None = None,
+    *,
+    time_left: float | None = None,
+) -> Message:
+    """Like chat_with_tools, but calls on_text with each piece of text as the model writes it.
+
+    Returns the whole message at the end, the same as chat_with_tools: the text and/or the tool calls.
+    The pieces are not checked: the caller decides if the finished text is an answer. Connecting (up to the
+    first piece) gets the timeout and one retry, like chat_stream.
+
+    time_left: seconds this call may take in all. The HTTP timeout only limits the wait between two pieces,
+    so a model sending a piece every second would never time out. A worker thread reads the stream and this
+    function waits for each piece at most until time_left is used up, so a read stuck waiting for the next
+    piece can't hold the answer either: StreamTooSlowError is raised on time. The worker then stops at the
+    next piece (or the HTTP timeout) and closes the stream, so Ollama stops generating.
+    A stream that ends without Ollama's last record (done) was cut off: its text is not a whole answer,
+    so ModelUnavailableError is raised instead of returning it.
+    """
+    ends_at = None if time_left is None else now() + time_left
+    client = Client(host=require_env("OLLAMA_URL"), timeout=model_call.TIMEOUT_SECONDS)
+
+    def start() -> tuple[ChatResponse | None, Iterator[ChatResponse]]:
+        stream = client.chat(
+            model=model or require_env("LLM_MODEL"),
+            messages=messages,
+            tools=tools,
+            options={"temperature": 0},
+            stream=True,
+        )
+        return next(stream, None), stream  # next() makes the connection now, inside the retry
+
+    first, stream = model_call.call_model(start, "language")
+    parts: queue.Queue[ChatResponse | Exception | None] = queue.Queue()  # None: the stream ended
+    stop = threading.Event()  # set when this function gave up: the worker stops reading
+
+    def read() -> None:
+        """Runs in the worker thread: only it touches the stream, so only it closes it."""
+        try:
+            for part in itertools.chain([first] if first is not None else [], stream):
+                if stop.is_set():
+                    break
+                parts.put(part)
+        except Exception as error:  # noqa: BLE001  (not swallowed: raised again in the caller's thread)
+            parts.put(error)
+        finally:
+            close = getattr(stream, "close", None)
+            if close is not None:
+                close()  # closes the HTTP stream: Ollama stops generating
+            parts.put(None)
+
+    threading.Thread(target=read, daemon=True).start()
+    text: list[str] = []
+    calls: list[Message.ToolCall] = []
+    finished = False  # Ollama's last record arrived
+    try:
+        while True:
+            try:
+                if ends_at is None:
+                    item = parts.get()
+                else:
+                    waiting = ends_at - now()
+                    if waiting <= 0:
+                        raise queue.Empty
+                    item = parts.get(timeout=waiting)
+            except queue.Empty:
+                raise StreamTooSlowError(f"the answer took longer than {time_left:.0f} s") from None
+            if item is None:
+                break
+            if isinstance(item, Exception):
+                raise item
+            # tokens and text are handled here, in the caller's thread: the query log and the page live here
+            if item.done:  # the last piece carries the token counts
+                finished = True
+                query_log.add_tokens(item.prompt_eval_count, item.eval_count)
+            piece = item.message.content or ""
+            if piece:
+                text.append(piece)
+                on_text(piece)
+            calls.extend(item.message.tool_calls or [])
+    finally:
+        stop.set()  # whatever ended this (an answer, an error, the time limit): the worker stops reading
+    if not finished:
+        raise model_call.ModelUnavailableError("the model's answer was cut off before it finished")
+    return Message(role="assistant", content="".join(text), tool_calls=calls or None)
 
 
 def chat_stream(messages: list[dict[str, str]], model: str | None = None) -> Generator[str, None, None]:

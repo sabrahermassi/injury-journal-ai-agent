@@ -239,6 +239,11 @@ def keep_citations(found: list[Citation]) -> None:
         run.extend(found)
 
 
+def dated(citation: Citation) -> str:
+    """The quote's note date as the model reads it: a follow-up "When was that?" needs it."""
+    return f"date {citation.note_date.isoformat()}" if citation.note_date else "date unknown"
+
+
 def ask_notes(args: AskNotesArgs) -> str:
     """Project 2's Ask My Notes: input check, retrieval, answer, quote check (the same ask() code)."""
     result = ask(args.question, require_env("EMBED_MODEL"))
@@ -247,7 +252,7 @@ def ask_notes(args: AskNotesArgs) -> str:
     found = _citations.get()
     if found is not None:
         found.extend(result.citations)
-    quotes = "\n".join(f'- "{citation.quote}" (note {citation.note_id})' for citation in result.citations)
+    quotes = "\n".join(f'- "{citation.quote}" (note {citation.note_id}, {dated(citation)})' for citation in result.citations)
     return f"Answer: {result.answer}\nQuotes from the notes:\n{quotes}"
 
 

@@ -15,8 +15,10 @@ const PAGES: { id: Page; label: string; icon: React.ReactNode }[] = [
 function App() {
   const [page, setPage] = useState<Page>("assistant");
   const [menuOpen, setMenuOpen] = useState(false); // phone only: the sidebar slides in
+  const [journalVisit, setJournalVisit] = useState(0); // goes up each time the Journal is opened: it reloads
 
   function go(to: Page) {
+    if (to === "journal" && page !== "journal") setJournalVisit((n) => n + 1);
     setPage(to);
     setMenuOpen(false);
   }
@@ -75,10 +77,20 @@ function App() {
       </aside>
       {menuOpen && <div className="scrim" onClick={() => setMenuOpen(false)} />}
 
+      {/* The Assistant and the Journal stay mounted and are only hidden: switching tabs keeps the
+          conversation (and an answer still being written), and the chart is already drawn when you come back. */}
       <div className="content">
-        {page === "assistant" && <AssistantPage />}
-        {page === "new" && <NewEntryPage />}
-        {page === "journal" && <JournalPage />}
+        <div className="page" hidden={page !== "assistant"}>
+          <AssistantPage />
+        </div>
+        {page === "new" && (
+          <div className="page">
+            <NewEntryPage />
+          </div>
+        )}
+        <div className="page" hidden={page !== "journal"}>
+          <JournalPage visit={journalVisit} />
+        </div>
       </div>
     </div>
   );

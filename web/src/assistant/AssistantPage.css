@@ -50,6 +50,16 @@
   margin-top: 8px;
 }
 
+/* Project 4.1: the answer while it is written. Dashed: it has not passed the checks yet. */
+.answer.draft {
+  border-style: dashed;
+}
+
+.answer .unchecked {
+  font-size: 13px;
+  color: var(--muted);
+}
+
 .answer .stopped {
   margin-top: 10px;
   color: var(--muted);

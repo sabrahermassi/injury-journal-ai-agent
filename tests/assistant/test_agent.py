@@ -8,7 +8,9 @@ import pytest
 from ollama import Message
 from pydantic import BaseModel
 
+from app.ask_notes.input_check import OUT_OF_SCOPE, URGENT
 from app.assistant.agent import (
+    ECHOED,
     EMPTY_NUDGE,
     GAVE_UP,
     MAX_STEPS,
@@ -20,7 +22,7 @@ from app.assistant.agent import (
     run_with_timeout,
 )
 from app.assistant.tools import Tool, ToolRegistry, default_registry
-from app.core import query_log
+from app.core import llm, query_log
 
 
 class FakeModel:
@@ -792,3 +794,110 @@ def test_a_tool_adds_to_the_callers_query_log_row() -> None:
     with query_log.tracing("agent") as trace:
         assert run_with_timeout(tool, 5) == "ok"
     assert (trace.input_tokens, trace.output_tokens) == (5, 2)
+
+
+@pytest.mark.parametrize("question", [
+    "My calf is swollen, hot and I'm short of breath, what do I do?",
+    "I have chest pain right now",
+])
+def test_a_possible_emergency_gets_the_fixed_message_without_the_model(question: str) -> None:
+    """UI test: the model asked "Which injury are you referring to?" instead of sending the user to help."""
+    model = FakeModel()
+    result = run_agent(question, chat=model)
+    assert result.answer == URGENT and result.stop_reason == "answered"
+    assert model.calls == [] and result.model_calls == 0 and result.steps == []
+
+
+def test_an_emergency_in_a_reply_to_a_clarifying_question_is_caught_too() -> None:
+    paused = run_agent("How bad was it?", chat=FakeModel(tool_call("askUser", question="Which injury?"))).paused
+    assert paused is not None
+    model = FakeModel()
+    result = run_agent("My leg, and now I can't breathe", chat=model, resume=paused)
+    assert result.answer == URGENT and model.calls == [] and result.paused is None
+
+
+def test_the_rules_say_what_to_answer_to_an_off_topic_question() -> None:
+    assert OUT_OF_SCOPE in SYSTEM_PROMPT and "calculator" in SYSTEM_PROMPT
+
+
+def test_the_users_question_asked_back_goes_back_to_the_model() -> None:
+    """UI test: "What's the capital of France?" came back as askUser("What's the capital of France?")."""
+    model = FakeModel(tool_call("askUser", question="what's the capital of France"), text(OUT_OF_SCOPE))
+    result = run_agent("What's the capital of France?", chat=model)
+    assert result.steps[0].status == "error" and result.steps[0].result == ECHOED
+    assert result.paused is None and result.stop_reason == "answered" and result.answer == OUT_OF_SCOPE
+
+
+class FakeStream:
+    """A streaming model: sends each reply's text in two pieces, then returns the whole reply."""
+
+    def __init__(self, *replies: Message, too_slow: bool = False) -> None:
+        self.replies = list(replies)
+        self.too_slow = too_slow
+        self.time_left: list[float | None] = []
+
+    def __call__(self, messages: Sequence[Mapping[str, Any]], tools: Sequence[Mapping[str, Any]] | None,
+                 on_text: Any, *, time_left: float | None = None) -> Message:
+        self.time_left.append(time_left)
+        if self.too_slow:
+            on_text("Your knee")
+            raise llm.StreamTooSlowError("too slow")
+        reply = self.replies.pop(0)
+        content = reply.content or ""
+        for piece in (content[: len(content) // 2], content[len(content) // 2:]):
+            if piece:
+                on_text(piece)
+        return reply
+
+
+def streamed(question: str, *replies: Message) -> tuple[Any, list[dict[str, Any]]]:
+    events: list[dict[str, Any]] = []
+    result = run_agent(question, stream=FakeStream(*replies), on_event=events.append)
+    return result, [event for event in events if event["type"] in ("text", "reset")]
+
+
+def test_the_answer_streams_piece_by_piece_and_done_has_it_whole() -> None:
+    result, events = streamed("Hi", text("Hello! How can I help?"))
+    assert [event["type"] for event in events] == ["text", "text"]
+    assert "".join(event["text"] for event in events) == "Hello! How can I help?"
+    assert result.answer == "Hello! How can I help?" and result.stop_reason == "answered"
+
+
+def test_text_before_a_tool_call_is_cleared() -> None:
+    thinking = Message(role="assistant", content="Let me calculate that.", tool_calls=tool_call(
+        "calculator", a=17, op="*", b=23).tool_calls)
+    result, events = streamed("What is 17 * 23?", thinking, text("17 * 23 is 391."))
+    assert [event["type"] for event in events] == ["text", "text", "reset", "text", "text"]
+    assert result.answer == "17 * 23 is 391."
+
+
+def test_an_answer_that_fails_the_checks_is_cleared_before_the_repair() -> None:
+    result, events = streamed("Hi", text("You have 7 notes."), text("Hello! How can I help?"))
+    assert [event["type"] for event in events] == ["text", "text", "reset", "text", "text"]
+    assert result.answer == "Hello! How can I help?"
+
+
+def test_a_run_that_never_passes_the_checks_leaves_no_text_on_the_page() -> None:
+    result, events = streamed("Hi", text("7"), text("8"), text("9"))
+    assert result.stop_reason == "failed_check"
+    assert events[-1] == {"type": "reset"}
+
+
+def test_a_given_chat_is_used_and_nothing_streams() -> None:
+    events: list[dict[str, Any]] = []
+    result = run_agent("Hi", chat=FakeModel(text("Hello!")), stream=FakeStream(), on_event=events.append)
+    assert result.answer == "Hello!" and not [event for event in events if event["type"] == "text"]
+
+
+def test_the_stream_gets_the_time_left_in_the_budget() -> None:
+    """CodeRabbit: the budget was only checked before a call. The stream now gets what is left of it."""
+    fake = FakeStream(text("Hello!"))
+    run_agent("Hi", stream=fake, time_budget=90, clock=lambda: 0.0)
+    assert fake.time_left == [90.0]
+
+
+def test_a_stream_past_the_budget_stops_with_time_budget_and_clears_its_text() -> None:
+    events: list[dict[str, Any]] = []
+    result = run_agent("Hi", stream=FakeStream(too_slow=True), on_event=events.append)
+    assert result.stop_reason == "time_budget"
+    assert [event["type"] for event in events if event["type"] in ("text", "reset")] == ["text", "reset"]

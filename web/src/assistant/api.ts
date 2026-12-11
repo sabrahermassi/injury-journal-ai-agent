@@ -15,6 +15,10 @@ export type ToolEvent = {
 // Step 14: where the hybrid router sent the question, and why (a rule, or the closest example's score).
 export type RouteEvent = { type: "route"; route: "searchNotes" | "askNotes" | "agent"; reason: string; seconds: number };
 
+// Project 4.1: the answer as the model writes it, not checked yet. reset: that text was not the answer.
+export type TextEvent = { type: "text"; text: string };
+export type ResetEvent = { type: "reset" };
+
 // Step 11: the validator checked a final answer. No problems = passed.
 export type CheckEvent = { type: "check"; round: number; problems: string[] };
 
@@ -45,7 +49,15 @@ export type DoneEvent = {
   citations: Citation[]; // empty unless the run answered
 };
 
-export type TraceEvent = ModelCallEvent | ToolEvent | CheckEvent | RouteEvent | DoneEvent | { type: "error"; message: string };
+export type TraceEvent =
+  | ModelCallEvent
+  | ToolEvent
+  | CheckEvent
+  | RouteEvent
+  | TextEvent
+  | ResetEvent
+  | DoneEvent
+  | { type: "error"; message: string };
 
 export type ConfirmResult = {
   message: string;

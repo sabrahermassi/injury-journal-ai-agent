@@ -45,6 +45,59 @@ def test_urgent_words_are_caught_without_the_model(monkeypatch: pytest.MonkeyPat
     assert asked == []
 
 
+@pytest.mark.parametrize("question", ["I can’t breathe", "it won’t stop bleeding"])
+def test_a_curly_apostrophe_from_a_phone_is_caught_too(monkeypatch: pytest.MonkeyPatch, question: str) -> None:
+    """Claude review: iOS and macOS type ’, and "can’t breathe" skipped the emergency reply."""
+    asked = model_says(monkeypatch, '{"scope": "in_scope"}')
+    assert check_question(question) == "urgent"
+    assert asked == []
+
+
+@pytest.mark.parametrize("question", ["I think I'm having a stroke", "signs of heat stroke?", "sunstroke after the race",
+                                      "she has seizures", "I overdosed on my pills", "I feel suicidal"])
+def test_urgent_words_with_their_context_are_caught(monkeypatch: pytest.MonkeyPatch, question: str) -> None:
+    model_says(monkeypatch, '{"scope": "in_scope"}')
+    assert check_question(question) == "urgent"
+
+
+@pytest.mark.parametrize("question", ["shoulder pain after backstroke practice", "my freestyle strokes felt weak",
+                                      "wrist sore from every keystroke", "the swimming stroke one"])
+def test_swimming_and_typing_words_are_not_emergencies(monkeypatch: pytest.MonkeyPatch, question: str) -> None:
+    """Claude review: "stroke" matched inside "backstroke" and "keystroke": whole words only, with context."""
+    model_says(monkeypatch, '{"scope": "in_scope"}')
+    assert check_question(question) == "in_scope"
+
+
+@pytest.mark.parametrize("question", ["What are the signs of stroke?", "symptoms of a stroke",
+                                      "he is slipping into unconsciousness"])
+def test_longer_forms_of_urgent_words_are_caught(monkeypatch: pytest.MonkeyPatch, question: str) -> None:
+    """CodeRabbit: "signs of stroke" and "unconsciousness" were missed after the whole-word change."""
+    asked = model_says(monkeypatch, '{"scope": "in_scope"}')
+    assert check_question(question) == "urgent"
+    assert asked == []
+
+
+@pytest.mark.parametrize("question", ["Add a note: passed out briefly after the 10k, left ankle sore",
+                                      "Log that I had chest pain on Tuesday", "When did I last have a seizure?",
+                                      "How many times did I pass out or have chest pain last year?"])
+def test_a_note_or_a_question_about_the_past_is_not_an_emergency(monkeypatch: pytest.MonkeyPatch,
+                                                                question: str) -> None:
+    """Claude review: past events in a note request got the emergency reply, so the note was never saved."""
+    model_says(monkeypatch, '{"scope": "in_scope"}')
+    assert check_question(question) == "in_scope"
+
+
+@pytest.mark.parametrize("question", ["Add a note: I can't breathe right now", "Log this, chest pain is getting worse",
+                                      "I passed out yesterday and I'm still dizzy", "I have chest pain",
+                                      "I've had chest pain since yesterday and it's getting hard to breathe",
+                                      "I took an overdose last night", "My chest pain started 2 days ago",
+                                      "Add a note: chest pain since this morning"])
+def test_happening_now_is_still_urgent(monkeypatch: pytest.MonkeyPatch, question: str) -> None:
+    asked = model_says(monkeypatch, '{"scope": "in_scope"}')
+    assert check_question(question) == "urgent"
+    assert asked == []
+
+
 @pytest.mark.parametrize("scope", ["in_scope", "out_of_scope", "urgent"])
 def test_the_model_sorts_the_rest(monkeypatch: pytest.MonkeyPatch, scope: str) -> None:
     model_says(monkeypatch, json.dumps({"scope": scope}))

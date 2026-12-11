@@ -19,12 +19,43 @@ URGENT = (
 )
 
 # Plain-code safety net, checked first: these words always mean urgent, whatever the model says.
+# Phones type a curly apostrophe (’): "can’t breathe" must match like "can't breathe".
+# Whole words only: "backstroke", "keystroke" and "freestyle strokes" are not emergencies. "stroke" alone is
+# a swimming word too ("the swimming stroke one"), so it needs "a", "heat", "sun" or "signs of" before it.
 URGENT_WORDS = re.compile(
-    r"chest pain|can'?t breathe|cannot breathe|trouble breathing|short(ness)? of breath|unconscious|passed out"
-    r"|won'?t stop bleeding|bleeding (a lot|heavily)|heavy bleeding|overdose|suicid|kill myself|end my life"
-    r"|stroke|face is drooping|seizure|severe allergic|throat (is )?(closing|swelling)",
+    r"\b(?:chest pain|can['’]?t breathe|cannot breathe|trouble breathing|short(?:ness)? of breath"
+    r"|unconscious(?:ness)?|passed out|won['’]?t stop bleeding|bleeding (?:a lot|heavily)|heavy bleeding"
+    r"|overdos(?:e|ed|ing)|suicid(?:e|al)|kill myself|end my life|(?:a |heat ?|sun ?)stroke"
+    r"|(?:signs?|symptoms?) of (?:a )?stroke|stroke symptoms|face is drooping"
+    r"|seizures?|severe allergic|throat (?:is )?(?:closing|swelling))\b",
     re.IGNORECASE,
 )
+
+# Only a clear note request or a clear question about your history skips the emergency reply:
+# "Add a note: passed out briefly after the 10k", "When did I last have a seizure?".
+# Time words alone never skip it: "chest pain since yesterday" or "an overdose last night" may still be going on.
+NOTE_REQUEST = re.compile(r"^\s*(?:please\s+)?(?:add|save|log|write down|record|note)\b", re.IGNORECASE)
+HISTORY_QUESTION = re.compile(
+    r"\b(?:when (?:did|was) i|did i ever|have i ever|how many times|how often|last time i"
+    r"|what did i (?:write|say|note|log))\b",
+    re.IGNORECASE,
+)
+# ...unless it also says it is still going on: "Add a note: chest pain since this morning" is still urgent.
+HAPPENING_NOW = re.compile(
+    r"\b(?:right now|now|currently|at the moment|still|since|started|keeps?|getting|can['’]?t|cannot"
+    r"|won['’]?t|i['’]?m having|i am having)\b",
+    re.IGNORECASE,
+)
+
+
+def is_urgent(question: str) -> bool:
+    """Plain code, no model: an emergency word, and not clearly a note or a question about your history.
+    When unsure, it is urgent."""
+    if not URGENT_WORDS.search(question):
+        return False
+    if NOTE_REQUEST.search(question) or HISTORY_QUESTION.search(question):
+        return bool(HAPPENING_NOW.search(question))
+    return True
 
 SYSTEM = """You sort questions sent to an app that answers questions from the user's own injury notes.
 Return JSON: {"scope": "in_scope" | "out_of_scope" | "urgent"}
@@ -53,7 +84,7 @@ class ScopeReply(BaseModel):
 
 def check_question(question: str) -> Scope:
     """Urgent words first (plain code), then the model sorts the rest."""
-    if URGENT_WORDS.search(question):
+    if is_urgent(question):
         return "urgent"
     raw = chat([{"role": "system", "content": SYSTEM}, {"role": "user", "content": question}])
     try:

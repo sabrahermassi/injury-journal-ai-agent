@@ -107,7 +107,17 @@ ANSWER = AskResult(
 def test_ask_notes_returns_the_answer_and_its_quotes(asked: list[str]) -> None:
     text = default_registry().run("askNotes", {"question": "Did I need an X-ray?"})
     assert asked == ["Did I need an X-ray?"]
-    assert text == 'Answer: No, no X-ray was needed.\nQuotes from the notes:\n- "She said no X-ray was needed" (note 70)'
+    assert text == ('Answer: No, no X-ray was needed.\nQuotes from the notes:\n'
+                    '- "She said no X-ray was needed" (note 70, date unknown)')
+
+
+def test_ask_notes_gives_each_quote_its_note_date(monkeypatch: pytest.MonkeyPatch, asked: list[str]) -> None:
+    """A follow-up "When was that?" needs the date: it is in the tool result the model reads."""
+    dated = Citation(note_id=70, chunk_id=7, start=0, end=28, quote="She said no X-ray was needed",
+                     note_date=date(2026, 3, 5))
+    monkeypatch.setattr(tools, "ask", lambda question, embed_model: ANSWER.model_copy(update={"citations": [dated]}))
+    text = default_registry().run("askNotes", {"question": "Did I need an X-ray?"})
+    assert text.endswith('- "She said no X-ray was needed" (note 70, date 2026-03-05)')
 
 
 def test_ask_notes_passes_on_a_refusal(monkeypatch: pytest.MonkeyPatch, asked: list[str]) -> None:

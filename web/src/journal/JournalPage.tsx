@@ -8,7 +8,10 @@ import "./JournalPage.css";
 // Project 4.1: how you've been feeling (the chart), then search your notes in Postgres, with exact filters (no language model guesses them).
 // No results show until you search. No text: newest first. Text: ranked by meaning with the embedding model.
 // Writing a note lives on the New entry page.
-export default function JournalPage() {
+// The page stays mounted while hidden. `visit` goes up each time it is shown (0 = not shown yet):
+// the chart and the dropdown reload, so a note added meanwhile shows up, and the old chart stays on
+// screen until the new data arrives.
+export default function JournalPage({ visit }: { visit: number }) {
   const [query, setQuery] = useState("");
   const [bodyParts, setBodyParts] = useState<string[]>([]);
   const [bodyPart, setBodyPart] = useState("");
@@ -24,6 +27,7 @@ export default function JournalPage() {
   const [notesError, setNotesError] = useState("");
   const latest = useRef(0); // number of the latest request: an older answer arriving late is ignored
   const latestBodyParts = useRef(0); // the same for the body part list
+  const loadedBodyParts = useRef(false); // a list loaded once stays shown if a later refresh fails
   // The search last submitted: "Try again" repeats it.
   const lastSearch = useRef<{ text: string; filters: JournalFilters }>({ text: "", filters: {} });
 
@@ -50,18 +54,26 @@ export default function JournalPage() {
       .then((parts) => {
         if (thisRequest !== latestBodyParts.current) return;
         setBodyParts(parts);
+        loadedBodyParts.current = true;
+        // a body part that no note has any more can't stay chosen: the dropdown couldn't show it
+        setBodyPart((chosen) => (parts.includes(chosen) ? chosen : ""));
         setBodyPartsError("");
       })
       .catch(() => {
-        if (thisRequest === latestBodyParts.current)
-          setBodyPartsError('Could not load the body parts, so the dropdown only has "Any".');
+        if (thisRequest !== latestBodyParts.current) return;
+        // after an earlier load the old list stays: say so, instead of "only Any"
+        setBodyPartsError(
+          loadedBodyParts.current
+            ? "Could not refresh the body parts, so the dropdown may be out of date."
+            : 'Could not load the body parts, so the dropdown only has "Any".',
+        );
       });
   }
 
-  // When the page opens: fill the dropdown. The notes wait for a search.
+  // Each time the page is shown: reload the chart and the dropdown. The notes wait for a search.
   useEffect(() => {
-    loadBodyParts();
-  }, []);
+    if (visit > 0) loadBodyParts();
+  }, [visit]);
 
   // Show the notes for what is typed and the filters that are set (only those are sent).
   function showNotes() {
@@ -93,7 +105,7 @@ export default function JournalPage() {
         <p>See how you've been feeling, then search your notes. Filters are exact; type something to rank the notes by meaning, or leave it empty for the newest.</p>
       </header>
 
-      <Timeline version={0} />
+      <Timeline version={visit} />
 
       <h2 className="section-title">Search your notes</h2>
 

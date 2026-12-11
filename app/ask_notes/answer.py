@@ -1,6 +1,7 @@
 """Answer a question from the notes, with quotes that plain code checks word for word."""
 
 import logging
+from datetime import date
 
 from pydantic import BaseModel, ConfigDict, Field, ValidationError, model_validator
 
@@ -63,6 +64,7 @@ class Citation(BaseModel):
     start: int  # where the quote is in the note's text (the whole chunk if it can't be pinned down)
     end: int
     quote: str
+    note_date: date | None = None  # the note's date, so "When was that?" can be answered from memory
 
 
 class AskResult(BaseModel):
@@ -154,7 +156,8 @@ def make_citations(quotes: list[Quote], chunks: list[RetrievedChunk]) -> list[Ci
             start, end = chunk.start + found_at, chunk.start + found_at + len(q.text)
         else:  # matched only after normalizing spaces: highlight the whole chunk
             start, end = chunk.start, chunk.end
-        citations.append(Citation(note_id=chunk.note_id, chunk_id=chunk.chunk_id, start=start, end=end, quote=q.text))
+        citations.append(Citation(note_id=chunk.note_id, chunk_id=chunk.chunk_id, start=start, end=end, quote=q.text,
+                                  note_date=chunk.note_date))
     return citations
 
 

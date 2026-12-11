@@ -22,6 +22,7 @@ type Step = ModelCallEvent | ToolEvent | CheckEvent | RouteEvent;
 type Turn = {
   question: string;
   steps: Step[]; // the live trace, in order
+  draft: string; // the answer as it is written, not checked yet: replaced by done.answer
   done: DoneEvent | null;
   error: string;
   decision: string; // what Confirm or Cancel answered
@@ -55,6 +56,14 @@ function working(steps: Step[]): string {
   if (last?.type === "tool") return WORKING[last.tool] ?? "Working";
   if (last?.type === "route" && last.route !== "agent") return WORKING[last.route] ?? "Working";
   return "Thinking";
+}
+
+// What the status region says about the newest question.
+function announcement(turn: Turn | undefined): string {
+  if (!turn) return "";
+  if (turn.error) return turn.error;
+  if (turn.done) return "Answer ready.";
+  return turn.draft ? "Writing the answer, not checked yet." : "Working on your question.";
 }
 
 type Opened = { turn: number; note: Note; citation: Citation };
@@ -103,7 +112,9 @@ export default function AssistantPage() {
 
   function handleEvent(index: number, event: TraceEvent) {
     if (event.type === "model_call" || event.type === "tool" || event.type === "check" || event.type === "route") update(index, (turn) => ({ steps: [...turn.steps, event] }));
-    if (event.type === "done") update(index, { done: event });
+    if (event.type === "text") update(index, (turn) => ({ draft: turn.draft + event.text }));
+    if (event.type === "reset") update(index, { draft: "" });
+    if (event.type === "done") update(index, { done: event, draft: "" });
     if (event.type === "error") update(index, { error: event.message });
   }
 
@@ -113,7 +124,7 @@ export default function AssistantPage() {
     controller.current = current;
     setTurns((all) => [
       ...all,
-      { question: text, steps: [], done: null, error: "", decision: "", outcome: null, deciding: false, decided: false },
+      { question: text, steps: [], draft: "", done: null, error: "", decision: "", outcome: null, deciding: false, decided: false },
     ]);
     setQuestion("");
     setRunning(true);
@@ -170,6 +181,12 @@ export default function AssistantPage() {
         <p>Ask about your own notes. Every answer quotes the notes it rests on, and nothing is saved until you confirm.</p>
       </header>
 
+      {/* Always on the page, so a screen reader hears each change once, politely, while focus stays in the
+          input. The draft itself is not announced piece by piece: it is not checked yet. */}
+      <p className="visually-hidden" role="status">
+        {announcement(turns[turns.length - 1])}
+      </p>
+
       {turns.map((turn, index) => (
         <section key={index} className="turn">
           <p className="question">
@@ -177,7 +194,15 @@ export default function AssistantPage() {
             {turn.question}
           </p>
 
-          {!turn.done && !turn.error && <p className="thinking">{working(turn.steps)}…</p>}
+          {!turn.done && !turn.error && !turn.draft && <p className="thinking">{working(turn.steps)}…</p>}
+
+          {/* Project 4.1: the answer as it is written. Only done.answer has passed the checks. */}
+          {!turn.done && !turn.error && turn.draft && (
+            <div className="answer draft" aria-busy="true">
+              <p>{turn.draft}</p>
+              <p className="unchecked">Writing… not checked yet</p>
+            </div>
+          )}
 
           {turn.done && (
             <div className={turn.done.pending ? "answer bare" : "answer"}>
