@@ -27,7 +27,10 @@ logger = logging.getLogger(__name__)
 
 Feature = Literal["search", "ask_notes", "agent", "eval"]
 QuoteCheck = Literal["passed", "retried", "failed"]
-Outcome = Literal["answered", "refused", "not_found", "error", "timeout"]
+# needs_confirmation / needs_clarification: the run stopped to wait for the user (Run, Remember, Save, or a
+# clarifying question). Before fix list #20 that was an empty outcome, the same as a crash.
+Outcome = Literal["answered", "refused", "not_found", "error", "timeout", "needs_confirmation",
+                  "needs_clarification"]  # the same labels as the CHECK rule in query_log.sql
 Scope = Literal["in_scope", "out_of_scope", "urgent"]  # the same labels as the CHECK rule in query_log.sql
 TimingField = Literal["retrieval_ms", "generation_ms"]
 

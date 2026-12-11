@@ -13,7 +13,8 @@ CREATE TABLE IF NOT EXISTS query_log (
     scores               REAL[] NOT NULL DEFAULT '{}',  -- their scores, same order
     dropped_by_threshold INTEGER,  -- how many chunks the 0.65 cutoff removed; 0 since Project 4.1 (no cutoff)
     quote_check          TEXT CHECK (quote_check IN ('passed', 'retried', 'failed')),
-    outcome              TEXT CHECK (outcome IN ('answered', 'refused', 'not_found', 'error', 'timeout')),
+    outcome              TEXT CHECK (outcome IN ('answered', 'refused', 'not_found', 'error', 'timeout',
+                                             'needs_confirmation', 'needs_clarification')),
     input_tokens         INTEGER NOT NULL DEFAULT 0,  -- Ollama's prompt_eval_count, summed over the request
     output_tokens        INTEGER NOT NULL DEFAULT 0,  -- Ollama's eval_count, summed over the request
     retrieval_ms         INTEGER,
@@ -33,6 +34,12 @@ CREATE TABLE IF NOT EXISTS query_log (
 -- the LLM judge's verdict on a generated answer. Eval rows only.
 ALTER TABLE query_log ADD COLUMN IF NOT EXISTS faithful BOOLEAN;  -- every claim is supported by the passages
 ALTER TABLE query_log ADD COLUMN IF NOT EXISTS answer_relevant BOOLEAN;  -- it answers the question asked
+
+-- Added in Project 4.1 (fix list #20): a run waiting for the user (Run, Remember, Save, a clarifying question)
+-- gets its own outcome instead of none. Replaces the CHECK rule of databases created before it.
+ALTER TABLE query_log DROP CONSTRAINT IF EXISTS query_log_outcome_check;
+ALTER TABLE query_log ADD CONSTRAINT query_log_outcome_check CHECK (outcome IN (
+    'answered', 'refused', 'not_found', 'error', 'timeout', 'needs_confirmation', 'needs_clarification'));
 
 -- Per-feature summaries look at recent rows of one feature; eval summaries group one run.
 CREATE INDEX IF NOT EXISTS query_log_feature_time_idx ON query_log (feature, created_at);

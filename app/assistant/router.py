@@ -30,14 +30,16 @@ from pydantic import BaseModel, Field, field_validator
 from starlette.concurrency import run_in_threadpool
 
 from app.ask_notes.answer import Citation
-from app.ask_notes.input_check import emergency_level, emergency_message
+from app.ask_notes.input_check import OUT_OF_SCOPE, emergency_level, emergency_message
 from app.ask_notes.router import reject_nul
 from app.assistant.agent import (
+    NOT_UNDERSTOOD,
     AgentResult,
     Event,
     confirm_card,
     crisis_result,
     run_agent,
+    same_text,
     still_waiting,
     without_ids,
 )
@@ -59,16 +61,28 @@ conversations = Conversations()
 MAX_TRACE_CHARS = 2000  # a tool result longer than this is cut in the trace (the model still gets all of it)
 FAILED = "The assistant failed. Try again."
 
-# How a run ended, for the query log. A run that stopped to ask the user (a save to confirm, a clarifying
-# question) has no outcome yet: it is left empty. askNotes sets scope, chunks and the quote check on the
-# same row; if it runs twice in one question, the last call's values are kept.
+# How a run ended, for the query log. A run that stopped to ask the user (a save or query to confirm, a
+# clarifying question) is logged as waiting (fix list #20: it was empty, like a crash). askNotes sets scope,
+# chunks and the quote check on the same row; if it runs twice in one question, the last call's values are kept.
 OUTCOMES: dict[str, query_log.Outcome] = {
     "answered": "answered",
     "failed_check": "refused",
     "time_budget": "timeout",
     "max_steps": "error",
     "empty_reply": "error",
+    "needs_confirmation": "needs_confirmation",
+    "needs_clarification": "needs_clarification",
 }
+# Fix list #21: the off-topic reply was logged as "answered" with no scope, so refusals couldn't be counted.
+REFUSALS = (OUT_OF_SCOPE, NOT_UNDERSTOOD)
+
+
+def log_outcome(trace: query_log.QueryTrace, result: AgentResult) -> None:
+    """The run decides the outcome (it replaces what askNotes set). A refusal, from the model or from code,
+    is out of scope and refused."""
+    trace.outcome = OUTCOMES.get(result.stop_reason)
+    if result.stop_reason == "answered" and any(same_text(result.answer, refusal) for refusal in REFUSALS):
+        trace.scope, trace.outcome = "out_of_scope", "refused"
 
 
 class AssistantRequest(StrictRequest):
@@ -227,7 +241,7 @@ async def assistant_stream(request: AssistantRequest) -> StreamingResponse:
         started = time.monotonic()
         try:
             result = await run_in_threadpool(answer, request.question, conversation, emit)
-            trace.outcome = OUTCOMES.get(result.stop_reason)  # replaces what askNotes set: the run decides
+            log_outcome(trace, result)
             last = done_event(result, time.monotonic() - started)
         except ModelUnavailableError as error:
             trace.outcome = query_log.failure_outcome(error)
