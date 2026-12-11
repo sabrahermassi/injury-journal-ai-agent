@@ -172,6 +172,18 @@ def log_result(result: AskResult, quote_check: query_log.QuoteCheck | None = Non
     return result
 
 
+def forget_last_call() -> None:
+    """Clear what an earlier ask() in the same trace recorded, so the row describes this call alone.
+
+    The agent can call askNotes twice in one question. Without this, an urgent second call (no search)
+    would keep the first call's chunks. Tokens and timings stay: they add up over the whole question.
+    """
+    trace = query_log.current()
+    if trace is not None:
+        trace.scope, trace.chunk_ids, trace.scores = None, [], []
+        trace.dropped_by_threshold = trace.quote_check = trace.outcome = None
+
+
 def ask(
     question: str,
     embed_model: str,
@@ -180,6 +192,7 @@ def ask(
     user_id: str = "demo",
 ) -> AskResult:
     """Check the question, retrieve passages, ask the model, check every quote. Retry once, then refuse."""
+    forget_last_call()
     scope, chunks = scoped_chunks(question, embed_model, filters, top_k, user_id)
     if scope != "in_scope":
         return log_result(AskResult(answer=scope_message(scope), citations=[], refused=True, scope=scope))
