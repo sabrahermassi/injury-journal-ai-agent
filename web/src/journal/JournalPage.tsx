@@ -8,7 +8,10 @@ import "./JournalPage.css";
 // Project 4.1: how you've been feeling (the chart), then search your notes in Postgres, with exact filters (no language model guesses them).
 // No results show until you search. No text: newest first. Text: ranked by meaning with the embedding model.
 // Writing a note lives on the New entry page.
-export default function JournalPage() {
+// The page stays mounted while hidden. `visit` goes up each time it is shown (0 = not shown yet):
+// the chart and the dropdown reload, so a note added meanwhile shows up, and the old chart stays on
+// screen until the new data arrives.
+export default function JournalPage({ visit }: { visit: number }) {
   const [query, setQuery] = useState("");
   const [bodyParts, setBodyParts] = useState<string[]>([]);
   const [bodyPart, setBodyPart] = useState("");
@@ -58,10 +61,10 @@ export default function JournalPage() {
       });
   }
 
-  // When the page opens: fill the dropdown. The notes wait for a search.
+  // Each time the page is shown: reload the chart and the dropdown. The notes wait for a search.
   useEffect(() => {
-    loadBodyParts();
-  }, []);
+    if (visit > 0) loadBodyParts();
+  }, [visit]);
 
   // Show the notes for what is typed and the filters that are set (only those are sent).
   function showNotes() {
@@ -93,7 +96,7 @@ export default function JournalPage() {
         <p>See how you've been feeling, then search your notes. Filters are exact; type something to rank the notes by meaning, or leave it empty for the newest.</p>
       </header>
 
-      <Timeline version={0} />
+      <Timeline version={visit} />
 
       <h2 className="section-title">Search your notes</h2>
 
