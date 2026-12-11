@@ -88,7 +88,10 @@ def test_a_note_or_a_question_about_the_past_is_not_an_emergency(monkeypatch: py
 
 
 @pytest.mark.parametrize("question", ["Add a note: I can't breathe right now", "Log this, chest pain is getting worse",
-                                      "I passed out yesterday and I'm still dizzy", "I have chest pain"])
+                                      "I passed out yesterday and I'm still dizzy", "I have chest pain",
+                                      "I've had chest pain since yesterday and it's getting hard to breathe",
+                                      "I took an overdose last night", "My chest pain started 2 days ago",
+                                      "Add a note: chest pain since this morning"])
 def test_happening_now_is_still_urgent(monkeypatch: pytest.MonkeyPatch, question: str) -> None:
     asked = model_says(monkeypatch, '{"scope": "in_scope"}')
     assert check_question(question) == "urgent"

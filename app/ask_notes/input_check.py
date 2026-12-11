@@ -31,28 +31,29 @@ URGENT_WORDS = re.compile(
     re.IGNORECASE,
 )
 
-# A note to save or a question about the past is not an emergency happening now:
+# Only a clear note request or a clear question about your history skips the emergency reply:
 # "Add a note: passed out briefly after the 10k", "When did I last have a seizure?".
+# Time words alone never skip it: "chest pain since yesterday" or "an overdose last night" may still be going on.
 NOTE_REQUEST = re.compile(r"^\s*(?:please\s+)?(?:add|save|log|write down|record|note)\b", re.IGNORECASE)
-ABOUT_THE_PAST = re.compile(
-    r"\b(?:when (?:did|was|were) i|did i (?:ever|have|get)|have i (?:ever|had)|how (?:many|often)|last time"
-    r"|what did i (?:write|say|note)|on (?:monday|tuesday|wednesday|thursday|friday|saturday|sunday)"
-    r"|yesterday|last (?:week|month|year|night)|\d+ (?:days?|weeks?|months?|years?) ago)\b",
+HISTORY_QUESTION = re.compile(
+    r"\b(?:when (?:did|was) i|did i ever|have i ever|how many times|how often|last time i"
+    r"|what did i (?:write|say|note|log))\b",
     re.IGNORECASE,
 )
-# ...unless it also says it is happening now: "Add a note: I can't breathe right now" is still urgent.
+# ...unless it also says it is still going on: "Add a note: chest pain since this morning" is still urgent.
 HAPPENING_NOW = re.compile(
-    r"\b(?:right now|now|currently|at the moment|still|can['’]?t|cannot|won['’]?t|getting worse"
-    r"|i['’]?m having|i am having)\b",
+    r"\b(?:right now|now|currently|at the moment|still|since|started|keeps?|getting|can['’]?t|cannot"
+    r"|won['’]?t|i['’]?m having|i am having)\b",
     re.IGNORECASE,
 )
 
 
 def is_urgent(question: str) -> bool:
-    """Plain code, no model: an emergency word, and not a note or a question about the past."""
+    """Plain code, no model: an emergency word, and not clearly a note or a question about your history.
+    When unsure, it is urgent."""
     if not URGENT_WORDS.search(question):
         return False
-    if NOTE_REQUEST.search(question) or ABOUT_THE_PAST.search(question):
+    if NOTE_REQUEST.search(question) or HISTORY_QUESTION.search(question):
         return bool(HAPPENING_NOW.search(question))
     return True
 
