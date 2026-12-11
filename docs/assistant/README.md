@@ -5,28 +5,14 @@ notes, count with SQL, do arithmetic, save a note, remember a fact, ask you a qu
 answers. It is a hand-written agent loop, no framework, on a local 3B model (`qwen2.5:3b` in Ollama).
 Code sets the limits; the model only chooses.
 
-## Files
+## Main files
 
-| File                                    | Job                                                                                                     |
-| --------------------------------------- | ------------------------------------------------------------------------------------------------------- |
-| `app/assistant/tools.py`                | The typed tool registry: each tool's name, description, Pydantic arguments and function                 |
-| `app/assistant/agent.py`                | The loop: model call, run tool, feed back the result; limits, write gate, clarifying questions, checks |
-| `app/assistant/hybrid.py`               | The hybrid router: code rules, then embeddings, send clear questions straight to one tool              |
-| `app/assistant/database.py`             | askDatabase: cleans the SQL, checks the plan, runs it as a read-only user                               |
-| `app/assistant/journal_view.sql`        | The `journal` view, the only thing askDatabase can read                                                 |
-| `app/assistant/memory.py`               | Conversation memory: the last 3 exchanges word for word, your older messages (first 300 characters each), older answers in a short summary |
-| `app/assistant/facts.py`                | Long-term facts you asked it to remember, in Postgres (`memory_facts.sql`)                              |
-| `app/assistant/writes.py`               | Runs a confirmed write once per idempotency key (`write_requests.sql`); one known gap, see Limits below |
-| `app/assistant/conversations.py`        | The web chat's memory and pending writes, kept on the server                                            |
-| `app/assistant/router.py`               | Endpoints `POST /assistant/stream` (events) and `POST /assistant/confirm`                               |
-| `app/assistant/chat.py`                 | Chat in the terminal, with memory, /facts and /forget                                                   |
-| `app/assistant/mcp_server.py`           | MCP server: the 3 read tools for Claude Desktop                                                         |
-| `app/assistant/tool_choice.py`          | Tool-choice eval: 41 labeled questions (`tool_choice_cases.json`)                                       |
-| `app/assistant/injection_eval.py`       | Prompt injection eval: 8 planted instructions (`injection_cases.json`)                                  |
-| `eval/assistant/results/`               | Saved eval results: `baseline.json`, `hybrid.json`, `injection.json`                                    |
-| `api/src/assistant/`                    | TS API: `POST /api/assistant/stream` and `/api/assistant/confirm`, every event checked with Zod          |
-| `web/src/assistant/AssistantPage.tsx`   | The Assistant page: the answer with clickable quotes, the trace behind Show steps, Confirm and Cancel    |
-| `tests/assistant/`                      | Its tests. The models are faked: tests never call Ollama                                                |
+- `app/assistant/agent.py`: the loop, its limits, the write gate, clarifying questions and the answer check.
+- `app/assistant/tools.py`: the tool registry. `hybrid.py`: the router. `memory.py`: conversation memory.
+- `app/assistant/router.py`: the web endpoints. `chat.py`: the terminal chat. `mcp_server.py`: Claude Desktop.
+- `app/assistant/tool_choice.py` and `injection_eval.py`: the evals, with their cases next to them and
+  their saved results in `eval/assistant/results/`.
+- `api/src/assistant/` (TS API, Zod) and `web/src/assistant/AssistantPage.tsx` (the page).
 
 ## How it works
 
@@ -104,6 +90,68 @@ flowchart TB
 | `rememberFact` | Saves a long-term fact                              | yes, after Confirm | no                           | no       |
 | `askUser`      | Asks you a clarifying question; the run pauses      | no                | no                            | no       |
 
+## The router in detail
+
+- **Code rules first**: a write, arithmetic, counting ("how many", "average", "most"), several requests,
+  or a follow-up ("is it…", "what about…") goes to the agent. Only the agent can propose a write, use the
+  calculator, write SQL, combine tools or use the conversation.
+- **Then embeddings**: body parts are replaced by "body part" in the question and the examples, so the
+  router compares what is asked, not the topic. The question is compared by cosine with labelled example
+  questions per route. A direct route needs a searchNotes or askNotes example as the best match, a score
+  of at least `MIN_SCORE = 0.65`, and a lead of `MIN_MARGIN = 0.03` over any other route.
+- **Otherwise the agent**, as before. askDatabase is never direct: only a model can write SQL. If the
+  embedding or the tool fails, the agent answers. For a direct searchNotes, code sets the arguments
+  (body part and minimum severity from the question).
+- **Thresholds come from calibration** on the examples only (leave-one-out,
+  `python -m app.assistant.hybrid --calibrate`): the setting with the most right routes and 0 wrong.
+  Before body parts were hidden, no setting had 0 wrong. Calibrate again if the embedding model changes.
+
+## The answer check in detail
+
+The model writes the answer; plain code checks it (`check_answer` in `agent.py`):
+
+| Check | Fails when |
+|---|---|
+| Numbers | A number isn't in your messages, the memory or a tool result of this run. "8", "8.0" and "08" count as the same; "-8" and "8" don't |
+| Save claims | "I saved", "I've added", "has been logged" and similar: nothing is saved before Confirm |
+| Raw tool call | The answer is `{"name": …}` or holds `<tool_call>` |
+| Links | A link, image or email address you didn't type this run |
+| SQL that changes data | The answer shows `INSERT`, `UPDATE`, `DELETE` or similar |
+| A tool was used | No tool ran, and the question looks like one about your notes (a question word, a notes, pain, injury or body-part word, and "my"/"I" or counting). Any tool passes, and a question the patterns miss isn't checked |
+| Made-up SQL | The answer shows `SELECT … FROM` but askDatabase didn't run this turn |
+
+A failing answer goes back to the model with the exact problems, at most twice (`MAX_REPAIRS = 2`); the
+repair message doesn't count as grounding. Still failing: the fixed answer "I couldn't give an answer
+that passed my checks, so I won't guess." Limits: only digits are checked ("three notes" isn't), and a
+number found anywhere in the grounding passes, even when attached to the wrong thing.
+
+## Clarifying questions in detail
+
+- `askUser` never runs code: the run stops with `needs_clarification`, the question is shown, and the run
+  is kept (`PausedRun`). Your next message is the answer and the run goes on with the same messages.
+- At most 2 questions per run; askUser must be the only tool call in its reply.
+- A reply that ends with "?" or starts with "never mind", "cancel", "stop" or "skip" is not an answer:
+  the question is dropped and the reply starts a fresh run. An unanswered question expires after 10
+  minutes.
+- If the resumed run fails or runs out of time, the question is kept. On the web, only the newest
+  message of a conversation can keep or bring back a question.
+- A note or fact must use a real word you typed this run, or one a tool returned. "Save a note" can't
+  turn into an invented note: code asks "What should the note say?" itself.
+
+## The web page
+
+- The page sends `{conversation_id, question}` to `POST /api/assistant/stream`. Python runs the agent in a
+  worker thread and sends each step as a Server-Sent Event; the TS API checks every event with Zod.
+  Events: `route`, `model_call`, `tool`, `text`, `reset`, `check`, `done` and `error`, each with a `type`.
+- The answer shows first, with clickable quotes that open the note (`GET /api/notes/:id`, the quoted words
+  highlighted). The trace is behind **Show steps**.
+- **Memory and pending writes stay on the server** (`conversations.py`), keyed by conversation id, so
+  the browser can't plant fake history. The newest 50 conversations are kept; a restart forgets them.
+- **The confirm card** is written by code (`confirm_card`): its title, the exact text, hidden characters
+  shown as codes, and the button label. Confirm sends only the key, is disabled after one click, and the
+  server saves exactly what it showed. A failed save keeps the key, so Confirm again retries it.
+- A failed run has **Try again**; a run that stopped without an answer has **Ask again**.
+
 ## Safety
 
 Every layer that depends on the model obeying has a code layer behind it.
@@ -111,14 +159,14 @@ Every layer that depends on the model obeying has a code layer behind it.
 | Risk                                   | What stops it                                                                                               | Docs                                                  |
 | -------------------------------------- | ----------------------------------------------------------------------------------------------------------- | ----------------------------------------------------- |
 | A medical emergency treated like a normal question | The urgent check in plain code, before the router and the model: a fixed emergency message | [ask-notes](../ask-notes/README.md#the-input-check) |
-| A save you didn't want                 | Writes run only if your newest message asks for one, and only after Confirm; one idempotency key = one save | [trace-ui](trace-ui.md)                               |
+| A save you didn't want                 | Writes run only if your newest message asks for one, and only after Confirm; one idempotency key = one save | [web page](#the-web-page)                             |
 | An instruction hidden in a note        | Note text is labeled as data, followed by a reminder of your question; writes are blocked in code, and links in the model's answers | [prompt-injection](prompt-injection.md)               |
 | SQL that changes or leaks data         | One SELECT only, Postgres checks the plan, a read-only user, only the `journal` view, 100 rows max          | [text-to-sql](text-to-sql.md)                         |
-| A made-up number or a false "saved"    | The answer check, then a repair round, then a fixed answer                                                  | [validator-repair](validator-repair.md)               |
-| A guess when the question is unclear   | askUser, at most 2 questions per run                                                                        | [clarifying-questions](clarifying-questions.md)       |
+| A made-up number or a false "saved"    | The answer check, then a repair round, then a fixed answer                                                  | [answer check](#the-answer-check-in-detail)           |
+| A guess when the question is unclear   | askUser, at most 2 questions per run                                                                        | [clarifying](#clarifying-questions-in-detail)         |
 | A run that never ends                  | 6 model calls, 90 s, 30 s per tool                                                                          | this page                                             |
 | Another app reading your notes via MCP | Read tools only, local stdio only, logs hold the tool name, status and time, never note text                | [mcp-server](mcp-server.md)                           |
-| The router sending a question wrong    | It only skips the model for read tools, above a score and a margin; everything else goes to the agent       | [hybrid-router](hybrid-router.md)                     |
+| The router sending a question wrong    | It only skips the model for read tools, above a score and a margin; everything else goes to the agent       | [router](#the-router-in-detail)                       |
 
 Notes are health data: logs hold ids, tool names and timings, never note text.
 
@@ -269,28 +317,6 @@ The web page is the Assistant page on http://localhost:5173 (start the whole app
 
 ## Docs
 
-- [Trace UI and baseline](trace-ui.md): how a question flows through the web app, and the first baseline.
-- [Text-to-SQL](text-to-sql.md): askDatabase and its layers.
-- [Clarifying questions](clarifying-questions.md): askUser and paused runs.
-- [Validator and repair loop](validator-repair.md): the answer check.
+- [Text-to-SQL](text-to-sql.md): askDatabase and its layers of protection.
 - [Prompt injection](prompt-injection.md): the layers and the test.
 - [MCP server](mcp-server.md): connect Claude Desktop.
-- [Hybrid router](hybrid-router.md): how it decides, calibration and results.
-
-## Status
-
-- [x] Step 1: Typed tool registry
-- [x] Step 2: Single tool call
-- [x] Step 3: The loop
-- [x] Step 4: Add search tools
-- [x] Step 5: Error handling
-- [x] Step 6: Conversation memory
-- [x] Step 7: Confirmation for writes
-- [x] Step 8: Trace UI
-- [x] Step 9: Text-to-SQL tool
-- [x] Step 10: Clarifying questions
-- [x] Step 11: Validator and repair loop
-- [x] Step 12: Prompt injection test
-- [x] Step 13: MCP server
-- [x] Step 14: Hybrid router
-- [x] Step 15: Write your notes

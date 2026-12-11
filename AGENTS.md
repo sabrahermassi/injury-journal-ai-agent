@@ -35,7 +35,7 @@ Run the checks for every part you changed. New functions get tests; tests fake t
 - Validate everything that comes in: Zod in the TS API (requests and Python's answers), Pydantic in Python. LLM output is untrusted.
 - SQL uses parameters only, never string-built queries.
 - Read files as UTF-8; writes to stores are atomic.
-- Docs: one per concept in `docs/<project>/`. Mermaid labels 14 characters or fewer, one line, no `<br/>`.
+- Docs: one README per project in `docs/<project>/`: what it does, how it works, decisions and trade-offs, results, commands. A separate doc only for a data model, a security design, a setup guide or generated results. No build steps, no status checklists, no table of every file. Mermaid labels 14 characters or fewer, one line, no `<br/>`.
 
 ## Git
 

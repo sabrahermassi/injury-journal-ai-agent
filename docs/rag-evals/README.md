@@ -8,34 +8,48 @@ Measure how well the app finds the right passages in your notes, with numbers, t
 
 The numbers behind the chart, and every step's numbers, are in [results.md](results.md).
 
-## Files
+## Main files
 
-| File                            | Job                                                                     |
-| ------------------------------- | ----------------------------------------------------------------------- |
-| `app/core/query_log.sql`        | The `query_log` table: one row per question, ids and numbers only       |
-| `app/core/query_log.py`         | The trace: collects ids, scores, outcome, tokens and timings; saves the row |
-| `app/core/query_log_report.py`  | Per-feature summary: latency, tokens, refusal and error rates           |
-| `tests/core/test_query_log.py`  | Query log tests (the database ones need Postgres)                       |
-| `tests/ask_notes/test_query_log_hooks.py` | askNotes fills the assistant question's row; answers unchanged |
-| `eval/rag_evals/golden.json`    | 80 golden questions, each with the exact passages that should be retrieved |
-| `app/rag_evals/golden.py`       | Loads and checks the golden set (Pydantic)                              |
-| `app/rag_evals/load_notes.py`   | Saves the 20 test notes under the user `eval`, apart from your real notes |
-| `app/rag_evals/retrievers.py`   | The `Retriever` interface and every search mode behind it               |
-| `app/rag_evals/metrics.py`      | Hit@k, recall@k and reciprocal rank for one question; averages          |
-| `app/rag_evals/harness.py`      | Runs the golden set through one search mode, logs and prints the scores |
-| `app/rag_evals/bm25.py`         | BM25 keyword search: Postgres stems the words, Python scores them       |
-| `app/rag_evals/compare.py`      | Runs several modes, prints one table, saves the numbers to `eval/rag_evals/results/` |
-| `app/rag_evals/threshold.py`    | Threshold sweep: recall and unanswerable questions kept, per minimum score |
-| `app/rag_evals/fusion.py`       | Hybrid search: BM25 + vector merged with RRF, or with weighted scaled scores |
-| `app/rag_evals/rerank.py`       | LLM reranker: retrieve 20, score each 0 to 10, keep the best 5          |
-| `app/rag_evals/rewrite.py`      | Query rewriting: rewrite, multi-query and HyDE                          |
-| `app/rag_evals/judge.py`        | LLM judge: faithfulness and answer relevance, plus a hand check         |
-| `app/rag_evals/comparison.py`   | Per-question comparison of two configurations (plain Python)            |
-| `app/rag_evals/ui.py`           | Streamlit page: pick two configurations, see what was fixed or broke    |
-| `app/rag_evals/chart.py`        | The results chart: four scores per mode, saved to `docs/rag-evals/results.png` |
-| `app/rag_evals/results.py`      | The saved results' format (Pydantic only, so the online page stays light) |
-| `app/rag_evals/requirements.txt` | The three packages the online demo needs (streamlit, pandas, pydantic) |
-| `tests/rag_evals/`              | This project's tests                                                    |
+- `app/rag_evals/harness.py` and `compare.py`: run the golden set through one or more search modes and print the scores.
+- `app/rag_evals/retrievers.py`: every search mode behind one `Retriever` interface (`search(question, top_k, filters)`), so the harness never changes when a mode is added.
+- `app/rag_evals/fusion.py`, `bm25.py`, `cross_encoder.py`: the parts of the chosen search. The app uses them through `app/ask_notes/best_search.py`.
+- `app/rag_evals/judge.py`: the LLM judge. `ui.py`: the comparison page. `chart.py`: the results chart.
+- `eval/rag_evals/golden.json`: the 80 golden questions. `eval/rag_evals/results/`: the saved runs (ids and numbers only).
+
+## How the evals work
+
+```mermaid
+flowchart LR
+    G["Golden set"]
+    R["Search mode"]
+    S["Score top 5"]
+    A["P2 answer"]
+    J["LLM judge"]
+    L["Query log"]
+
+    G --> R
+    R --> S
+    R --> A
+    A --> J
+    S --> L
+    J --> L
+```
+
+- **Golden set**: 80 questions over 20 test notes, each with the exact passages that should be found. Passages, not chunk ids, so the set survives re-chunking; a check makes sure every passage is in its note and fits inside one chunk. Four kinds: keyword (30), paraphrase (42), multi-note (4), and vague questions a date filter fixes (4). The test notes are saved under the user `eval`, so real notes never mix in.
+- **Score top 5**, in plain code: **hit rate@5** (is a right chunk in the top 5?), **recall@5** (what share of the right passages is there?) and **MRR** (how high is the first right chunk: 1st = 1, 2nd = 0.5, missing = 0).
+- **LLM judge** (qwen2.5:3b): Project 2 answers from the top 5, then the judge splits the answer into claims and marks each supported or not. **Faithfulness** = every claim supported, decided in code. **Answer relevance** = the answer addresses the question. It catches what the quote check can't: a real quote next to an answer that contradicts it. You grade 5 answers by hand to check the judge: the first prompt agreed 5 of 10, the claim-by-claim one 10 of 10.
+- **Query log**: every eval question writes a row with `feature = 'eval'`, the run, the case and the mode, so any run can be summed up in SQL ([query log](query-log.md)).
+- **Comparison UI**: pick two saved runs and see, per question, what got fixed, what broke, and what moved up or down. "Broke" matters most: a mode that wins on average can still break questions that worked.
+
+## The search techniques
+
+- **BM25**: ranks chunks by shared words, rare words counting more. Postgres stems the words; the formula is in plain Python. Strong on names, numbers and rare words; blind to synonyms ("sewn up" never matches "stitches").
+- **Vector**: cosine similarity of embeddings. Strong on paraphrase; weak on exact rare terms and numbers.
+- **Filters and threshold**: a filter (body part, severity, dates) shrinks the search before ranking, but a wrongly extracted field hides the right note. A threshold drops weak chunks, but too strict loses right ones; only cosine scores suit a fixed threshold.
+- **Hybrid with RRF**: both searches fetch 20; each chunk scores `1 / (60 + rank)` per list. Ranks need no tuning, but RRF ignores how far ahead a chunk is.
+- **Weighted fusion**: each list's scores scaled to 0–1, then `0.7 × vector + 0.3 × BM25`. Keeps the size of a lead; the weight is tuned on the same 80 questions, so it can overfit.
+- **Rerankers**: read the question with each of the top 20 chunks and keep the best 5. The LLM reranker (qwen2.5:3b, one JSON reply) was slow and worse. The **MiniLM cross-encoder** (`ms-marco-MiniLM-L-6-v2`, about 22M parameters, local through sentence-transformers and PyTorch) won; bge (280M) was slower and no better.
+- **Query rewriting**: the LLM rewrites the question, writes 3 more phrasings (multi-query), or writes a made-up answer passage to search with (HyDE). Measured on top of the chosen pipeline; nothing left to fix at 99%.
 
 ## Results
 
@@ -79,6 +93,7 @@ Each technique against the best baseline (vector), on the 80 golden questions, t
 - **Improve the answer step.** With search at 99%, the 3B answer model is now the limit: it refuses 2 to 4 of 20 questions in every mode. Better search did not clearly give better answers.
 - **Judge more, and different, questions.** The judge saw only the first 20 questions, all keyword ones. Judging paraphrase questions, and adding answers with a deliberate wrong fact, would show whether the judge also catches bad answers.
 - **Re-test query rewriting on long PDFs**, where questions and text use different words more often.
+
 ## Commands
 
 | Command                                                         | What it does                                  |
@@ -98,39 +113,10 @@ Each technique against the best baseline (vector), on the 80 golden questions, t
 | `uv run --env-file .env python -m app.rag_evals.judge --mode hybrid --limit 20 --hand-check 5` | Judges 20 answers, writes 5 for you to grade |
 | `uv run python -m app.rag_evals.judge --agreement` | How often you and the judge agree |
 | `uv run streamlit run app/rag_evals/ui.py` | The comparison UI on http://localhost:8501 |
-| `uv run python -m app.rag_evals.chart --results final` | Draws the results chart and prints its table (see [chart.md](chart.md) for the inputs) |
+| `uv run python -m app.rag_evals.chart --results final` | Draws the results chart from saved runs and prints its table |
 
 ## Docs
 
+- [Results](results.md): every number, step by step.
 - [Query log](query-log.md): what each row holds, what is never logged, and how the evals reuse it.
-- [Golden set](golden-set.md): the 80 questions, why passages and not chunk ids, and the checks.
-- [Eval harness](eval-harness.md): the three numbers, the `Retriever` interface, and how to run it.
-- [BM25](bm25.md): the formula in plain words, BM25 vs vector, and the trade-offs.
-- [Filters and thresholds](filters-and-thresholds.md): top-k vs threshold vs filter, and the sweep.
-- [Hybrid with RRF](hybrid-rrf.md): how RRF merges two lists, why ranks not scores, the keep rule.
-- [Weighted fusion vs RRF](weighted-fusion.md): scaling, the weight, when each wins, and the decision.
-- [Reranking](reranking.md): the LLM reranker, its safety rules, kinds of reranker, and the cost.
-- [Query rewriting](query-rewriting.md): rewrite, multi-query and HyDE, with an example of each.
-- [Faithfulness judge](judge.md): why a judge when quotes are checked, the two rates, the hand check.
-- [Comparison UI](comparison-ui.md): what the page shows, what "fixed" and "broke" mean, how to run it.
-- [Deploy the live demo](deploy.md): why it's safe online, what to commit, and the Streamlit Cloud steps.
-- [Results chart](chart.md): what the four scores mean, the rules the chart follows, the commands.
-- [Results](results.md): every number so far, step by step.
-- [Streaming with a check at the end](../ask-notes/streaming.md): why answers streamed before their quotes were checked (removed in Project 4.1).
-
-## Status
-
-- [x] Step 1: Observability: query log
-- [x] Step 2: Golden dataset
-- [x] Step 3: Eval harness
-- [x] Step 4: Baselines: BM25 and vector
-- [x] Step 5: Metadata filters and thresholds
-- [x] Step 6: Hybrid with RRF
-- [x] Step 7: Weighted fusion vs RRF
-- [x] Step 8: Reranking
-- [x] Step 9: Query rewriting
-- [x] Step 10: Faithfulness judge
-- [x] Step 11: Comparison UI
-- [x] Step 12: Results chart
-- [x] Step 13: Deploy and README
-- [x] Step 14: Write your notes
+- [Deploy the live demo](deploy.md): why it's safe online, and the Streamlit Cloud steps.

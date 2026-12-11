@@ -107,6 +107,19 @@ All options found the right note in the top 3, so the test set is too small to s
 
 To run it yourself: `ollama pull mxbai-embed-large`, `ollama pull all-minilm`, then `uv run --env-file .env python -m app.semantic_search.evaluation.embedding_benchmark`.
 
+## Threshold choice
+
+`app/semantic_search/evaluation/threshold.py` compared the score of the right note for 12 injury questions with the best score of 28 off-topic questions (14 easy, like "best pizza in Paris", and 14 health-related with no matching note, like "pain after eating").
+
+| Threshold | Injury questions kept | Off-topic blocked |
+| --------- | --------------------- | ----------------- |
+| 0.52      | 12/12                 | 20/28             |
+| **0.54**  | **12/12**             | **23/28**         |
+| 0.58      | 10/12                 | 26/28             |
+| 0.62      | 8/12                  | 28/28             |
+
+The scores overlap ("pain after eating" scored 0.62, above 4 real questions), so no threshold separates them. Chose **0.54**, the highest that keeps every injury question: missing a real note is worse than showing an extra one. A threshold belongs to one embedding model; change the model, run it again. The real fixes, keyword search and a reranker, came in Project 3.
+
 ## Trade-offs
 
 | Choice                                  | Instead of                                       | Why                                                                                                |
@@ -143,22 +156,3 @@ uv run --env-file .env python -m app.semantic_search.index
 | `uv run --env-file .env python -m app.semantic_search.evaluation.embedding_benchmark`  | Embedding benchmark                  |
 | `uv run --env-file .env python -m app.semantic_search.evaluation.threshold`            | Threshold experiment                 |
 | `uv run pytest -q tests/semantic_search`                                               | This project's tests                 |
-
-## Learn more
-
-- [Structured extraction](structured-extraction.md): the LLM, how `messages` and roles work, and how a messy note becomes validated fields.
-- [Embedding model](embedding-model.md): what vectors are, the rules for using them, how notes are embedded and saved, and cosine similarity.
-- [FastAPI endpoints](fastapi-endpoints.md): the 3 endpoints, the `/docs` test page, and how the lock stops two saves from losing a note.
-- [Score threshold](threshold.md): why search needs a minimum score, and how 0.54 was chosen by experiment.
-- [Search UI](search-ui.md): how React, the TS API and Python connect, and what each layer checks.
-
-## Status
-
-- [x] Milestone 1: Project skeleton (Python)
-- [x] Milestone 2: Structured extraction (Python)
-- [x] Milestone 3: Embed and persist
-- [x] Milestone 4: Cosine similarity with tests
-- [x] Milestone 5: search function (hybrid)
-- [x] Milestone 6: FastAPI endpoints
-- [x] Milestone 7: threshold experiment
-- [x] Milestone 8: React search UI
