@@ -1,6 +1,6 @@
 import { useState } from "react";
 import AssistantPage from "./assistant/AssistantPage";
-import SearchPage from "./semantic-search/SearchPage";
+import JournalPage from "./journal/JournalPage";
 
 type Page = "assistant" | "journal";
 
@@ -18,7 +18,7 @@ function App() {
           Journal
         </button>
       </nav>
-      {page === "assistant" ? <AssistantPage /> : <SearchPage />}
+      {page === "assistant" ? <AssistantPage /> : <JournalPage />}
     </>
   );
 }

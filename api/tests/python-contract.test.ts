@@ -2,7 +2,7 @@ import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
 import { z } from "zod";
 import { AssistantRequest, ConfirmRequest } from "../src/assistant/schemas.js";
-import { SearchRequest } from "../src/semantic-search/schemas.js";
+import { JournalRequest } from "../src/journal/schemas.js";
 
 // The contract between this API and Python: every body Zod accepts must also pass Python's model.
 // Otherwise a user's mistake is a 422 from Python, which this API reports as a 502 "not available".
@@ -14,7 +14,7 @@ const python: Record<string, Schema> = JSON.parse(
   readFileSync(new URL("./python-requests.json", import.meta.url), "utf-8"),
 );
 
-const FORWARDED: Record<string, z.ZodType> = { SearchRequest, AssistantRequest, ConfirmRequest };
+const FORWARDED: Record<string, z.ZodType> = { JournalRequest, AssistantRequest, ConfirmRequest };
 
 /** Follow a $ref into $defs, and from "X or null" keep X. */
 function resolve(node: Schema, defs: Schema): Schema {
@@ -85,7 +85,7 @@ describe("the bodies this API forwards pass Python's request models", () => {
       query: z.string().min(1).max(1000),
       filters: z.object({ min_severity: z.number().min(1).max(10).optional() }).optional(), // no .int()
     });
-    expect(check(loose, python.SearchRequest)).toEqual([
+    expect(check(loose, python.JournalRequest)).toEqual([
       "body.filters.min_severity: Zod type number, Python needs integer",
     ]);
   });
@@ -109,7 +109,7 @@ describe("the bodies this API forwards pass Python's request models", () => {
 
   it("catches a field Python doesn't know and a missing limit", () => {
     const loose = z.object({ query: z.string().min(1), debug: z.boolean().optional() });
-    expect(check(loose, python.SearchRequest)).toEqual([
+    expect(check(loose, python.JournalRequest)).toEqual([
       "body.query: Zod max length must be <= 1000",
       "body.debug: Python rejects this unknown field",
     ]);

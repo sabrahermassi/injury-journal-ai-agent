@@ -2,6 +2,8 @@
 
 Search injury notes by meaning, and filter by the fields an LLM extracted from each note. Finished version: tag [p1-semantic-search](https://github.com/sabrahermassi/injury-journal-ai-agent/tree/p1-semantic-search).
 
+> **Since Project 4.1** the Search page, `/search`, `/body-parts` and their TS routes are gone: the [Journal](../journal/README.md) browses the Postgres notes with the same filters. `/extract` and `/index` stay. The old code is in the tag above.
+
 ## Files
 
 | File                              | Job                                                             |
@@ -10,10 +12,8 @@ Search injury notes by meaning, and filter by the fields an LLM extracted from e
 | `app/semantic_search/store.py`    | `NoteRecord`, and atomic load and save of the notes file        |
 | `app/semantic_search/index.py`    | Skip saved notes, embed new ones, extract their fields, save    |
 | `app/semantic_search/search.py`   | Hybrid search: filter by fields, rank by cosine, threshold      |
-| `app/semantic_search/router.py`   | Endpoints `/extract`, `/index`, `/body-parts`, `/search`        |
+| `app/semantic_search/router.py`   | Endpoints `/extract` and `/index`                               |
 | `app/semantic_search/evaluation/` | Extraction benchmark, embedding benchmark, threshold experiment |
-| `api/src/semantic-search/`        | TS API routes, Zod schemas, Python client                       |
-| `web/src/semantic-search/`        | The search page                                                 |
 | `tests/semantic_search/`          | Its tests                                                       |
 
 ## How it works

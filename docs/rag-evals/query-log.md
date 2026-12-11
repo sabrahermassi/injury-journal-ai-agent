@@ -95,5 +95,5 @@ Since Project 4.1, each assistant question writes one row with `feature = 'agent
 
 ## Not covered yet
 
-- Project 1's `/search` doesn't write rows yet (`search` is already an allowed feature value).
+- The Journal (`/journal`) doesn't write rows: it runs no language model. (`search` stays an allowed feature value for Project 1's old rows.)
 - The TS API doesn't forward `X-Request-ID` yet; the Python service sends it.

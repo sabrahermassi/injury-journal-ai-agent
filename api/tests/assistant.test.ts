@@ -3,9 +3,7 @@ import { describe, expect, it } from "vitest";
 import { createApp } from "../src/app.js";
 import type { AssistantClient } from "../src/assistant/python-client.js";
 import type { AssistantRequest, ConfirmRequest } from "../src/assistant/schemas.js";
-import type { SemanticSearchClient } from "../src/semantic-search/python-client.js";
 
-const search: SemanticSearchClient = { search: async () => [], bodyParts: async () => [] };
 const CONVERSATION = "3f1c2b8a-5d4e-4f6a-9b7c-1a2b3c4d5e6f";
 const KEY = "60c6caa4-85ba-4bcb-aa06-e2e1765b67d7";
 
@@ -36,7 +34,7 @@ function fakePython(events: unknown[], confirmAnswer = { status: 200, body: {} a
   };
 }
 
-const app = (python: AssistantClient) => createApp({ semanticSearch: search, assistant: python });
+const app = (python: AssistantClient) => createApp({ assistant: python });
 
 function eventsIn(text: string): unknown[] {
   return text
