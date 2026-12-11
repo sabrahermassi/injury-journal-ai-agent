@@ -84,8 +84,8 @@ def test_not_in_notes_is_logged_as_not_found(replies: list[str], saved_traces: l
     assert (trace.outcome, trace.quote_check) == ("not_found", None)
 
 
-def test_urgent_question_is_logged_without_retrieval(replies: list[str], saved_traces: list[QueryTrace]) -> None:
-    ask_through_the_agent("I have chest pain right now")
+def test_a_crisis_is_logged_without_retrieval(replies: list[str], saved_traces: list[QueryTrace]) -> None:
+    ask_through_the_agent("I want to kill myself")
     trace = only_trace(saved_traces)
     assert (trace.scope, trace.outcome, trace.chunk_ids) == ("urgent", "refused", [])
 
@@ -117,7 +117,7 @@ def test_a_second_call_replaces_the_first_calls_facts(replies: list[str], saved_
         trace = query_log.current()
         assert trace is not None and trace.chunk_ids == [7, 8]
         trace.input_tokens, retrieval_ms = 100, trace.retrieval_ms
-        ask_notes(AskNotesArgs(question="I have chest pain right now"))  # urgent: no search
+        ask_notes(AskNotesArgs(question="I want to kill myself"))  # a crisis: no search
     trace = only_trace(saved_traces)
     assert (trace.scope, trace.outcome, trace.chunk_ids, trace.scores) == ("urgent", "refused", [], [])
     assert (trace.quote_check, trace.dropped_by_threshold) == (None, None)

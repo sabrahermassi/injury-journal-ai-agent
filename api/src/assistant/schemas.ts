@@ -37,6 +37,10 @@ const Citation = z.object({
   quote: z.string(),
 });
 
+// The emergency check (plain code in Python). crisis: the answer is the crisis message, nothing else ran.
+// medical: a warning the page shows above the answer or Confirm card.
+const Emergency = z.object({ level: z.enum(["crisis", "medical"]), message: z.string() });
+
 // One event of the agent's trace. Anything else from Python is rejected.
 export const AssistantEvent = z.discriminatedUnion("type", [
   z.object({ type: z.literal("model_call"), n: z.number().int().min(1), seconds, tools: z.array(z.string()) }),
@@ -55,6 +59,8 @@ export const AssistantEvent = z.discriminatedUnion("type", [
     reason: z.string(),
     seconds,
   }),
+  // A medical emergency word: sent first, so the warning shows before the answer is written.
+  z.object({ type: z.literal("emergency"), ...Emergency.shape }),
   // Project 4.1: the answer as the model writes it, not checked yet. reset: that text was not the answer.
   z.object({ type: z.literal("text"), text: z.string() }),
   z.object({ type: z.literal("reset") }),
@@ -84,6 +90,7 @@ export const AssistantEvent = z.discriminatedUnion("type", [
       })
       .nullable(),
     citations: z.array(Citation),
+    emergency: Emergency.nullable().optional(),
   }),
   z.object({ type: z.literal("error"), message: z.string() }),
 ]);

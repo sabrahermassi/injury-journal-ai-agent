@@ -65,7 +65,7 @@ flowchart TB
 Click a name for that part's README.
 
 - **Web app → TS API**: three pages (AI Assistant, New entry, Journal). The TS API is the only public entry and checks every request with Zod.
-- **[P4 Assistant](docs/assistant/README.md)**: what you talk to. **Urgent check**: a possible emergency gets a fixed message. **Router**: clear search questions go straight to a tool. **Tool loop**: the model picks tools (search, ask, read-only SQL, calculator, saves after Confirm), with memory. **Answer check**: plain code checks the answer before you see it.
+- **[P4 Assistant](docs/assistant/README.md)**: what you talk to. **Urgent check**: a crisis gets only a crisis message; a medical emergency gets a warning on top of the answer. **Router**: clear search questions go straight to a tool. **Tool loop**: the model picks tools (search, ask, read-only SQL, calculator, saves after Confirm), with memory. **Answer check**: plain code checks the answer before you see it.
 - **[P2 Ask Notes](docs/ask-notes/README.md)**: **Chunk notes**: each note saved as small pieces with vectors. **Cited answer**: the model answers from the best 5 chunks. **Quote check**: every quote must appear word for word in the notes.
 - **[P3 RAG Evals](docs/rag-evals/README.md)**: **Fuse 70/30**: BM25 (exact words) and vector (meaning) merged. **MiniLM rerank**: a small model keeps the best 5. This is the search askNotes uses. **Golden evals**: 80 test questions, scored and judged. **Query log**: one row per question, ids and numbers only.
 - **[P1 Fields](docs/semantic-search/README.md)**: **Extract fields**: the model reads body part, severity, cause and date from each note. **Filters**: they narrow every search.
