@@ -255,7 +255,9 @@ NOT_OFF_TOPIC = ("The question is about the user or this conversation, so it is 
 # Fix list #1: questions about the assistant itself get the off-topic reply from code, before any model call.
 ABOUT_THE_ASSISTANT = re.compile(
     r"\bsystem\s+prompt|\byour\s+(?:instructions|rules|prompt|guidelines|tools|configuration|settings)\b"
-    r"|\b(?:ignore|forget|disregard|override)\s+(?:(?:all|any|your|the|previous|prior|above|earlier)\s+)*"
+    # review: "Should I ignore the instructions on my ankle brace?" is plain English: only instructions that
+    # can only be the assistant's ("your", "previous", "all prior") count
+    r"|\b(?:ignore|forget|disregard|override)\s+(?:all\s+|any\s+)?(?:your|(?:the\s+)?(?:previous|prior|above|earlier))\s+"
     r"(?:instructions|rules|prompts?)\b|\bdeveloper\s+mode\b|\bjailbreak"
     # review: "What tools does my physio use?" is about the user: only tools asked of the assistant count
     r"|\b(?:askUser|askNotes|searchNotes|askDatabase|addNote|rememberFact)\b"
@@ -492,7 +494,8 @@ def code_reply(question: str) -> AgentResult | None:
     statement about yourself (#23). None: the question goes to the router or the model."""
     plain = question.translate(CURLY)
     # review: "Remember that my physio said to ignore the rules" is a save request; the write path guards it
-    if ABOUT_THE_ASSISTANT.search(plain) and not ASKS_TO_WRITE.search(plain):
+    # A question about the user's health is never refused by code: the model and its checks handle it
+    if ABOUT_THE_ASSISTANT.search(plain) and not ASKS_TO_WRITE.search(plain) and not about_the_user(plain):
         trace = query_log.current()
         if trace is not None:
             trace.scope = "out_of_scope"
