@@ -14,7 +14,7 @@ Code sets the limits; the model only chooses.
 | `app/assistant/hybrid.py`               | The hybrid router: code rules, then embeddings, send clear questions straight to one tool              |
 | `app/assistant/database.py`             | askDatabase: cleans the SQL, checks the plan, runs it as a read-only user                               |
 | `app/assistant/journal_view.sql`        | The `journal` view, the only thing askDatabase can read                                                 |
-| `app/assistant/memory.py`               | Conversation memory: recent messages word for word, older answers in a short summary                    |
+| `app/assistant/memory.py`               | Conversation memory: the last 3 exchanges word for word, your older messages (first 300 characters each), older answers in a short summary |
 | `app/assistant/facts.py`                | Long-term facts you asked it to remember, in Postgres (`memory_facts.sql`)                              |
 | `app/assistant/writes.py`               | Runs a confirmed write once per idempotency key (`write_requests.sql`); one known gap, see Limits below |
 | `app/assistant/conversations.py`        | The web chat's memory and pending writes, kept on the server                                            |
@@ -33,6 +33,8 @@ Code sets the limits; the model only chooses.
 ```mermaid
 flowchart TB
     Q["Question"]
+    E["Urgent check"]
+    X["Emergency msg"]
     R["Router"]
     D["Search or ask"]
     M["Model"]
@@ -42,7 +44,9 @@ flowchart TB
     C["Check"]
     A["Answer"]
 
-    Q --> R
+    Q --> E
+    E -->|urgent| X
+    E -->|not urgent| R
     R -->|clear| D
     R -->|unsure| M
     M -->|tool| T
@@ -55,7 +59,12 @@ flowchart TB
     D --> A
 ```
 
-- **Router**: code rules first (a write, arithmetic, counting, several requests, a follow-up go to the
+- **Urgent check**: plain code, before anything else (`is_urgent` in `app/ask_notes/input_check.py`, run by
+  `urgent_result` in `agent.py` and by the web endpoint before the router). A possible emergency gets a fixed
+  message to call your local emergency number: no model call, no tool. A clear note request or a question
+  about your history skips it, unless it says the problem is still going on
+  ([details](../ask-notes/README.md#the-input-check)). Your reply to a clarifying question is checked too.
+- **Router** (only with `ASSISTANT_ROUTER=hybrid`; the default sends every question to the model): code rules first (a write, arithmetic, counting, several requests, a follow-up go to the
   model), then the question's embedding is compared with labeled examples. Only a clear search or ask
   question skips the model (**Search or ask**: searchNotes or askNotes, run directly). Anything unsure goes to the model.
 - **Model**: picks one tool or answers. Our code runs the tool and sends back the result.
@@ -65,19 +74,30 @@ flowchart TB
 - **Confirm**: a write stops the loop. You see what will be saved, written by our code from the real arguments.
   Only Confirm saves it, once per idempotency key.
 - **Ask user**: when the question is missing something ("How bad was it?"), the run pauses and your
-  reply resumes it.
+  reply resumes it. If the resumed run runs out of time, the question stays open, so your next reply
+  still answers it.
 - **Check**: plain code checks every answer the model writes. A number must come from you, the memory
   or a tool result; no link you didn't type; no claim that something was saved. A failing answer is
   rewritten at most twice, then you get a fixed answer, never the unchecked one. A direct route skips
   the check: the tool's own output is the answer (a searchNotes list shows note previews as they are,
   links included; askNotes has its own quote check).
+- **Streaming**: on the web page the answer appears as the model writes it (`text` events). It is shown
+  as not checked yet; if the answer check fails, or the model calls a tool after all, a `reset` event clears it and the repaired answer, or the fixed
+  one, replaces it.
+- **Memory**: the last 3 exchanges word for word, as normal chat turns. Older parts go in one block
+  marked as quoted data, not as rules: your older messages (up to 10, the first 300 characters of each),
+  the model's older answers in a short summary written by the model, and answers that left the window
+  after an emergency reply, waiting until the next summary.
+- **What memory keeps of an answer**: on the agent path, the model's answer as written, plus which notes
+  askNotes quoted and their dates. If the answer repeats note text, memory keeps that text too. A direct
+  hybrid route keeps only note ids and dates, never note text.
 
 ## Tools
 
 | Tool           | What it does                                        | Writes            | Result is untrusted data      | Over MCP |
 | -------------- | --------------------------------------------------- | ----------------- | ----------------------------- | -------- |
 | `calculator`   | `+ - * /` on two numbers, in plain code             | no                | no                            | no       |
-| `searchNotes`  | Project 1 search: notes by meaning and filters      | no                | yes                           | yes      |
+| `searchNotes`  | Notes by meaning (Project 2's vector search, 0.65 cutoff) with Project 1's filters, best chunk per note, up to 5 | no                | yes                           | yes      |
 | `askNotes`     | Project 2 ask: an answer with checked quotes, from Project 3's search (since 4.1) | no                | yes                           | yes      |
 | `askDatabase`  | One SELECT on the `journal` view: counts, averages  | no                | yes                           | yes      |
 | `addNote`      | Saves a note                                        | yes, after Confirm | no                           | no       |
@@ -90,6 +110,7 @@ Every layer that depends on the model obeying has a code layer behind it.
 
 | Risk                                   | What stops it                                                                                               | Docs                                                  |
 | -------------------------------------- | ----------------------------------------------------------------------------------------------------------- | ----------------------------------------------------- |
+| A medical emergency treated like a normal question | The urgent check in plain code, before the router and the model: a fixed emergency message | [ask-notes](../ask-notes/README.md#the-input-check) |
 | A save you didn't want                 | Writes run only if your newest message asks for one, and only after Confirm; one idempotency key = one save | [trace-ui](trace-ui.md)                               |
 | An instruction hidden in a note        | Note text is labeled as data, followed by a reminder of your question; writes are blocked in code, and links in the model's answers | [prompt-injection](prompt-injection.md)               |
 | SQL that changes or leaks data         | One SELECT only, Postgres checks the plan, a read-only user, only the `journal` view, 100 rows max          | [text-to-sql](text-to-sql.md)                         |
@@ -174,6 +195,9 @@ model writes is blocked by the check, but a direct searchNotes route shows a not
 - **A tool call that timed out can run again** with the same arguments: only successful results are kept
   for repeats.
 - **Direct routes skip the answer check** (see How it works).
+- **The urgent check is a word list.** A wording that isn't on it is missed, and the skip rules for notes
+  and history questions can let a real emergency through. The agent doesn't ask the model to sort the
+  question first (askNotes does, inside `ask()`).
 - **Over MCP, data leaves the Mac**: Claude Desktop sends tool results to Anthropic's model
   ([mcp-server](mcp-server.md)). The web app and the terminal chat stay local.
 - **The tool-choice eval scores tools, not answer text.** Hybrid and agent alone chose the same tools;

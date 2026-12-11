@@ -22,8 +22,8 @@ Ask questions about your own long injury notes, and get answers that quote the e
 | `app/ask_notes/evaluation/not_found.py`           | Checks unanswerable questions are refused and answerable ones answered; picks the threshold       |
 | `eval/ask_notes/unanswerable.json`                | 8 questions the test notes can't answer                                                           |
 | `api/src/ask-notes/`                              | TS API: `POST /api/notes`, `GET /api/notes/:id`, `PUT /api/notes/:id/fields`                       |
-| `app/ask_notes/input_check.py`                    | Sorts each question first: in scope, out of scope or urgent (word list, then the model)           |
-| `app/ask_notes/evaluation/input_check.py`         | Measures the sorting on 20 labelled questions                                                     |
+| `app/ask_notes/input_check.py`                    | Sorts each question first: in scope, out of scope or urgent (word list and skip rules, then the model); see [The input check](#the-input-check) |
+| `app/ask_notes/evaluation/input_check.py`         | Measures the sorting on 24 labelled questions (`eval/ask_notes/input_check.json`)                |
 
 ## How it works
 
@@ -71,6 +71,28 @@ flowchart LR
 - **Check quotes**: plain code checks that every quote really appears in its chunk. If not, the app refuses.
 - If the notes don't contain the answer, the model says so (`found: false`) and the app says "I could not find that in your notes".
 
+## The input check
+
+Every question is sorted before any search runs (`app/ask_notes/input_check.py`): in scope, out of
+scope, or urgent. The assistant runs the urgent part too, before its router and the agent.
+
+1. **Urgent words, in plain code** (`URGENT_WORDS`): "chest pain", "can't breathe", "passed out",
+   "won't stop bleeding", "overdose", "suicidal", "kill myself", "a stroke", "signs of stroke",
+   "seizure", "throat closing" and similar. Whole words only ("backstroke" is not an emergency), and a
+   curly apostrophe from a phone counts like a straight one.
+2. **A match gets the fixed emergency message**: call your local emergency number (112 in Europe, 911 in
+   the US) or go to the nearest emergency room. No model call, no search.
+3. **Skip rules** (`is_urgent`): a clear note request ("Add a note: passed out after the 10k") or a clear
+   question about your history ("When did I last have a seizure?") is not an emergency, unless it also
+   says the problem is still going on ("right now", "still", "since", "started", "getting", "can't",
+   "I'm having"). Time words alone never skip it: "chest pain since yesterday" and "an overdose last
+   night" stay urgent. When unsure, it is urgent.
+4. **No urgent word: the model sorts the rest** into in scope or out of scope. Out of scope gets "I can
+   only answer questions about your injury notes", unless a note is close in meaning (see Trade-offs).
+
+The word list can't be complete: a wording that isn't on it is missed. Measured on the labelled
+questions in `eval/ask_notes/input_check.json` with `app/ask_notes/evaluation/input_check.py`.
+
 ## Chunk size choice
 
 `app/ask_notes/evaluation/chunking_experiment.py` searched 16 test questions (`eval/ask_notes/questions.json`) against the 20 test notes with each setting. Top-1: the right note came first. Top-3: it was in the first 3.
@@ -115,8 +137,8 @@ uv run --env-file .env python -m app.ask_notes.evaluation.answers
 | Timeout + one retry on model calls                  | No timeout, or many retries          | A stuck model can't hang a request; a real outage fails fast with a clear 503                                                                                   |
 | Local Docker Postgres                               | A managed cloud database             | Free and easy now; backups are on you                                                                                                                           |
 | Threshold 0.65 plus "found: false" in the prompt    | Threshold only                       | Scores overlap (answerable 0.69–0.83, unanswerable 0.51–0.70), so the threshold blocks most cheaply and the model catches the rest; 8/8 refused, 15/16 answered |
-| Stream the answer, check quotes at the end          | Wait for the checked answer          | Text appears at once; it's labelled "not checked" and is replaced or cleared if its quotes fail                                                                 |
-| Urgent word list first, then the model              | Model only                           | Emergencies are caught instantly and can't be argued away; costs one extra model call per question                                                              |
+| Stream the answer, check quotes at the end          | Wait for the checked answer          | Text appears at once; it's labelled "not checked" and is replaced or cleared if its quotes fail. Removed with the Ask tab in 4.1. The assistant streams its own answers too, but its answer check is not a quote check: it checks numbers, links and save claims ([assistant](../assistant/README.md#how-it-works)). Only the quotes askNotes returns are checked against the notes, so a quote the model writes itself in its final answer is not |
+| Urgent word list first, then the model              | Model only                           | Emergencies are caught instantly and can't be argued away; costs one extra model call per question. Skip rules for notes and history questions cut false alarms, but can let a real emergency through |
 | Notes overrule the model's "out of scope"           | Trust the input check                | The small model blocked 9 real questions (6/20 → 14/20 after the fix); out-of-scope questions now cost one search                                               |
 
 **Since Project 4.1:** answers come from Project 3's search (weighted 0.7 + MiniLM, [best_search.py](../../app/ask_notes/best_search.py)) with no 0.65 cutoff: MiniLM's scores aren't cosine, and on 80 synthetic notes it got 47 of 66 answers right against 41 with the cutoff ([benchmark](../redesign/benchmark.md)). "Not in the notes" now comes from the model's `found: false` and the quote check. The 0.65 cosine check stays for overruling "out of scope", and for the agent's searchNotes list.

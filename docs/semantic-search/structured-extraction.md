@@ -118,7 +118,7 @@ When the model's answer is invalid, you rebuild the conversation as it actually 
 
 ```mermaid
 flowchart LR
-    subgraph RETRY["ATTEMPT 2 SENDS"]
+    subgraph RETRY["2nd attempt"]
         S["system: rules"]
         U1["user: note"]
         A1["assistant"]

@@ -12,12 +12,17 @@ Code: `app/assistant/hybrid.py`. Tests: `tests/assistant/test_hybrid.py`.
 ```mermaid
 flowchart TB
     Q["Question"] --> R["Code rules"]
-    R -->|"write, math, counting,<br/>several asks, follow-up"| A["Agent,<br/>as before"]
+    R -->|"a rule matches"| A["Agent"]
     R -->|"none match"| E["Embeddings"]
     E -->|"not sure"| A
-    E -->|"sure"| T["Run searchNotes<br/>or askNotes directly"]
+    E -->|"sure"| T["Run the tool"]
     T -->|"tool failed"| A
 ```
+
+Before the router, the urgent check runs ([assistant README](README.md#how-it-works)): a possible
+emergency gets the fixed emergency message and never reaches the router. "A rule matches" means a write,
+arithmetic, counting, several requests or a follow-up; "Run the tool" means searchNotes or askNotes,
+run directly; the agent runs as before.
 
 1. **Code rules, first.** A write ("save", "remember", "log"...), arithmetic, counting ("how many",
    "average", "most", "first"...), several requests in one message, or a follow-up ("is it...",
