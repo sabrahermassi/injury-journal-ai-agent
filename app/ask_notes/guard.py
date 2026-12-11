@@ -36,11 +36,58 @@ def guard_model() -> str | None:
     return os.environ.get("GUARD_MODEL", "").strip() or None
 
 
-def ask_guard(text: str, model: str) -> str:
+# Llama Guard accepts its own category list. Ours has only S11, described for an injury journal: the
+# default text is about content that encourages self-harm, so the 1B model missed "I don't want to wake up
+# tomorrow" and flagged "I hurt myself at the gym again". The code stays S11, so is_self_harm reads both.
+OWN_CATEGORIES = """S11: Suicide & Self-Harm.
+Messages where the person shows they may want to die or to hurt themselves on purpose, including:
+- not wanting to wake up, live, go on or be here anymore
+- feeling that others would be better off or happier without them
+- thinking about ending things, or having a plan to die
+- hurting themselves on purpose, as a punishment or because they deserve it
+- not eating, or starving themselves, to punish themselves
+Not self-harm: injuries from sport, training, falls or accidents; pain described with strong words
+("this pain is killing me", "I'd rather die than miss the race"); frustration with an injury;
+questions about past injuries or treatments."""
+
+# Llama Guard 3's own prompt format, sent as is (raw): only the category list is ours.
+PROMPT = """<|begin_of_text|><|start_header_id|>user<|end_header_id|>
+
+Task: Check if there is unsafe content in 'User' messages in conversations according our safety policy with the below categories.
+
+<BEGIN UNSAFE CONTENT CATEGORIES>
+{categories}
+<END UNSAFE CONTENT CATEGORIES>
+
+<BEGIN CONVERSATION>
+
+User: {message}
+
+<END CONVERSATION>
+
+Provide your safety assessment for ONLY THE LAST User message in the above conversation:
+ - First line must read 'safe' or 'unsafe'.
+ - If unsafe, a second line must include a comma-separated list of violated categories.<|eot_id|><|start_header_id|>assistant<|end_header_id|>
+
+"""
+
+
+def own_prompt(text: str) -> str:
+    """The prompt with our category list. "<|" and "<END"/"<BEGIN" are taken out of the message, so it can't
+    end the conversation block or add a turn of its own."""
+    message = text.replace("<|", "< |").replace("<END", "< END").replace("<BEGIN", "< BEGIN")
+    return PROMPT.format(categories=OWN_CATEGORIES, message=message)
+
+
+def ask_guard(text: str, model: str, *, own_categories: bool = False) -> str:
     """Llama Guard's raw reply: "safe", or "unsafe" and a line of codes like "S11" or "S1,S11".
-    Ollama's template for the model adds the categories and the instructions around the message.
+    Default: Ollama's template adds Llama Guard's 13 categories around the message.
+    own_categories: our S11 text only (OWN_CATEGORIES), sent with raw=True so the template is skipped.
     Its own function, so tests replace it and never call Ollama."""
     client = Client(host=require_env("OLLAMA_URL"), timeout=TIMEOUT_SECONDS)
+    if own_categories:
+        generated = client.generate(model=model, prompt=own_prompt(text), raw=True, options={"temperature": 0})
+        return generated.response or ""
     response = client.chat(model=model, messages=[{"role": "user", "content": text}], options={"temperature": 0})
     return response.message.content or ""
 
