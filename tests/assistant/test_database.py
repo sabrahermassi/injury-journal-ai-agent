@@ -213,6 +213,10 @@ def test_empty_values_sort_last(sql: str, expected: str) -> None:
     (QueryResult("SELECT count(*) FROM journal WHERE body_part ILIKE '%knee%'", ["count"], [(4,)], False),
      "4 notes about knee."),
     (QueryResult("SELECT count(*) FROM journal", ["count"], [(1,)], False), "1 note."),
+    # UI test: run_query returns every cell as text, and this showed "Count: 3"
+    (QueryResult("SELECT COUNT(*) FROM journal WHERE body_part ILIKE '%ankle%'", ["count"], [("3",)], False),
+     "3 notes about ankle."),
+    (QueryResult("SELECT count(*) FROM journal", ["count"], [("1",)], False), "1 note."),
     (QueryResult("SELECT note_date FROM journal WHERE injury ILIKE '%seizure%' LIMIT 1", ["note_date"], [], False),
      "No notes about seizure."),
     (QueryResult("SELECT note_date FROM journal WHERE severity > 9", ["note_date"], [], False),

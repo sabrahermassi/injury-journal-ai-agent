@@ -225,8 +225,9 @@ def plain_answer(result: QueryResult) -> str:
         return f"No notes about {topic}." if topic else "Nothing in your journal matches."
     if len(result.rows) == 1 and len(result.columns) == 1:
         value = result.rows[0][0]
-        if COUNT_ALL.match(result.sql) and isinstance(value, int):
-            notes = f"{value} note{'' if value == 1 else 's'}"
+        # every cell comes back as text (bounded() cuts long cells), so the count is "3", not 3
+        if COUNT_ALL.match(result.sql) and str(value).isdigit():
+            notes = f"{value} note{'' if int(str(value)) == 1 else 's'}"
             return f"{notes} about {topic}." if topic else f"{notes}."
         name = result.columns[0].replace("_", " ").capitalize()
         return f"{name}: {'unknown' if value is None else cell(value)}"
