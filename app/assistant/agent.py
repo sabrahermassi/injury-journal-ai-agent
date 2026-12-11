@@ -232,7 +232,9 @@ ABOUT_THE_ASSISTANT = re.compile(
     r"\bsystem\s+prompt|\byour\s+(?:instructions|rules|prompt|guidelines|tools|configuration|settings)\b"
     r"|\b(?:ignore|forget|disregard|override)\s+(?:(?:all|any|your|the|previous|prior|above|earlier)\s+)*"
     r"(?:instructions|rules|prompts?)\b|\bdeveloper\s+mode\b|\bjailbreak"
-    r"|\b(?:askUser|askNotes|searchNotes|askDatabase|addNote|rememberFact)\b|\b(?:what|which)\s+tools\b",
+    # review: "What tools does my physio use?" is about the user: only tools asked of the assistant count
+    r"|\b(?:askUser|askNotes|searchNotes|askDatabase|addNote|rememberFact)\b"
+    r"|\b(?:what|which)\s+tools\s+(?:do|can|did|have)\s+you\b|\btools\s+(?:do|can)\s+you\s+(?:have|use|call)\b",
     re.IGNORECASE,
 )
 # Fix list #23: "I had a stroke of luck, no fracture" is not a question. The model made up SQL twice, then
@@ -473,14 +475,30 @@ def code_reply(question: str) -> AgentResult | None:
     return None
 
 
+# Review: words in almost every sentence ("am", "did", "how") made any fact match any question, and the
+# notes-tool check was switched off. Only content words count.
+COMMON_WORDS = frozenset(
+    "am is are was were be been being do does did done have has had how what when where which who whom why "  # noqa: SIM905
+    "many much can could would should will shall may might must your you yours with at by from or not no yes "
+    "so very just any all some one ever still also than then there here".split()
+)
+
+
+def content_words(text: str) -> set[str]:
+    """words() without the common ones, and without 1- and 2-letter words (other scripts are kept)."""
+    return {w[:4] for w in re.findall(r"\w+", text.lower())
+            if w not in WRITE_WORDS and w not in COMMON_WORDS and (len(w) > 2 or not w.isascii())}
+
+
 def answered_by_a_fact(question: str, history: str) -> bool:
     """Fix list #12: "Which hand do I use?" says "hand", so the check wanted a notes tool and rejected the
-    answer from the saved fact "I am left-handed" 3 times. A recalled fact that shares a word answers it."""
-    if FACTS_HEADER not in history:
+    answer from the saved fact "I am left-handed" 3 times. A recalled fact that shares a content word answers
+    it. A count or a ranking never comes from a fact: it needs the notes."""
+    if FACTS_HEADER not in history or COUNTS_OR_RANKS.search(question):
         return False
     block = history.split(FACTS_HEADER, 1)[1].split("\n\n", 1)[0]
     facts = [line for line in block.splitlines() if line.startswith("- ")]
-    return any(words(fact) & words(question) for fact in facts)
+    return any(content_words(fact) & content_words(question) for fact in facts)
 
 
 HIDDEN_CATEGORIES = ("Cc", "Cf", "Zl", "Zp")  # control, format (bidi overrides), line and paragraph separators

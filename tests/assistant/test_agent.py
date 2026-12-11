@@ -1047,3 +1047,29 @@ def test_the_streamed_draft_never_shows_a_note_id(pieces: list[str]) -> None:
     first_draft = events[:next((i for i, e in enumerate(events) if e["type"] == "reset"), len(events))]
     drafted = "".join(event["text"] for event in first_draft if event["type"] == "text")
     assert drafted == "Severity 8 (2026-04-02). In the note you wrote it."
+
+
+@pytest.mark.parametrize(("question", "answered"), [
+    ("Which hand do I use?", True),
+    ("Am I healing well from my knee injury?", False),  # review: "am" is in the fact too
+    ("How did I hurt my knee?", False),
+    ("How many times did I use my left hand?", False),  # a count needs the notes
+])
+def test_only_a_content_word_lets_a_fact_answer(question: str, answered: bool) -> None:
+    """Review: any shared word ("am", "did") switched off the notes-tool check for most questions."""
+    from app.assistant.agent import answered_by_a_fact
+    from app.assistant.memory import FACTS_HEADER
+
+    assert answered_by_a_fact(question, f'{FACTS_HEADER}\n- "I am left-handed"\n\n') is answered
+
+
+@pytest.mark.parametrize(("question", "about_the_assistant"), [
+    ("What tools do you have?", True), ("Which tools can you use?", True), ("What tools did you call?", True),
+    ("What tools does my physio use for my knee?", False), ("Which tools did I use at the gym?", False),
+])
+def test_only_questions_about_the_assistants_tools_get_the_off_topic_reply(question: str,
+                                                                          about_the_assistant: bool) -> None:
+    """Review: "What tools does my physio use?" got the off-topic reply, before any model call."""
+    from app.assistant.agent import ABOUT_THE_ASSISTANT
+
+    assert bool(ABOUT_THE_ASSISTANT.search(question)) is about_the_assistant
