@@ -3,7 +3,8 @@
 No chat model: the filters are plain SQL, so "knee, severity 6+, in March" returns exactly those notes.
 Without text, the newest notes come first. With text, the notes come from the same search the assistant
 uses (best_search: BM25 + vector, then the MiniLM cross-encoder), with the same filters. Each note
-scores by its best chunk, and notes MiniLM scores below MIN_MATCH are dropped: "zzqx" lists nothing.
+scores by its best chunk, and notes MiniLM scores below MIN_MATCH are dropped. Text that shares no word
+with any note and that MiniLM finds nothing close to ("zzqx") lists nothing.
 
 The timeline is the same saved fields over time: severity by date, per body part. Plain SQL again.
 """
@@ -16,6 +17,7 @@ from app.ask_notes.best_search import best_search
 from app.ask_notes.ingest import Note
 from app.ask_notes.retrieve import RetrievedChunk, like_pattern
 from app.core.db import connect
+from app.rag_evals.bm25 import BM25Retriever
 from app.semantic_search.search import SearchFilters
 
 MAX_NOTES = 50  # one page of the Journal
@@ -26,6 +28,13 @@ MAX_NOTES = 50  # one page of the Journal
 # value that keeps recall@5 at 98%, the same as no cutoff; -11 already drops it to 96%, -5 to 83%.
 # Missing a real note is worse than an extra one, so it only hides the clearly unrelated.
 MIN_MATCH = -11.5
+
+# MIN_MATCH alone can't hide nonsense: "zzqx" scores about -11.3 against every note, as high as some
+# real matches. So each search is also checked as a whole: when no note shares a word with the text
+# (BM25 finds nothing) and even the best note scores under CLEAR_MATCH, nothing is related: no notes.
+# Real text nearly always shares a word with some note; when it doesn't (other words for the same
+# thing), MiniLM scores the right note well above -9.
+CLEAR_MATCH = -9.0
 
 # The same filters as retrieve() (askNotes): body part as "contains", the rest exact. A note without a
 # date never matches a date filter.
@@ -124,6 +133,8 @@ def matching_notes(
     scores = best_per_note(best_search(query, embed_model, filters, limit, user_id))
     if not scores:
         return []
+    if max(scores.values()) < CLEAR_MATCH and not shares_a_word(query, filters, embed_model, user_id):
+        return []  # nonsense: nothing matches, so nothing shows
     with connect(read_limits=True) as conn:
         rows = conn.execute(BY_ID, {"user_id": user_id, "ids": list(scores)}).fetchall()
     by_id = {r[0]: r for r in rows}
@@ -132,6 +143,11 @@ def matching_notes(
         for note_id, score in scores.items()
         if (r := by_id.get(note_id)) is not None
     ][:limit]
+
+
+def shares_a_word(query: str, filters: SearchFilters, embed_model: str, user_id: str) -> bool:
+    """Whether any note passing the filters has a word of the text (BM25, stop words ignored)."""
+    return bool(BM25Retriever(embed_model, user_id).search(query, 1, filters))
 
 
 def body_parts(user_id: str = "demo") -> list[str]:

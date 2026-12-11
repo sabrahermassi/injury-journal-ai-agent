@@ -33,7 +33,12 @@ old JSON file (`data/semantic_search/notes.json`) instead of the notes the assis
   (−11.5) doesn't show, so "zzqx" says "No notes match this search." The value comes from the golden set:
   the highest cutoff that keeps recall@5 at 98%, the same as no cutoff (−11 gives 96%, −5 gives 83%). It
   is low on purpose: missing a real note is worse than showing an extra one, so only clearly unrelated
-  notes go. Check it again after changing the search:
+  notes go.
+- **Nonsense shows nothing**: −11.5 alone can't hide it ("zzqx" scores about −11.3 against every note),
+  so each search is also checked as a whole. When no note shares a word with the text (BM25 finds
+  nothing) and even the best note scores under `CLEAR_MATCH` (−9), the page says "No notes match this
+  search." Real text nearly always shares a word with a note; when it uses other words, MiniLM scores
+  the right note well above −9. Check the cutoff again after changing the search:
   `uv run --env-file .env python -m app.rag_evals.threshold --mode weighted-0.7+minilm --thresholds -100 -12 -11.5 -11 -10 -9 -5`
 - The first text search after a restart loads MiniLM (a few seconds).
 - **One user**: every query filters on `user_id`, like the rest of the app.
