@@ -11,7 +11,7 @@ assistant uses.
 | `app/journal/notes.py`          | The two SQL queries (newest first, or by meaning) and the body part list    |
 | `app/journal/router.py`         | Endpoints `POST /journal` and `GET /journal/body-parts`                     |
 | `api/src/journal/`              | TS API: `POST /api/journal`, `GET /api/journal/body-parts`, Zod schemas     |
-| `web/src/journal/`              | The Journal page                                                            |
+| `web/src/journal/`              | The Journal page; `AddNote.tsx` adds a note and confirms its fields         |
 | `tests/journal/`                | Its tests (`test_notes.py` needs Postgres running)                          |
 
 ## How it works
@@ -27,6 +27,19 @@ assistant uses.
 - **Limits**: 50 notes per page; text up to 1,000 characters; Zod checks every request before Python.
 - Note text goes to the user's own page only, never to the logs.
 
+## Adding a note
+
+- **Save**: the box on top sends the text to `POST /api/notes` → Python `POST /notes`, the same ingest as
+  before. The language model reads the body part, severity and date. Saving the same text twice keeps one
+  note, and the page says "already saved".
+- **Confirm or fix**: the page then shows the fields it read. "Looks right" closes them; "Save fixes" sends
+  all three to `PUT /api/notes/:id/fields` → Python `PUT /notes/{id}/fields`. An empty field means unknown
+  (null). A wrong field would otherwise end up silently in the filters, counts and timeline.
+- **Checks** (Zod, then Python again): body part up to 100 characters, no NUL; severity a whole number 1–10;
+  a real date; all three keys sent, no others. A note that isn't yours is a 404. The fix is an `UPDATE` with
+  parameters, on `id` and `user_id`, and the log keeps the note id only.
+- After saving or fixing, the list and the body part dropdown reload.
+
 ## Decisions
 
 | Choice                               | Instead of                     | Trade-off                                                                 |
@@ -34,7 +47,3 @@ assistant uses.
 | Plain SQL filters                    | The agent's searchNotes        | Exact and instant; you set the filters yourself instead of typing a sentence |
 | Vector ranking, no cutoff            | Project 3's search with MiniLM | Fast and every filtered note shows; less precise order than the reranker  |
 | Best chunk per note                  | Whole-note vectors             | A long note ranks by its most relevant part                               |
-
-## Next
-
-- Add a note on the Journal and confirm or fix the fields the model extracted.

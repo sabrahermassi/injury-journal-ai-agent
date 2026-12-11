@@ -128,3 +128,53 @@ button:disabled {
   margin: 0;
   font-size: 14px;
 }
+
+.add-note {
+  margin-bottom: 24px;
+}
+
+.add-note h2 {
+  margin: 0 0 8px;
+  font-size: 18px;
+}
+
+.add-note form {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 8px;
+}
+
+.add-note textarea {
+  width: 100%;
+  box-sizing: border-box;
+  font: inherit;
+  color: inherit;
+  background: var(--card);
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  padding: 8px 12px;
+  resize: vertical;
+}
+
+.confirm {
+  margin-top: 12px;
+  background: var(--card);
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  padding: 16px;
+}
+
+.confirm p {
+  margin: 0;
+}
+
+.confirm-buttons {
+  display: flex;
+  gap: 8px;
+  margin-top: 16px;
+}
+
+.saved-message {
+  color: var(--muted);
+}
