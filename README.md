@@ -36,12 +36,27 @@ flowchart TB
     end
 
     subgraph P3["P3 RAG Evals"]
-        P3L["Query log"]
         P3G["Golden set"]
-        P3B["Fuse + rerank"]
-        P3D["Scores + judge"]
-        P3G --> P3B
-        P3B --> P3D
+        subgraph FUSE["Fuse 70/30"]
+            P3K["BM25"]
+            P3V["Vector"]
+        end
+        subgraph RERANK["Rerank"]
+            P3M["MiniLM model"]
+        end
+        subgraph SCORES["Scores"]
+            P3H["Hit rate@5"]
+            P3R["MRR"]
+            P3C["Recall"]
+        end
+        subgraph JUDGE["Judge"]
+            P3J["LLM judge"]
+        end
+        P3L["Query log"]
+        P3G --> FUSE
+        FUSE --> RERANK
+        RERANK --> SCORES
+        RERANK --> JUDGE
     end
 
     subgraph P1["P1 Fields"]
@@ -49,8 +64,12 @@ flowchart TB
         P1F["Filters"]
     end
 
+    subgraph OL["Ollama"]
+        OQ["qwen2.5:3b"]
+        OE["nomic-embed"]
+    end
+
     J["Journal"]
-    OL["Ollama"]
     DB["Postgres"]
     CD["Claude Desktop"]
 
@@ -60,13 +79,17 @@ flowchart TB
     CD --> P4M
     P4R -->|clear| P2
     P4A -->|tools| P2
-    P3B -->|askNotes| P2D
+    RERANK -->|askNotes| P2D
     P2C -->|searchNotes| P4A
     P1A --> P2A
     P1F --> P2C
     P4 -->|one row| P3L
+    P4A --> OQ
+    P2D --> OQ
+    P1A --> OQ
+    P3J --> OQ
+    P2A -->|vectors| OE
     J --> DB
-    P2 --> OL
     P2 --> DB
     P4 --> DB
 ```
@@ -77,9 +100,9 @@ flowchart TB
 - **MCP server**: Claude Desktop can use the three read tools on your Mac. It can't save anything. Its results, note quotes included, go to Anthropic's model; the web app stays local.
 - **P2 Ask Notes** stores notes as chunks with vectors in Postgres. askNotes answers with quotes checked word for word, from **P3's search** (weighted fusion of BM25 and vector, then a MiniLM reranker, [best_search.py](app/ask_notes/best_search.py)). searchNotes lists notes from P2's vector search with a 0.65 cutoff. The Ask tab, `/ask` and `/ask/stream` are gone since Project 4.1.
 - **P1 Fields**: the language model extracts body part, severity, cause and date when a note is saved, and P1's filters narrow every search. P1's own search page and JSON notes file are no longer used by the app.
-- **P3 RAG Evals** measured P2's retrieval on 80 golden questions and chose the search askNotes uses (99% hit rate vs 90% for vector). Every assistant question writes one row to P3's query log (`feature = 'agent'`, ids and numbers only); a failed log write drops the row, never the answer.
+- **P3 RAG Evals** measured P2's retrieval on 80 golden questions and chose the search askNotes uses (99% hit rate vs 90% for vector). **Fuse**: BM25 (exact words) and vector search (meaning) run on the same question, and their scores are merged, 70% vector and 30% BM25, in plain code. **Rerank**: the MiniLM cross-encoder, a small model run locally by sentence-transformers (not Ollama), reads the question with each of the top 20 chunks and keeps the best 5. **Scores**: plain code compares the results with the golden set: hit rate@5, MRR and recall. **Judge**: qwen2.5:3b in Ollama grades generated answers for faithfulness and answer relevance. Scores and the judge run only in the evals, never on real questions. Every assistant question writes one row to P3's query log (`feature = 'agent'`, ids and numbers only); a failed log write drops the row, never the answer.
 - **Journal** (Project 4.1): your Postgres notes with exact filters by body part, severity and dates, newest first or ranked by meaning, plus a pain timeline per body part ([docs/journal](docs/journal/README.md)). It replaced Project 1's Search page.
-- **Ollama** runs the models locally; **Postgres + pgvector** stores notes, chunks, vectors, the query log, saved facts and confirmed writes.
+- **Ollama** runs the models locally: `qwen2.5:3b` writes answers, picks tools, extracts fields and judges answers; `nomic-embed-text` turns notes and questions into vectors; **Postgres + pgvector** stores notes, chunks, vectors, the query log, saved facts and confirmed writes.
 
 ## The projects
 
