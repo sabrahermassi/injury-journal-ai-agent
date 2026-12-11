@@ -24,7 +24,7 @@
 | `faithful`, `answer_relevant` | `true`, `false` | The judge's verdict on a generated answer (from step 10). Eval rows only |
 
 With a local model, tokens and time are the cost. With a cloud model, cost = tokens × the price per token.
-The row doesn't count model calls: the agent's model calls per question are in the trace's `done` event, not in the log.
+The row doesn't count model calls. The agent's model calls per question are in the trace's `done` event only, so a run that ends with an `error` event (a model call failed after an earlier one worked) has no count anywhere.
 
 ## Never logged
 

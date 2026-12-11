@@ -14,7 +14,7 @@ Code sets the limits; the model only chooses.
 | `app/assistant/hybrid.py`               | The hybrid router: code rules, then embeddings, send clear questions straight to one tool              |
 | `app/assistant/database.py`             | askDatabase: cleans the SQL, checks the plan, runs it as a read-only user                               |
 | `app/assistant/journal_view.sql`        | The `journal` view, the only thing askDatabase can read                                                 |
-| `app/assistant/memory.py`               | Conversation memory: the last 3 exchanges word for word, your older messages word for word, older answers in a short summary |
+| `app/assistant/memory.py`               | Conversation memory: the last 3 exchanges word for word, your older messages (first 300 characters each), older answers in a short summary |
 | `app/assistant/facts.py`                | Long-term facts you asked it to remember, in Postgres (`memory_facts.sql`)                              |
 | `app/assistant/writes.py`               | Runs a confirmed write once per idempotency key (`write_requests.sql`); one known gap, see Limits below |
 | `app/assistant/conversations.py`        | The web chat's memory and pending writes, kept on the server                                            |
@@ -82,12 +82,15 @@ flowchart TB
   the check: the tool's own output is the answer (a searchNotes list shows note previews as they are,
   links included; askNotes has its own quote check).
 - **Streaming**: on the web page the answer appears as the model writes it (`text` events). It is shown
-  as not checked yet; if the check fails, or the model calls a tool after all, a `reset` event clears it and the repaired answer, or the fixed
+  as not checked yet; if the answer check fails, or the model calls a tool after all, a `reset` event clears it and the repaired answer, or the fixed
   one, replaces it.
-- **Memory**: the last 3 exchanges word for word; your older messages word for word (up to 10); the
-  model's older answers in a short summary written by the model. Answers that left the window after an
-  emergency reply wait, quoted, until the next summary. After askNotes, memory keeps which notes were
-  quoted and their dates, never their text. All of it goes to the model as quoted data, not as rules.
+- **Memory**: the last 3 exchanges word for word, as normal chat turns. Older parts go in one block
+  marked as quoted data, not as rules: your older messages (up to 10, the first 300 characters of each),
+  the model's older answers in a short summary written by the model, and answers that left the window
+  after an emergency reply, waiting until the next summary.
+- **What memory keeps of an answer**: on the agent path, the model's answer as written, plus which notes
+  askNotes quoted and their dates. If the answer repeats note text, memory keeps that text too. A direct
+  hybrid route keeps only note ids and dates, never note text.
 
 ## Tools
 

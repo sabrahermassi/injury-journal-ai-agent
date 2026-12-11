@@ -1,8 +1,8 @@
 # Journal (Project 4.1)
 
-Two of the web app's three pages (AI Assistant, New entry, Journal), both reading your notes from
-Postgres. **New entry** is where you write a note and check its fields; the **Journal** shows the pain
-timeline and searches your notes with exact filters. They replace Project 1's Search page, which read the
+The web app has three pages: AI Assistant, New entry and Journal. This doc covers two of them, **New
+entry** and **Journal**, both reading your notes from Postgres. New entry is where you write a note and
+check its fields; the Journal shows the pain timeline and searches your notes with filters in plain SQL. They replace Project 1's Search page, which read the
 old JSON file (`data/semantic_search/notes.json`) instead of the notes the assistant uses.
 
 ## Files
@@ -17,16 +17,19 @@ old JSON file (`data/semantic_search/notes.json`) instead of the notes the assis
 
 ## How it works
 
-- **Filters are exact SQL**: body part (contains, any case), minimum severity, From and To dates. No
+- **Filters are plain SQL**: body part matches when it contains the text, any case ("knee" also finds
+  "Right knee"); severity is a minimum (6 includes 7); From and To include both dates. No
   language model guesses them, unlike the assistant's searchNotes, which has no date filter and reads the
   filters from your words. A note without a date never matches a date filter.
-- **Nothing shows until you search.** The page opens with the chart and the filters; press Search.
+- **No notes show until your first search.** The page first opens with the chart and the filters; press
+  Search. The results then stay, also when you leave the Journal and come back, until your next search.
 - **No text**: the newest notes first, notes without a date last.
 - **Text**: the same notes, ranked by meaning. The embedding model (nomic-embed-text) turns the text into a
   vector, and each note scores by its closest chunk. There is no cutoff: a filtered note always shows, a low
   score just puts it lower.
 - **One user**: every query filters on `user_id`, like the rest of the app.
-- **Limits**: 50 notes per search ("(the first 50)" when there are more); 10 rows show at first, **Show
+- **Limits**: 50 notes per search; when a search returns 50, the page says "(the first 50)", even if
+  exactly 50 match; 10 rows show at first, **Show
   more** adds 10; text up to 1,000 characters; Zod checks every request before Python.
 - Note text goes to the user's own page only, never to the logs.
 
@@ -56,7 +59,8 @@ old JSON file (`data/semantic_search/notes.json`) instead of the notes the assis
 
 ## Loading and errors
 
-- While something loads, the page says so ("Searching your notes…", "Loading the timeline…", "Loading your latest notes…"), and the
+- On the first load, the page says so ("Searching your notes…", "Loading the timeline…", "Loading your
+  latest notes…"). A later refresh is silent: the old list or chart stays until the new one arrives. The
   button that started it is disabled, so a double click sends nothing twice.
 - A failed load says what probably went wrong and has a **Try again** button that sends the same request.
   Notes, body parts and the timeline fail separately: one failing never hides the others.
