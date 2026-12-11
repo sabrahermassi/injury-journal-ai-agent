@@ -1,12 +1,7 @@
 import { useEffect, useRef, useState, type FormEvent } from "react";
 import AddNote from "./AddNote";
 import Timeline from "./Timeline";
-import {
-  fetchBodyParts,
-  fetchNotes,
-  type JournalFilters,
-  type JournalNote,
-} from "./api";
+import { fetchBodyParts, fetchNotes, type JournalFilters, type JournalNote } from "./api";
 import "./JournalPage.css";
 
 // Project 4.1: your notes from Postgres, with exact filters (no language model guesses them).
@@ -35,10 +30,7 @@ export default function JournalPage() {
         if (thisRequest === latest.current) setNotes(found);
       })
       .catch(() => {
-        if (thisRequest === latest.current)
-          setNotesError(
-            "Loading the notes failed. Are all 3 services running?",
-          );
+        if (thisRequest === latest.current) setNotesError("Loading the notes failed. Are all 3 services running?");
       })
       .finally(() => {
         if (thisRequest === latest.current) setLoading(false);
@@ -51,11 +43,7 @@ export default function JournalPage() {
         setBodyParts(parts);
         setBodyPartsError("");
       })
-      .catch(() =>
-        setBodyPartsError(
-          'Could not load the body parts, so the dropdown only has "Any".',
-        ),
-      );
+      .catch(() => setBodyPartsError('Could not load the body parts, so the dropdown only has "Any".'));
   }
 
   // When the page opens: fill the dropdown, and show the newest notes.
@@ -92,8 +80,7 @@ export default function JournalPage() {
     <main>
       <h1>Journal</h1>
       <p className="subtitle">
-        Your notes, newest first. Filters are exact; type something to rank the
-        notes by meaning.
+        Your notes, newest first. Filters are exact; type something to rank the notes by meaning.
       </p>
 
       <AddNote onChanged={handleChanged} />
@@ -116,10 +103,7 @@ export default function JournalPage() {
         <div className="filters">
           <label>
             Body part
-            <select
-              value={bodyPart}
-              onChange={(event) => setBodyPart(event.target.value)}
-            >
+            <select value={bodyPart} onChange={(event) => setBodyPart(event.target.value)}>
               <option value="">Any</option>
               {bodyParts.map((part) => (
                 <option key={part} value={part}>
@@ -142,20 +126,12 @@ export default function JournalPage() {
 
           <label>
             From
-            <input
-              type="date"
-              value={dateFrom}
-              onChange={(event) => setDateFrom(event.target.value)}
-            />
+            <input type="date" value={dateFrom} onChange={(event) => setDateFrom(event.target.value)} />
           </label>
 
           <label>
             To
-            <input
-              type="date"
-              value={dateTo}
-              onChange={(event) => setDateTo(event.target.value)}
-            />
+            <input type="date" value={dateTo} onChange={(event) => setDateTo(event.target.value)} />
           </label>
         </div>
       </form>
@@ -163,18 +139,14 @@ export default function JournalPage() {
       {bodyPartsError && <p className="error">{bodyPartsError}</p>}
       {notesError && <p className="error">{notesError}</p>}
 
-      {notes !== null && notes.length === 0 && (
-        <p className="empty">No notes match these filters.</p>
-      )}
+      {notes !== null && notes.length === 0 && <p className="empty">No notes match these filters.</p>}
 
       <ul className="results">
         {notes?.map((note) => (
           <li key={note.id}>
             <div className="result-top">
               <p className="note-text">{note.text}</p>
-              {note.score !== null && (
-                <span className="score">{note.score.toFixed(2)}</span>
-              )}
+              {note.score !== null && <span className="score">{note.score.toFixed(2)}</span>}
             </div>
             <dl className="fields">
               <Field label="Date" value={note.note_date} />
@@ -188,13 +160,7 @@ export default function JournalPage() {
   );
 }
 
-function Field({
-  label,
-  value,
-}: {
-  label: string;
-  value: string | number | null;
-}) {
+function Field({ label, value }: { label: string; value: string | number | null }) {
   return (
     <div>
       <dt>{label}</dt>

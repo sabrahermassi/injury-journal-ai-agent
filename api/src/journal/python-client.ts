@@ -1,11 +1,4 @@
-import {
-  BodyParts,
-  JournalNotes,
-  Timeline,
-  type JournalNote,
-  type JournalRequest,
-  type TimelinePoint,
-} from "./schemas.js";
+import { BodyParts, JournalNotes, Timeline, type JournalNote, type JournalRequest, type TimelinePoint } from "./schemas.js";
 
 const PYTHON_URL = process.env.PYTHON_URL ?? "http://localhost:8000";
 

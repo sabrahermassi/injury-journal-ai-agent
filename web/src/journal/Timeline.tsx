@@ -24,9 +24,7 @@ export default function Timeline({ version }: { version: number }) {
         setPoints(found);
         setError("");
       })
-      .catch(() =>
-        setError("Could not load the timeline. Are all 3 services running?"),
-      );
+      .catch(() => setError("Could not load the timeline. Are all 3 services running?"));
   }, [version]);
 
   if (error) return <p className="error">{error}</p>;
@@ -34,11 +32,8 @@ export default function Timeline({ version }: { version: number }) {
 
   // Body parts, the one with the most notes first.
   const counts = new Map<string, number>();
-  for (const point of points)
-    counts.set(point.body_part, (counts.get(point.body_part) ?? 0) + 1);
-  const parts = [...counts.keys()].sort(
-    (a, b) => counts.get(b)! - counts.get(a)! || a.localeCompare(b),
-  );
+  for (const point of points) counts.set(point.body_part, (counts.get(point.body_part) ?? 0) + 1);
+  const parts = [...counts.keys()].sort((a, b) => counts.get(b)! - counts.get(a)! || a.localeCompare(b));
   const part = counts.has(chosen) ? chosen : (parts[0] ?? "");
   const shown = points.filter((point) => point.body_part === part);
 
@@ -49,10 +44,7 @@ export default function Timeline({ version }: { version: number }) {
         {parts.length > 0 && (
           <label>
             Body part{" "}
-            <select
-              value={part}
-              onChange={(event) => setChosen(event.target.value)}
-            >
+            <select value={part} onChange={(event) => setChosen(event.target.value)}>
               {parts.map((name) => (
                 <option key={name} value={name}>
                   {name} ({counts.get(name)})
@@ -64,9 +56,7 @@ export default function Timeline({ version }: { version: number }) {
       </div>
 
       {shown.length === 0 ? (
-        <p className="empty">
-          No notes with a date, a severity and a body part yet.
-        </p>
+        <p className="empty">No notes with a date, a severity and a body part yet.</p>
       ) : (
         <>
           <Chart points={shown} hovered={hovered} onHover={setHovered} />
@@ -110,9 +100,7 @@ function Chart({
   useEffect(() => {
     const element = box.current;
     if (!element) return;
-    const observer = new ResizeObserver(([entry]) =>
-      setWidth(Math.max(240, entry.contentRect.width)),
-    );
+    const observer = new ResizeObserver(([entry]) => setWidth(Math.max(240, entry.contentRect.width)));
     observer.observe(element);
     return () => observer.disconnect();
   }, []);
@@ -122,48 +110,23 @@ function Chart({
   const last = Math.max(...times);
   const span = Math.max(last - first, DAY); // one day at least, so one note sits in the middle
   const x = (time: number) =>
-    first === last
-      ? (LEFT + width - RIGHT) / 2
-      : LEFT + ((time - first) / span) * (width - LEFT - RIGHT);
-  const y = (severity: number) =>
-    TOP + ((10 - severity) / 10) * (HEIGHT - TOP - BOTTOM);
-  const line = points
-    .map((point, i) => `${x(times[i])},${y(point.severity)}`)
-    .join(" ");
+    first === last ? (LEFT + width - RIGHT) / 2 : LEFT + ((time - first) / span) * (width - LEFT - RIGHT);
+  const y = (severity: number) => TOP + ((10 - severity) / 10) * (HEIGHT - TOP - BOTTOM);
+  const line = points.map((point, i) => `${x(times[i])},${y(point.severity)}`).join(" ");
   const tip = hovered && points.includes(hovered) ? hovered : null;
 
   return (
     <div className="chart" ref={box}>
-      <svg
-        viewBox={`0 0 ${width} ${HEIGHT}`}
-        role="img"
-        aria-label="Severity over time"
-      >
+      <svg viewBox={`0 0 ${width} ${HEIGHT}`} role="img" aria-label="Severity over time">
         {[0, 2, 4, 6, 8, 10].map((level) => (
           <g key={level}>
-            <line
-              className="grid"
-              x1={LEFT}
-              x2={width - RIGHT}
-              y1={y(level)}
-              y2={y(level)}
-            />
-            <text
-              className="axis"
-              x={LEFT - 8}
-              y={y(level) + 4}
-              textAnchor="end"
-            >
+            <line className="grid" x1={LEFT} x2={width - RIGHT} y1={y(level)} y2={y(level)} />
+            <text className="axis" x={LEFT - 8} y={y(level) + 4} textAnchor="end">
               {level}
             </text>
           </g>
         ))}
-        <text
-          className="axis"
-          x={x(first)}
-          y={HEIGHT - 8}
-          textAnchor={first === last ? "middle" : "start"}
-        >
+        <text className="axis" x={x(first)} y={HEIGHT - 8} textAnchor={first === last ? "middle" : "start"}>
           {points[0].note_date}
         </text>
         {first !== last && (
@@ -183,12 +146,7 @@ function Chart({
         <polyline className="series" points={line} />
         {points.map((point, i) => (
           <g key={point.note_id}>
-            <circle
-              className={point === tip ? "dot active" : "dot"}
-              cx={x(times[i])}
-              cy={y(point.severity)}
-              r={5}
-            />
+            <circle className={point === tip ? "dot active" : "dot"} cx={x(times[i])} cy={y(point.severity)} r={5} />
             {/* a bigger, invisible target: easier to hover than the dot */}
             <circle
               className="hit"

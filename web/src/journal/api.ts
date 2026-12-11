@@ -23,10 +23,7 @@ export async function fetchBodyParts(): Promise<string[]> {
 }
 
 // No text: the newest notes that pass the filters. Text: the same notes, ranked by meaning.
-export async function fetchNotes(
-  query: string,
-  filters: JournalFilters,
-): Promise<JournalNote[]> {
+export async function fetchNotes(query: string, filters: JournalFilters): Promise<JournalNote[]> {
   const response = await fetch("/api/journal", {
     method: "POST",
     headers: { "Content-Type": "application/json" },
@@ -50,11 +47,7 @@ export async function saveNote(text: string): Promise<SavedNote> {
 }
 
 // All three fields are sent; null means unknown.
-export type NoteFields = {
-  body_part: string | null;
-  severity: number | null;
-  note_date: string | null;
-};
+export type NoteFields = { body_part: string | null; severity: number | null; note_date: string | null };
 
 export async function fixFields(id: number, fields: NoteFields): Promise<void> {
   const response = await fetch(`/api/notes/${id}/fields`, {
@@ -66,12 +59,7 @@ export async function fixFields(id: number, fields: NoteFields): Promise<void> {
 }
 
 // One note on the injury timeline: IDs and fields only.
-export type TimelinePoint = {
-  note_id: number;
-  note_date: string;
-  body_part: string;
-  severity: number;
-};
+export type TimelinePoint = { note_id: number; note_date: string; body_part: string; severity: number };
 
 export async function fetchTimeline(): Promise<TimelinePoint[]> {
   const response = await fetch("/api/journal/timeline");

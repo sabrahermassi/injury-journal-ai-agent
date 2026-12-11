@@ -12,12 +12,7 @@ export const JournalRequest = z.object({
   query: z.string().max(1000).refine(noNul, "must not contain NUL").optional(),
   filters: z
     .object({
-      body_part: z
-        .string()
-        .min(1)
-        .max(100)
-        .refine(noNul, "must not contain NUL")
-        .optional(),
+      body_part: z.string().min(1).max(100).refine(noNul, "must not contain NUL").optional(),
       min_severity: z.number().int().min(1).max(10).optional(),
       date_from: isoDate.optional(),
       date_to: isoDate.optional(),

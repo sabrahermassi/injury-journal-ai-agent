@@ -9,9 +9,7 @@ export default function AddNote({ onChanged }: { onChanged: () => void }) {
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState("");
   // The note just saved, with its fields as the form shows them (strings: "" = unknown).
-  const [saved, setSaved] = useState<{ id: number; created: boolean } | null>(
-    null,
-  );
+  const [saved, setSaved] = useState<{ id: number; created: boolean } | null>(null);
   const [bodyPart, setBodyPart] = useState("");
   const [severity, setSeverity] = useState("");
   const [noteDate, setNoteDate] = useState("");
@@ -23,9 +21,7 @@ export default function AddNote({ onChanged }: { onChanged: () => void }) {
     setError("");
     setMessage("");
     saveNote(text)
-      .then((result) =>
-        fetchNote(result.note_id).then((note) => ({ result, note })),
-      )
+      .then((result) => fetchNote(result.note_id).then((note) => ({ result, note })))
       .then(({ result, note }) => {
         setSaved({ id: note.id, created: result.created });
         setBodyPart(note.body_part ?? "");
@@ -34,9 +30,7 @@ export default function AddNote({ onChanged }: { onChanged: () => void }) {
         setText("");
         onChanged();
       })
-      .catch(() =>
-        setError("Saving the note failed. Are all 3 services running?"),
-      )
+      .catch(() => setError("Saving the note failed. Are all 3 services running?"))
       .finally(() => setSaving(false));
   }
 
@@ -55,9 +49,7 @@ export default function AddNote({ onChanged }: { onChanged: () => void }) {
         setMessage("Fixes saved.");
         onChanged();
       })
-      .catch(() =>
-        setError("Saving the fixes failed. Check the fields and try again."),
-      )
+      .catch(() => setError("Saving the fixes failed. Check the fields and try again."))
       .finally(() => setSaving(false));
   }
 
@@ -73,9 +65,7 @@ export default function AddNote({ onChanged }: { onChanged: () => void }) {
           onChange={(event) => setText(event.target.value)}
         />
         <button type="submit" disabled={saving || text.trim() === ""}>
-          {saving && saved === null
-            ? "Saving… reading the fields"
-            : "Save note"}
+          {saving && saved === null ? "Saving… reading the fields" : "Save note"}
         </button>
       </form>
 
@@ -85,51 +75,32 @@ export default function AddNote({ onChanged }: { onChanged: () => void }) {
       {saved !== null && (
         <div className="confirm">
           <p>
-            {saved.created ? "Saved." : "This note was already saved."} Are
-            these fields right? Fix any that are wrong; leave one empty if it
-            isn't known.
+            {saved.created ? "Saved." : "This note was already saved."} Are these fields right? Fix any that are wrong;
+            leave one empty if it isn't known.
           </p>
           <div className="filters">
             <label>
               Body part
-              <input
-                value={bodyPart}
-                maxLength={100}
-                onChange={(event) => setBodyPart(event.target.value)}
-              />
+              <input value={bodyPart} maxLength={100} onChange={(event) => setBodyPart(event.target.value)} />
             </label>
             <label>
               Severity
-              <select
-                value={severity}
-                onChange={(event) => setSeverity(event.target.value)}
-              >
+              <select value={severity} onChange={(event) => setSeverity(event.target.value)}>
                 <option value="">Unknown</option>
-                {Array.from({ length: 10 }, (_, i) => String(i + 1)).map(
-                  (level) => (
-                    <option key={level} value={level}>
-                      {level}
-                    </option>
-                  ),
-                )}
+                {Array.from({ length: 10 }, (_, i) => String(i + 1)).map((level) => (
+                  <option key={level} value={level}>
+                    {level}
+                  </option>
+                ))}
               </select>
             </label>
             <label>
               Date
-              <input
-                type="date"
-                value={noteDate}
-                onChange={(event) => setNoteDate(event.target.value)}
-              />
+              <input type="date" value={noteDate} onChange={(event) => setNoteDate(event.target.value)} />
             </label>
           </div>
           <div className="confirm-buttons">
-            <button
-              type="button"
-              className="secondary"
-              disabled={saving}
-              onClick={() => setSaved(null)}
-            >
+            <button type="button" className="secondary" disabled={saving} onClick={() => setSaved(null)}>
               Looks right
             </button>
             <button type="button" disabled={saving} onClick={handleFix}>
