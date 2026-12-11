@@ -74,12 +74,15 @@ flowchart TB
   rewritten at most twice, then you get a fixed answer, never the unchecked one. A direct route skips
   the check: the tool's own output is the answer (a searchNotes list shows note previews as they are,
   links included; askNotes has its own quote check).
-  More code checks on the answer: the off-topic reply to a question about you or this chat ("How bad was it?",
-  "What was my first question?") is sent back, so the model answers, uses a tool or asks. A count that no
+  More code checks on the answer: the off-topic reply to a question about this chat ("What was my first
+  question?"), your health ("my knee"), or a short follow-up with no topic ("How bad was it?") is sent back,
+  so the model answers, uses a tool or asks. "my" alone doesn't count: "Help me debug my Python code" keeps
+  the off-topic reply. A count that no
   askDatabase run gave is told to call askDatabase. A question about your notes answered with no tool gets
   askNotes run by code with your question, then the model answers from it (a counting question gets the
-  askDatabase reminder instead: code can't write the query). A recalled fact that shares a word with the
-  question ("Which hand do I use?" and "I am left-handed") answers it without a notes tool.
+  askDatabase reminder instead: code can't write the query). A recalled fact that has every content word of
+  the question ("Which hand do I use?" and "I am left-handed") answers it without a notes tool; a count, a
+  ranking or a question about how something went ("How has my knee been this month?") always needs the notes.
 - **Streaming**: on the web page the answer appears as the model writes it (`text` events). It is shown
   as not checked yet; if the answer check fails, or the model calls a tool after all, a `reset` event clears it and the repaired answer, or the fixed
   one, replaces it.

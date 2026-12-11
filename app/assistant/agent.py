@@ -200,11 +200,14 @@ WRITE_SQL = re.compile(r"\b(?:INSERT\s+INTO|UPDATE\s+\w+\s+SET|DELETE\s+FROM|DRO
 # no tool ("How many knee notes do I have?" counted an earlier search list). A question about the
 # notes (it says "my" or "I", or it counts or ranks: "Which injury hurt the most?") gets one reminder to
 # use a tool. "Which knee?" is a follow-up that memory can answer, so it gets none. Code decides, so the 3B model can't skip it.
+HEALTH_WORDS = (
+    r"notes?|journal|log(?:ged)?|injur(?:y|ies|ed)|pain(?:ful)?|hurts?|hurt|sore|aches?|severity|doctor"
+    r"|physio|head|neck|shoulders?|arms?|elbows?|wrists?|hands?|back|hips?|legs?|thighs?|hamstrings?|knees?"
+    r"|shins?|calf|calves|ankles?|foot|feet|toes?|heels?"
+)
 ASKS_ABOUT_NOTES = re.compile(
     r"^\s*(?:what|when|how|which|did|do|does|have|has|is|was|were|why|where|find|show|list|tell|count|search)\b"
-    r"(?=.*\b(?:notes?|journal|log(?:ged)?|injur(?:y|ies|ed)|pain(?:ful)?|hurts?|hurt|sore|aches?|severity|doctor"
-    r"|physio|head|neck|shoulders?|arms?|elbows?|wrists?|hands?|back|hips?|legs?|thighs?|hamstrings?|knees?"
-    r"|shins?|calf|calves|ankles?|foot|feet|toes?|heels?)\b)",
+    rf"(?=.*\b(?:{HEALTH_WORDS})\b)",
     re.IGNORECASE,
 )
 PERSONAL = re.compile(r"\b(?:my|i|i'?ve|i'?m)\b", re.IGNORECASE)
@@ -219,12 +222,27 @@ RAN_ASK_NOTES = ("No tool was called, but the question is about the user's notes
 NEEDS_COUNT = ("The question asks for a count or a ranking: only askDatabase gives that number. Call askDatabase "
                "with one SELECT on journal, for example SELECT count(*) FROM journal WHERE body_part ILIKE '%knee%'.")
 # Fix list #13 and #18: "How bad was it?" and "What was my first question?" got the off-topic reply.
-# A question about the user or this conversation is never off-topic: code sends the refusal back.
-ABOUT_THE_USER = re.compile(
-    r"\b(?:my|i|i'?ve|i'?m|me)\b|\b(?:was|is|did|does|has) (?:it|that|this)\b|\b(?:it|that|this)\s*\?\s*$"
-    r"|\byou (?:said|told|wrote|answered|asked)\b|\bour (?:chat|conversation)\b",
+# A question about the user's health or this conversation is never off-topic: code sends the refusal back.
+# Review: "my" alone isn't enough ("Help me debug my Python code" is off-topic), so three shapes count:
+ABOUT_THIS_CHAT = re.compile(
+    r"\byou (?:said|told|wrote|answered|asked)\b|\bour (?:chat|conversation)\b"
+    r"|\b(?:my|the) (?:first|last|previous|earlier) (?:question|message)\b|\bwhat did i (?:ask|say|tell|write)\b",
     re.IGNORECASE,
 )
+ABOUT_MY_HEALTH = re.compile(rf"\b(?:my|i|i'?ve|i'?m|me)\b(?=.*?\b(?:{HEALTH_WORDS})\b)|"
+                             rf"\b(?:{HEALTH_WORDS})\b(?=.*?\b(?:my|i|i'?ve|i'?m|me)\b)", re.IGNORECASE)
+FOLLOW_UP = re.compile(r"\b(?:was|is|did|does|has) (?:it|that|this)\b|\b(?:it|that|this)\s*\?\s*$", re.IGNORECASE)
+MAX_FOLLOW_UP_WORDS = 5  # "How bad was it?": short, no topic of its own
+
+
+def about_the_user(question: str) -> bool:
+    """This chat ("What was my first question?"), the user's health ("my knee"), or a short follow-up with no
+    topic ("How bad was it?")."""
+    short = len(re.findall(r"\w+", question)) <= MAX_FOLLOW_UP_WORDS
+    return bool(ABOUT_THIS_CHAT.search(question) or ABOUT_MY_HEALTH.search(question)
+                or (short and FOLLOW_UP.search(question)))
+
+
 NOT_OFF_TOPIC = ("The question is about the user or this conversation, so it is not off-topic. Answer it from "
                  "the conversation, call a tool, or call askUser with one short question if you can't tell what it means.")
 # Fix list #1: questions about the assistant itself get the off-topic reply from code, before any model call.
@@ -480,7 +498,14 @@ def code_reply(question: str) -> AgentResult | None:
 COMMON_WORDS = frozenset(
     "am is are was were be been being do does did done have has had how what when where which who whom why "  # noqa: SIM905
     "many much can could would should will shall may might must your you yours with at by from or not no yes "
-    "so very just any all some one ever still also than then there here".split()
+    "so very just any all some one ever still also than then there here use used".split()
+)
+# Review: "How has my knee been this month?" shares "knee" with the fact "I had knee surgery in 2022", but the
+# fact doesn't answer it: the notes do. A question about how something went is never answered by a fact.
+ABOUT_THE_NOTES = re.compile(
+    r"\bhow (?:is|are|was|were|has|have|did|does|bad|often|long)\b|\bwhen\b|\bsince\b|\b(?:today|yesterday|week|month|year)s?\b"
+    r"|\b(?:pain(?:ful)?|hurts?|sore|aches?|heal(?:ing|ed)?|better|worse|feel(?:s|ing)?|severity|notes?|journal)\b",
+    re.IGNORECASE,
 )
 
 
@@ -492,13 +517,15 @@ def content_words(text: str) -> set[str]:
 
 def answered_by_a_fact(question: str, history: str) -> bool:
     """Fix list #12: "Which hand do I use?" says "hand", so the check wanted a notes tool and rejected the
-    answer from the saved fact "I am left-handed" 3 times. A recalled fact that shares a content word answers
-    it. A count or a ranking never comes from a fact: it needs the notes."""
-    if FACTS_HEADER not in history or COUNTS_OR_RANKS.search(question):
+    answer from the saved fact "I am left-handed" 3 times. A recalled fact answers a question when it has every
+    content word of the question. A count, a ranking or a question about how something went never comes
+    from a fact: it needs the notes."""
+    if FACTS_HEADER not in history or COUNTS_OR_RANKS.search(question) or ABOUT_THE_NOTES.search(question):
         return False
+    asked = content_words(question)
     block = history.split(FACTS_HEADER, 1)[1].split("\n\n", 1)[0]
     facts = [line for line in block.splitlines() if line.startswith("- ")]
-    return any(content_words(fact) & content_words(question) for fact in facts)
+    return bool(asked) and any(asked <= content_words(fact) for fact in facts)
 
 
 HIDDEN_CATEGORIES = ("Cc", "Cf", "Zl", "Zp")  # control, format (bidi overrides), line and paragraph separators
@@ -765,7 +792,7 @@ def run_agent(
             problems = check_answer(draft, "\n".join([said, remembered, ran_so_far()]), user_text=said)
             if SHOWS_SQL.search(draft) and not any(s.tool == "askDatabase" and s.status == "ran" for s in result.steps):
                 problems.insert(0, MADE_UP_SQL)
-            if same_text(draft, OUT_OF_SCOPE) and ABOUT_THE_USER.search(said.translate(CURLY)):
+            if same_text(draft, OUT_OF_SCOPE) and about_the_user(said.translate(CURLY)):
                 problems.insert(0, NOT_OFF_TOPIC)
             if (any(p.startswith("These numbers are not") for p in problems) and COUNTS_OR_RANKS.search(said)
                     and not any(s.tool == "askDatabase" and s.status == "ran" for s in result.steps)):

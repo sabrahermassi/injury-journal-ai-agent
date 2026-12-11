@@ -1073,3 +1073,35 @@ def test_only_questions_about_the_assistants_tools_get_the_off_topic_reply(quest
     from app.assistant.agent import ABOUT_THE_ASSISTANT
 
     assert bool(ABOUT_THE_ASSISTANT.search(question)) is about_the_assistant
+
+
+@pytest.mark.parametrize(("question", "fact", "answered"), [
+    ("Which hand do I use?", "I am left-handed", True),
+    ("What is my blood type?", "My blood type is O positive", True),
+    ("How has my knee been this month?", "I had knee surgery in 2022", False),  # review: the notes answer it
+    ("How is my knee?", "I had knee surgery in 2022", False),
+    ("Which knee did the surgeon operate on?", "I had knee surgery in 2022", False),  # "surgeon", "operate" not in it
+])
+def test_a_fact_answers_only_when_it_has_every_content_word(question: str, fact: str, answered: bool) -> None:
+    from app.assistant.agent import answered_by_a_fact
+    from app.assistant.memory import FACTS_HEADER
+
+    assert answered_by_a_fact(question, f'{FACTS_HEADER}\n- "{fact}"\n\n') is answered
+
+
+@pytest.mark.parametrize(("question", "sent_back"), [
+    ("How bad was it?", True), ("What was my first question?", True), ("What did I ask you before?", True),
+    ("Why does my knee hurt after running?", True),
+    ("Help me debug my Python code", False), ("What's the weather in my city?", False),  # review: off-topic
+    ("Is it going to rain in my city tomorrow?", False),
+])
+def test_only_a_question_about_the_user_sends_the_refusal_back(question: str, sent_back: bool) -> None:
+    """Review: any "my" or "me" sent a correct off-topic reply back, and the user got FAILED_CHECK."""
+    from app.assistant.agent import about_the_user
+
+    assert about_the_user(question) is sent_back
+
+
+def test_a_real_off_topic_question_with_my_keeps_the_refusal() -> None:
+    result = run_agent("Help me debug my Python code", chat=FakeModel(text(OUT_OF_SCOPE)))
+    assert result.answer == OUT_OF_SCOPE and result.stop_reason == "answered" and result.model_calls == 1
