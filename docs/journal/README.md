@@ -40,7 +40,8 @@ old JSON file (`data/semantic_search/notes.json`) instead of the notes the assis
   search." Real text nearly always shares a word with a note; when it uses other words, MiniLM scores
   the right note well above −9. Check the cutoff again after changing the search:
   `uv run --env-file .env python -m app.rag_evals.threshold --mode weighted-0.7+minilm --thresholds -100 -12 -11.5 -11 -10 -9 -5`
-- The first text search after a restart loads MiniLM (a few seconds).
+- FastAPI loads MiniLM when it starts (`warm_up`), so the first text search doesn't wait for it. If it can't
+  load then (not downloaded yet and no network), FastAPI still starts and the first search tries again.
 - **One user**: every query filters on `user_id`, like the rest of the app.
 - **Limits**: 50 notes per search; when a search returns 50, the page says "(the first 50)", even if
   exactly 50 match; 10 rows show at first, **Show

@@ -62,8 +62,17 @@ flowchart TB
   question skips the model (**Search or ask**: searchNotes or askNotes, run directly). Anything unsure goes to the model.
 - **Model**: picks one tool or answers. Our code runs the tool and sends back the result.
 - **Limits**: at most 6 model calls plus 2 repair calls, no new model call after 90 s (one already
-  running can finish later), 30 s per tool, a tool call that already succeeded is not run again, and a
-  tool error becomes a result the model can read instead of a crash.
+  running can finish later), 30 s per tool, at most 3 tool calls per reply (the rest go back as errors), a
+  tool call that already succeeded is not run again, and a tool error becomes a result the model can read
+  instead of a crash.
+- **Empty replies**: qwen2.5:3b sometimes sends back no text and no tool call. For a question about your
+  notes, code runs askNotes with the question at once; otherwise the model is asked once more, and a second
+  empty reply stops the run. The steps say "empty reply, ran askNotes", "empty reply, asked again" or
+  "empty reply again, stopped", and the log keeps how many tokens the model wrote (no text), to find why.
+- **askDatabase filters**: a text filter in the SQL (`'%ankle%'`) must be a word of your newest message.
+  One copied from an earlier question is refused and the model writes the query again. Dates and numbers
+  are not checked ("March 2026" is written `'2026-03-01'`). To list a month's notes, the tool's description
+  shows a query on `note_date`.
 - **Confirm**: a write stops the loop. You see what will be saved, written by our code from the real arguments.
   Only Confirm saves it, once per idempotency key.
 - **Ask user**: when the question is missing something ("How bad was it?"), the run pauses and your
@@ -94,10 +103,10 @@ flowchart TB
 
 | Tool           | What it does                                        | Writes            | Result is untrusted data      | Over MCP |
 | -------------- | --------------------------------------------------- | ----------------- | ----------------------------- | -------- |
-| `calculator`   | `+ - * /` on two numbers, in plain code             | no                | no                            | no       |
+| `calculator`   | `+ - * /` on two numbers, in plain code; the description shows a full call (`a`, `op`, `b`) | no                | no                            | no       |
 | `searchNotes`  | Notes by meaning (Project 2's vector search, 0.65 cutoff) with Project 1's filters, best chunk per note, up to 5 | no                | yes                           | yes      |
 | `askNotes`     | Project 2 ask: an answer with checked quotes, from Project 3's search (since 4.1) | no                | yes                           | yes      |
-| `askDatabase`  | One SELECT on the `journal` view: counts, averages  | no                | yes                           | yes      |
+| `askDatabase`  | One SELECT on the `journal` view: counts, averages, notes by date | no                | yes                           | yes      |
 | `addNote`      | Saves a note                                        | yes, after Confirm | no                           | no       |
 | `rememberFact` | Saves a long-term fact                              | yes, after Confirm | no                           | no       |
 | `askUser`      | Asks you a clarifying question; the run pauses      | no                | no                            | no       |

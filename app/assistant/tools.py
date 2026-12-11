@@ -150,6 +150,8 @@ CALCULATOR = Tool(
     description=(
         "Do exact arithmetic on two numbers: add, subtract, multiply or divide. "
         "Use it for any calculation, for example averages or differences between severity scores. "
+        # fix list #19: the first call often left out "op" and had to be retried
+        'Always send all three arguments, for example {"a": 12, "op": "+", "b": 30} for 12 + 30. '
         "Do not use it for dates or for questions about notes."
     ),
     args_model=CalculatorArgs,
@@ -399,7 +401,10 @@ ASK_DATABASE = Tool(
         "A body part may have a side ('right knee'): match it with ILIKE, for example body_part ILIKE '%ankle%'. "
         # UI retest: "most painful" returned null, because DESC puts empty values first in Postgres
         "Some notes have no severity or body part: sort with ORDER BY severity DESC NULLS LAST. "
-        "Returns the SQL and the rows. Not for finding or reading notes: use searchNotes or askNotes."
+        # fix list #17: "What did I write in March 2026?" became a count with an ankle filter
+        "To list the notes of a month or dates (searchNotes has no date filter): SELECT note_date, body_part, "
+        "severity, text FROM journal WHERE note_date >= '2026-03-01' AND note_date < '2026-04-01' ORDER BY note_date. "
+        "Returns the SQL and the rows. Not for searching notes by topic: use searchNotes or askNotes."
     ),
     args_model=AskDatabaseArgs,
     run=ask_database,

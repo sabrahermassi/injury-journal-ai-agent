@@ -6,17 +6,31 @@ cross-encoder reads the question with each chunk and keeps the best top_k. Proje
 the answers: 47 of 66 right, against 41 for plain vector search with the 0.65 cutoff
 (docs/redesign/benchmark.md).
 
-MiniLM's scores are not cosine similarities, so no 0.65 cutoff applies to them. The first question
-after a restart loads MiniLM (a few seconds; it downloads once if it isn't cached).
+MiniLM's scores are not cosine similarities, so no 0.65 cutoff applies to them. FastAPI loads MiniLM
+when it starts (warm_up, fix list #7), so the first question isn't about 6 s slower.
 """
 
+import logging
 from functools import lru_cache
 
 from app.ask_notes.retrieve import RetrievedChunk
+from app.rag_evals.cross_encoder import MODELS, load_scorer
 from app.rag_evals.retrievers import Retriever, make_retriever
 from app.semantic_search.search import SearchFilters
 
+logger = logging.getLogger(__name__)
+
 BEST_MODE = "weighted-0.7+minilm"
+RERANKER = BEST_MODE.rsplit("+", 1)[1]  # "minilm"
+
+
+def warm_up() -> None:
+    """Load MiniLM now (at startup) instead of on the first question. If it can't load (no download yet and
+    no network), the app still starts: the first search tries again and shows the real error."""
+    try:
+        load_scorer(MODELS[RERANKER])
+    except Exception as error:  # noqa: BLE001  (startup must not fail over a model the first search retries)
+        logger.warning("MiniLM did not load at startup (%s): the first search will load it", type(error).__name__)
 
 
 @lru_cache

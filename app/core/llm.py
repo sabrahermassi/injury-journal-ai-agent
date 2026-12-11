@@ -1,4 +1,5 @@
 import itertools
+import logging
 import queue
 import threading
 import time
@@ -9,6 +10,15 @@ from ollama import ChatResponse, Client, Message
 
 from app.core import model_call, query_log
 from app.core.env import require_env
+
+logger = logging.getLogger(__name__)
+
+
+def log_if_empty(content: str, calls: object, written: int | None) -> None:
+    """Fix list #11: an empty reply after the model wrote tokens means Ollama dropped them, often a tool call
+    it couldn't read. Logs the count only, never text, so the query log can show how often it happens."""
+    if not content.strip() and not calls:
+        logger.warning("empty reply from the model after %s tokens", written)
 
 
 def chat(messages: list[dict[str, str]], model: str | None = None) -> str:
@@ -45,6 +55,7 @@ def chat_with_tools(
         "language",
     )
     query_log.add_tokens(response.prompt_eval_count, response.eval_count)
+    log_if_empty(response.message.content or "", response.message.tool_calls, response.eval_count)
     return response.message
 
 
@@ -115,6 +126,7 @@ def chat_with_tools_stream(
     text: list[str] = []
     calls: list[Message.ToolCall] = []
     finished = False  # Ollama's last record arrived
+    written: int | None = None  # tokens the model wrote, from the last record
     try:
         while True:
             try:
@@ -134,6 +146,7 @@ def chat_with_tools_stream(
             # tokens and text are handled here, in the caller's thread: the query log and the page live here
             if item.done:  # the last piece carries the token counts
                 finished = True
+                written = item.eval_count
                 query_log.add_tokens(item.prompt_eval_count, item.eval_count)
             piece = item.message.content or ""
             if piece:
@@ -144,6 +157,7 @@ def chat_with_tools_stream(
         stop.set()  # whatever ended this (an answer, an error, the time limit): the worker stops reading
     if not finished:
         raise model_call.ModelUnavailableError("the model's answer was cut off before it finished")
+    log_if_empty("".join(text), calls, written)
     return Message(role="assistant", content="".join(text), tool_calls=calls or None)
 
 
