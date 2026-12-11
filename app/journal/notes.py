@@ -1,9 +1,9 @@
 """Project 4.1: the Journal tab. This user's notes from Postgres, filtered exactly by their saved fields.
 
-No language model: the filters are plain SQL, so "knee, severity 6+, in March" returns exactly those notes.
-Without text, the newest notes come first. With text, notes are ranked by meaning: the embedding model
-turns the text into a vector, and each note scores by its closest chunk. There is no score cutoff, so a
-filtered note is never hidden for scoring low.
+No chat model: the filters are plain SQL, so "knee, severity 6+, in March" returns exactly those notes.
+Without text, the newest notes come first. With text, the notes come from the same search the assistant
+uses (best_search: BM25 + vector, then the MiniLM cross-encoder), with the same filters. Each note
+scores by its best chunk, and notes MiniLM scores below MIN_MATCH are dropped: "zzqx" lists nothing.
 
 The timeline is the same saved fields over time: severity by date, per body part. Plain SQL again.
 """
@@ -12,13 +12,19 @@ from datetime import date
 
 from pydantic import BaseModel
 
+from app.ask_notes.best_search import best_search
 from app.ask_notes.ingest import Note
-from app.ask_notes.retrieve import like_pattern
+from app.ask_notes.retrieve import RetrievedChunk, like_pattern
 from app.core.db import connect
-from app.core.embed import embed_query
 from app.semantic_search.search import SearchFilters
 
 MAX_NOTES = 50  # one page of the Journal
+
+# MiniLM's score for "this note is about the text typed" (not a cosine: roughly -11 unrelated to +10 a
+# close match). Notes below it are hidden. Set from the golden set with the threshold sweep
+# (python -m app.rag_evals.threshold --mode weighted-0.7+minilm --thresholds ...): the highest value
+# that still finds the right note for every golden question. Missing a real note is worse than an extra one.
+MIN_MATCH = -5.0
 
 # The same filters as retrieve() (askNotes): body part as "contains", the rest exact. A note without a
 # date never matches a date filter.
@@ -38,17 +44,11 @@ ORDER BY n.note_date DESC NULLS LAST, n.id DESC
 LIMIT %(limit)s
 """
 
-# Each note scores by its closest chunk. Every eligible chunk is compared (no index shortcut), so the
-# filters never cut the list short.
-BY_MEANING = f"""
-SELECT n.id, n.text, n.body_part, n.severity, n.note_date,
-       max(1 - (c.embedding <=> %(query)s::vector)) AS score
+# The notes best_search found, by id. The filters were applied by the search; user_id is checked again.
+BY_ID = """
+SELECT n.id, n.text, n.body_part, n.severity, n.note_date
 FROM notes n
-JOIN chunks c ON c.note_id = n.id AND c.embed_model = %(embed_model)s
-WHERE {WHERE}
-GROUP BY n.id
-ORDER BY score DESC, n.id DESC
-LIMIT %(limit)s
+WHERE n.user_id = %(user_id)s AND n.id = ANY(%(ids)s)
 """
 
 BODY_PARTS = """
@@ -74,7 +74,16 @@ ORDER BY note_date, id
 
 
 class JournalNote(Note):
-    score: float | None  # closeness to the text typed, 1 = same meaning; None when nothing was typed
+    score: float | None  # MiniLM's match score for the text typed (higher = closer); None when nothing was typed
+
+
+def best_per_note(chunks: list[RetrievedChunk], min_score: float = MIN_MATCH) -> dict[int, float]:
+    """Note id -> its best chunk's score, best note first. Notes whose best chunk is under min_score go."""
+    best: dict[int, float] = {}
+    for chunk in chunks:
+        if chunk.score >= min_score and chunk.score > best.get(chunk.note_id, float("-inf")):
+            best[chunk.note_id] = chunk.score
+    return dict(sorted(best.items(), key=lambda item: -item[1]))  # stable: ties keep the search order
 
 
 def journal_notes(
@@ -84,8 +93,12 @@ def journal_notes(
     user_id: str = "demo",
     limit: int = MAX_NOTES,
 ) -> list[JournalNote]:
-    """This user's notes that pass every filter set: newest first, or by meaning when there is text."""
+    """This user's notes that pass every filter set: newest first, or best match first when there is text."""
     filters = filters or SearchFilters()
+    if query:
+        if embed_model is None:
+            raise ValueError("ranking by meaning needs an embed_model")
+        return matching_notes(query, filters, embed_model, user_id, limit)
     params: dict[str, object] = {
         "user_id": user_id,
         "body_part": like_pattern(filters.body_part) if filters.body_part else None,
@@ -94,20 +107,30 @@ def journal_notes(
         "date_to": filters.date_to,
         "limit": limit,
     }
-    sql = NEWEST_FIRST
-    if query:
-        if embed_model is None:
-            raise ValueError("ranking by meaning needs an embed_model")
-        params["query"] = str(embed_query(query, embed_model))
-        params["embed_model"] = embed_model
-        sql = BY_MEANING
     with connect(read_limits=True) as conn:  # a locked or slow table fails in seconds, never hangs
-        rows = conn.execute(sql, params).fetchall()
+        rows = conn.execute(NEWEST_FIRST, params).fetchall()
     return [
-        JournalNote(id=r[0], text=r[1], body_part=r[2], severity=r[3], note_date=r[4],
-                    score=None if r[5] is None else float(r[5]))
+        JournalNote(id=r[0], text=r[1], body_part=r[2], severity=r[3], note_date=r[4], score=None)
         for r in rows
     ]
+
+
+def matching_notes(
+    query: str, filters: SearchFilters, embed_model: str, user_id: str, limit: int
+) -> list[JournalNote]:
+    """The notes the best search finds for the text, best first, without the ones MiniLM calls unrelated.
+    MiniLM scores `limit` chunks, so a note can only show if one of its chunks is among them."""
+    scores = best_per_note(best_search(query, embed_model, filters, limit, user_id))
+    if not scores:
+        return []
+    with connect(read_limits=True) as conn:
+        rows = conn.execute(BY_ID, {"user_id": user_id, "ids": list(scores)}).fetchall()
+    by_id = {r[0]: r for r in rows}
+    return [
+        JournalNote(id=r[0], text=r[1], body_part=r[2], severity=r[3], note_date=r[4], score=score)
+        for note_id, score in scores.items()
+        if (r := by_id.get(note_id)) is not None
+    ][:limit]
 
 
 def body_parts(user_id: str = "demo") -> list[str]:

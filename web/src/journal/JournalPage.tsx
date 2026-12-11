@@ -6,7 +6,8 @@ import { fetchBodyParts, fetchNotes, type JournalFilters, type JournalNote } fro
 import "./JournalPage.css";
 
 // Project 4.1: how you've been feeling (the chart), then search your notes in Postgres, with exact filters (no language model guesses them).
-// No results show until you search. No text: newest first. Text: ranked by meaning with the embedding model.
+// No results show until you search. No text: newest first. Text: the notes that match it, best first
+// (the assistant's search: BM25 + vector, then MiniLM). No text and no filter: a message, no request.
 // Writing a note lives on the New entry page.
 // The page stays mounted while hidden. `visit` goes up each time it is shown (0 = not shown yet):
 // the chart and the dropdown reload, so a note added meanwhile shows up, and the old chart stays on
@@ -25,6 +26,7 @@ export default function JournalPage({ visit }: { visit: number }) {
   // Two separate errors: a failed dropdown load must not hide or replace the notes.
   const [bodyPartsError, setBodyPartsError] = useState("");
   const [notesError, setNotesError] = useState("");
+  const [needsInput, setNeedsInput] = useState(false); // Search pressed with no text and no filter
   const latest = useRef(0); // number of the latest request: an older answer arriving late is ignored
   const latestBodyParts = useRef(0); // the same for the body part list
   const loadedBodyParts = useRef(false); // a list loaded once stays shown if a later refresh fails
@@ -82,7 +84,11 @@ export default function JournalPage({ visit }: { visit: number }) {
     if (minSeverity > 0) filters.min_severity = minSeverity;
     if (dateFrom) filters.date_from = dateFrom;
     if (dateTo) filters.date_to = dateTo;
-    lastSearch.current = { text: query.trim(), filters };
+    const text = query.trim();
+    // Listing every note is the New entry page's job (Latest notes): ask for something to search by.
+    setNeedsInput(!text && Object.keys(filters).length === 0);
+    if (!text && Object.keys(filters).length === 0) return;
+    lastSearch.current = { text, filters };
     repeatSearch();
   }
 
@@ -102,7 +108,7 @@ export default function JournalPage({ visit }: { visit: number }) {
     <main>
       <header className="page-head">
         <h1>Journal</h1>
-        <p>See how you've been feeling, then search your notes. Filters are exact; type something to rank the notes by meaning, or leave it empty for the newest.</p>
+        <p>See how you've been feeling, then search your notes. Type something to find the notes about it, best match first, or pick a filter for the newest notes that pass it. Filters are exact.</p>
       </header>
 
       <Timeline version={visit} />
@@ -160,6 +166,7 @@ export default function JournalPage({ visit }: { visit: number }) {
       </form>
 
       {bodyPartsError && <Failed message={bodyPartsError} onRetry={loadBodyParts} />}
+      {needsInput && <p className="empty">Type something to search for, or pick a filter.</p>}
       {notesError && <Failed message={notesError} onRetry={repeatSearch} />}
 
       {loading && notes === null && <p className="loading">Searching your notes…</p>}

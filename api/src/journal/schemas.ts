@@ -6,7 +6,7 @@ const noNul = (text: string) => !text.includes("\u0000");
 // A real calendar date in YYYY-MM-DD: 2026-02-30 and 2026-13-01 are rejected.
 const isoDate = z.iso.date();
 
-// What React sends to POST /api/journal. No text = newest first; text = ranked by meaning.
+// What React sends to POST /api/journal. No text = newest first; text = the matching notes, best first.
 // The same limits as Python, or stricter: see tests/python-contract.test.ts.
 export const JournalRequest = z.object({
   query: z.string().max(1000).refine(noNul, "must not contain NUL").optional(),
@@ -21,7 +21,7 @@ export const JournalRequest = z.object({
 });
 export type JournalRequest = z.infer<typeof JournalRequest>;
 
-// One note as Python sends it back. score is null when no text was typed.
+// One note as Python sends it back. score is MiniLM's match score (not 0 to 1), null when no text was typed.
 export const JournalNote = z.object({
   id: z.number().int(),
   text: z.string(),

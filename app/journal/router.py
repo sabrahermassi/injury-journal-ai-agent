@@ -1,6 +1,6 @@
 """Project 4.1: the Journal tab's endpoints. app/api.py plugs this router into the one FastAPI app.
 
-POST /journal              this user's notes, filtered exactly; optional text ranks them by meaning
+POST /journal              this user's notes, filtered exactly; optional text finds the matching ones
 GET  /journal/body-parts   the body parts in this user's notes, for the dropdown
 GET  /journal/timeline     severity over time per body part, from the saved fields (no note text)
 
@@ -48,7 +48,7 @@ class JournalRequest(StrictRequest):
 
 @router.post("/journal")
 def journal_endpoint(request: JournalRequest) -> list[JournalNote]:
-    """Newest first without text; with text, ranked by meaning (the embedding model, no language model)."""
+    """Newest first without text; with text, the matching notes, best first (best_search, no chat model)."""
     embed_model = require_env("EMBED_MODEL") if request.query else None
     return journal_notes(request.filters, request.query, embed_model)
 
