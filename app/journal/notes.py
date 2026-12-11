@@ -20,11 +20,12 @@ from app.semantic_search.search import SearchFilters
 
 MAX_NOTES = 50  # one page of the Journal
 
-# MiniLM's score for "this note is about the text typed" (not a cosine: roughly -11 unrelated to +10 a
+# MiniLM's score for "this note is about the text typed" (not a cosine: about -12 unrelated to +10 a
 # close match). Notes below it are hidden. Set from the golden set with the threshold sweep
-# (python -m app.rag_evals.threshold --mode weighted-0.7+minilm --thresholds ...): the highest value
-# that still finds the right note for every golden question. Missing a real note is worse than an extra one.
-MIN_MATCH = -5.0
+# (python -m app.rag_evals.threshold --mode weighted-0.7+minilm --thresholds ...): -11.5 is the highest
+# value that keeps recall@5 at 98%, the same as no cutoff; -11 already drops it to 96%, -5 to 83%.
+# Missing a real note is worse than an extra one, so it only hides the clearly unrelated.
+MIN_MATCH = -11.5
 
 # The same filters as retrieve() (askNotes): body part as "contains", the rest exact. A note without a
 # date never matches a date filter.

@@ -18,11 +18,11 @@ def test_each_note_keeps_its_best_chunk_best_note_first() -> None:
 
 
 def test_notes_minilm_calls_unrelated_are_dropped() -> None:
-    assert best_per_note([chunk(1, MIN_MATCH), chunk(2, MIN_MATCH - 0.01), chunk(3, -11.0)]) == {1: MIN_MATCH}
+    assert best_per_note([chunk(1, MIN_MATCH), chunk(2, MIN_MATCH - 0.01), chunk(3, -12.0)]) == {1: MIN_MATCH}
 
 
 def test_nothing_found_never_reaches_the_database(monkeypatch: pytest.MonkeyPatch) -> None:
-    monkeypatch.setattr("app.journal.notes.best_search", lambda *args: [chunk(1, -11.0)])
+    monkeypatch.setattr("app.journal.notes.best_search", lambda *args: [chunk(1, -12.0)])
     monkeypatch.setattr("app.journal.notes.connect", lambda **kwargs: pytest.fail("no query needed"))
     assert journal_notes(None, "zzqx", "nomic-embed-text") == []
 

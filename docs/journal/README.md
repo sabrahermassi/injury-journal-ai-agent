@@ -29,10 +29,12 @@ old JSON file (`data/semantic_search/notes.json`) instead of the notes the assis
 - **Text**: the same search the assistant uses (`best_search`): BM25 and vector search fetch 50 chunks,
   fused 0.3 / 0.7, then the MiniLM cross-encoder scores each chunk against your text. Filters apply first.
   Each note scores by its best chunk, best note first; the score shown is MiniLM's (higher = closer, not 0 to 1).
-- **Unrelated notes are hidden**: a note whose best chunk scores under `MIN_MATCH` (−5) doesn't show, so
-  "zzqx" says "No notes match this search." The value comes from the golden set: the highest cutoff that
-  still finds the right note for every golden question. Check it again after changing the search:
-  `uv run --env-file .env python -m app.rag_evals.threshold --mode weighted-0.7+minilm --thresholds -9 -7 -5 -3 -1 0 1 3`
+- **Unrelated notes are hidden** (a relevance threshold): a note whose best chunk scores under `MIN_MATCH`
+  (−11.5) doesn't show, so "zzqx" says "No notes match this search." The value comes from the golden set:
+  the highest cutoff that keeps recall@5 at 98%, the same as no cutoff (−11 gives 96%, −5 gives 83%). It
+  is low on purpose: missing a real note is worse than showing an extra one, so only clearly unrelated
+  notes go. Check it again after changing the search:
+  `uv run --env-file .env python -m app.rag_evals.threshold --mode weighted-0.7+minilm --thresholds -100 -12 -11.5 -11 -10 -9 -5`
 - The first text search after a restart loads MiniLM (a few seconds).
 - **One user**: every query filters on `user_id`, like the rest of the app.
 - **Limits**: 50 notes per search; when a search returns 50, the page says "(the first 50)", even if

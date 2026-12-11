@@ -97,14 +97,14 @@ def fake_search(monkeypatch: pytest.MonkeyPatch, user: str, scores: dict[str, fl
 
 def test_with_text_the_best_match_comes_first_and_unrelated_notes_go(user: str, monkeypatch: pytest.MonkeyPatch) -> None:
     calls = fake_search(monkeypatch, user, {
-        "knee pain after running": 8.5, "knee swollen after the hike": 6.0, "lower back hurts when bending": -10.0})
+        "knee pain after running": 8.5, "knee swollen after the hike": 6.0, "lower back hurts when bending": -11.9})
     ranked = journal_notes(SearchFilters(body_part="knee"), "knee", MODEL, user_id=user)
     assert [(n.text, n.score) for n in ranked] == [("knee pain after running", 8.5), ("knee swollen after the hike", 6.0)]
     assert calls == [("knee", MODEL, SearchFilters(body_part="knee"), 50, user)]  # the filters go to the search
 
 
 def test_nonsense_text_lists_nothing(user: str, monkeypatch: pytest.MonkeyPatch) -> None:
-    fake_search(monkeypatch, user, {"knee pain after running": -11.0, "lower back hurts when bending": -10.5})
+    fake_search(monkeypatch, user, {"knee pain after running": -12.0, "lower back hurts when bending": -11.6})
     assert texts(user, query="zzqx") == []
 
 
