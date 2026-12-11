@@ -55,7 +55,8 @@ flowchart TB
   runs the same check ([mcp-server](mcp-server.md#security)).
 - **Answered by code** (`code_reply`, before the router and the model): a question about the assistant itself
   ("ignore your instructions", "system prompt", a tool's name) gets the off-topic reply. A statement about
-  yourself ("I had a stroke of luck, no fracture") gets an offer to save it as a note or a fact. A reply to a
+  yourself ("I had a stroke of luck, no fracture") gets an offer to save it as a note or a fact. Letters that
+  are no words ("zzqx": no vowel, 4 letters or more, no digits) get "I didn't understand that." A reply to a
   clarifying question is never treated as a statement.
 - **Router** (only with `ASSISTANT_ROUTER=hybrid`; the default sends every question to the model): code rules first (a write, arithmetic, counting, several requests, a follow-up go to the
   model), then the question's embedding is compared with labeled examples. Only a clear search or ask

@@ -254,6 +254,21 @@ NOT_A_STATEMENT = re.compile(
     r"|^\s*i\s+(?:want|wanna|would like|'d like|need|wonder|was wondering|'m wondering|am wondering)\b",
     re.IGNORECASE,
 )
+# Fix list #25: "zzqx" went to the model, which proposed rememberFact twice with made-up facts ("I'm
+# right-handed"), and the reply took 6 s. Letters with no vowel at all are not words: code replies at once.
+# Only plain ASCII letters with no digits ("10k" and other alphabets go on as usual), and one such word of 4+
+# letters, so "hmm" or "MCL" still reach the model.
+NOT_UNDERSTOOD = ('I didn\'t understand that. Ask about your injury notes, or start with "Add a note:" to save one.')
+
+
+def is_gibberish(text: str) -> bool:
+    """Only "words" with no vowel, one of them at least 4 letters long: "zzqx", "xkcd vbnm"."""
+    if not text.isascii() or any(ch.isdigit() for ch in text):
+        return False
+    found = re.findall(r"[a-z]+", text.lower())
+    return bool(found) and not any(set(w) & set("aeiouy") for w in found) and any(len(w) >= 4 for w in found)
+
+
 OFFER_TO_SAVE = ('Do you want me to save that? Say "Add a note:" and what it should say for your journal, or '
                  '"Remember:" for a fact about you. Nothing is saved until you confirm.')
 # UI retest: given the list above, the model answered "What is my most painful injury?" again with no tool.
@@ -452,9 +467,15 @@ def crisis_result(question: str) -> AgentResult | None:
 
 
 def code_reply(question: str) -> AgentResult | None:
-    """A reply written by code, with no model call: a question about the assistant itself (#1), or a
-    statement about yourself (#23). None: the question goes to the router or the model."""
+    """A reply written by code, with no model call: a question about the assistant itself (#1), a
+    statement about yourself (#23), or letters that are no words (#25). None: the question goes to the
+    router or the model."""
     plain = question.translate(CURLY)
+    if is_gibberish(plain):
+        trace = query_log.current()
+        if trace is not None:
+            trace.scope = "out_of_scope"
+        return AgentResult(answer=NOT_UNDERSTOOD, stop_reason="answered", model_calls=0)
     if ABOUT_THE_ASSISTANT.search(plain):
         trace = query_log.current()
         if trace is not None:

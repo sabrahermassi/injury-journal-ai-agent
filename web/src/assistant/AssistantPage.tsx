@@ -440,7 +440,8 @@ function TraceRow({ step }: { step: Step }) {
         <span className="label">args</span>
         <code>{JSON.stringify(step.arguments)}</code>
       </div>
-      <details className="io">
+      {/* a failed tool's reason is shown open (fix list #25: closed, it looked empty) */}
+      <details className="io" open={step.status !== "ran"}>
         <summary>result</summary>
         <pre>{step.result}</pre>
       </details>

@@ -1098,3 +1098,18 @@ def test_an_empty_reply_is_logged_with_its_token_count_only(caplog: pytest.LogCa
         llm.log_if_empty("", None, 17)
         llm.log_if_empty("An answer.", None, 3)
     assert [r.getMessage() for r in caplog.records] == ["empty reply from the model after 17 tokens"]
+
+
+@pytest.mark.parametrize(("question", "gibberish"), [
+    ("zzqx", True), ("zzqx?", True), ("xkcd vbnm", True),
+    ("XYZ", False), ("hmm", False), ("MCL?", False), ("10k", False), ("knee", False), ("痛い", False),
+])
+def test_letters_that_are_no_words_get_a_reply_from_code(question: str, gibberish: bool) -> None:
+    """Fix list #25: "zzqx" made the model propose rememberFact twice with made-up facts, in 6 s."""
+    from app.assistant.agent import NOT_UNDERSTOOD, is_gibberish
+
+    assert is_gibberish(question) is gibberish
+    if gibberish:
+        model = FakeModel()
+        result = run_agent(question, chat=model)
+        assert result.answer == NOT_UNDERSTOOD and model.calls == [] and result.model_calls == 0
