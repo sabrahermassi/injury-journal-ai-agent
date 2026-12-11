@@ -77,13 +77,34 @@ describe("Assistant API", () => {
       stop_reason: "needs_confirmation",
       model_calls: 1,
       seconds: 0.6,
-      pending: { key: KEY, tool: "addNote", arguments: { text: "Knee sore." } },
+      pending: {
+        key: KEY,
+        tool: "addNote",
+        arguments: { text: "Knee sore." },
+        card: { title: "Save this note?", text: "Knee sore.", action: "Save note" },
+      },
       citations: [],
     };
     const response = await request(app(fakePython([STEPS[0], done])))
       .post("/api/assistant/stream")
       .send({ conversation_id: CONVERSATION, question: "Save: knee sore" });
     expect(eventsIn(response.text)).toEqual([STEPS[0], done]);
+  });
+
+  it("rejects a proposed write without its confirm card", async () => {
+    const done = {
+      type: "done",
+      answer: "I can save this note.",
+      stop_reason: "needs_confirmation",
+      model_calls: 1,
+      seconds: 0.6,
+      pending: { key: KEY, tool: "addNote", arguments: { text: "Knee sore." } },
+      citations: [],
+    };
+    const response = await request(app(fakePython([done])))
+      .post("/api/assistant/stream")
+      .send({ conversation_id: CONVERSATION, question: "Save: knee sore" });
+    expect(eventsIn(response.text)).toEqual([{ type: "error", message: "The AI service sent something unexpected." }]);
   });
 
   it("passes a failed check and the fixed answer through", async () => {

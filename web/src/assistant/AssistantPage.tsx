@@ -7,6 +7,8 @@ import {
   streamTrace,
   type CheckEvent,
   type Citation,
+  type ConfirmCard,
+  type ConfirmResult,
   type DoneEvent,
   type ModelCallEvent,
   type RouteEvent,
@@ -23,6 +25,7 @@ type Turn = {
   done: DoneEvent | null;
   error: string;
   decision: string; // what Confirm or Cancel answered
+  outcome: ConfirmResult["outcome"] | null; // how it ended, for the card's colour and label
   deciding: boolean; // a Confirm or Cancel is on its way: the buttons are disabled
   decided: boolean; // saved, cancelled or left pending: no more buttons
 };
@@ -102,7 +105,7 @@ export default function AssistantPage() {
     controller.current = current;
     setTurns((all) => [
       ...all,
-      { question: text, steps: [], done: null, error: "", decision: "", deciding: false, decided: false },
+      { question: text, steps: [], done: null, error: "", decision: "", outcome: null, deciding: false, decided: false },
     ]);
     setQuestion("");
     setRunning(true);
@@ -132,13 +135,13 @@ export default function AssistantPage() {
   }
 
   async function decide(index: number, key: string, decision: "confirm" | "cancel") {
-    update(index, { deciding: true, error: "" }); // disabled at once: a double click sends nothing twice
+    update(index, { deciding: true, decision: "", outcome: null }); // disabled at once: a double click sends nothing twice
     try {
       const result = await decideWrite(conversationId, key, decision);
-      update(index, { decision: result.message, decided: result.outcome !== "still_running" });
+      update(index, { decision: result.message, outcome: result.outcome, decided: result.outcome !== "still_running" });
     } catch (error) {
       // Nothing was saved and the server kept the key: Confirm again retries it, never twice.
-      update(index, { error: error instanceof Error ? error.message : "Saving failed. Try again." });
+      update(index, { decision: error instanceof Error ? error.message : "Saving failed. Try again.", outcome: "refused" });
     } finally {
       update(index, { deciding: false });
     }
@@ -167,7 +170,8 @@ export default function AssistantPage() {
 
           {turn.done && (
             <div className="answer">
-              <p>{turn.done.answer}</p>
+              {/* A proposed write shows the card instead: the same words, written by our code. */}
+              {!turn.done.pending && <p>{turn.done.answer}</p>}
               {turn.done.stop_reason !== "answered" && turn.done.stop_reason !== "needs_confirmation" && (
                 <p className="stopped">{STOP_LABELS[turn.done.stop_reason]}</p>
               )}
@@ -182,26 +186,13 @@ export default function AssistantPage() {
                   ))}
                 </ol>
               )}
-              {turn.done.pending && !turn.decided && (
-                <div className="confirm-row">
-                  <button
-                    type="button"
-                    disabled={turn.deciding}
-                    onClick={() => void decide(index, turn.done!.pending!.key, "confirm")}
-                  >
-                    Confirm
-                  </button>
-                  <button
-                    type="button"
-                    className="secondary"
-                    disabled={turn.deciding}
-                    onClick={() => void decide(index, turn.done!.pending!.key, "cancel")}
-                  >
-                    Cancel
-                  </button>
-                </div>
+              {turn.done.pending && (
+                <ConfirmCardView
+                  card={turn.done.pending.card}
+                  turn={turn}
+                  onDecide={(decision) => void decide(index, turn.done!.pending!.key, decision)}
+                />
               )}
-              {turn.decision && <p className="decision">{turn.decision}</p>}
             </div>
           )}
 
@@ -256,6 +247,44 @@ export default function AssistantPage() {
         </button>
       </form>
     </main>
+  );
+}
+
+// How a decision ended, as a word too, so it is never colour alone.
+const RESULT: Record<ConfirmResult["outcome"], { label: string; tone: string }> = {
+  ran: { label: "Done", tone: "done" },
+  replayed: { label: "Done", tone: "done" },
+  still_running: { label: "Still saving", tone: "waiting" },
+  cancelled: { label: "Cancelled", tone: "cancelled" },
+  left_pending: { label: "Cancelled", tone: "cancelled" },
+  refused: { label: "Failed", tone: "failed" },
+};
+
+// Project 4.1: the confirm card. Every word on it comes from our code: the title, the exact text with
+// hidden characters made visible, and the button. Nothing changes until the user presses it.
+function ConfirmCardView({ card, turn, onDecide }: { card: ConfirmCard; turn: Turn; onDecide: (decision: "confirm" | "cancel") => void }) {
+  const result = turn.outcome ? RESULT[turn.outcome] : null;
+  return (
+    <section className={`confirm-card${result ? ` tone-${result.tone}` : ""}`} aria-label={card.title}>
+      <h3>{card.title}</h3>
+      <p className="confirm-text">{card.text}</p>
+      <p className="confirm-note">Written by the app, not the AI. Nothing changes until you press {card.action}.</p>
+      {!turn.decided && (
+        <div className="confirm-row">
+          <button type="button" disabled={turn.deciding} onClick={() => onDecide("confirm")}>
+            {turn.deciding ? "Working…" : card.action}
+          </button>
+          <button type="button" className="secondary" disabled={turn.deciding} onClick={() => onDecide("cancel")}>
+            Cancel
+          </button>
+        </div>
+      )}
+      {result && turn.decision && (
+        <p className="decision" role="status">
+          <b>{result.label}:</b> {turn.decision}
+        </p>
+      )}
+    </section>
   );
 }
 

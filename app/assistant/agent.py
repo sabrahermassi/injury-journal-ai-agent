@@ -375,6 +375,20 @@ def confirmation_text(pending: PendingWrite) -> str:
     return f"I can run {pending.tool} with {json.dumps(pending.arguments)}. Nothing changes until you confirm."
 
 
+def confirm_card(pending: PendingWrite) -> dict[str, str]:
+    """Project 4.1: the confirm card the page shows. Written by our code from the checked arguments, never
+    by the model: a title, the exact text with hidden characters made visible, and the button's label."""
+    if pending.tool == "addNote":
+        return {"title": "Save this note?", "text": shown(pending.arguments["text"]), "action": "Save note"}
+    if pending.tool == "rememberFact":
+        return {"title": "Remember this for future chats?", "text": shown(pending.arguments["fact"]),
+                "action": "Remember"}
+    if pending.tool == "askDatabase":
+        return {"title": "Run this query? It only reads.", "text": shown(pending.arguments["sql"]),
+                "action": "Run query"}
+    return {"title": f"Run {pending.tool}?", "text": shown(json.dumps(pending.arguments)), "action": "Confirm"}
+
+
 def as_dict(message: Message) -> dict[str, Any]:
     """The model's reply as a plain dict, without empty fields, so it can be sent back and printed."""
     return message.model_dump(exclude_none=True)

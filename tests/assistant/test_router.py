@@ -144,6 +144,7 @@ def propose(monkeypatch: pytest.MonkeyPatch, confirm: FakeConfirm) -> tuple[str,
     done = ask("Save: my knee hurts", conversation_id)[-1]
     assert done["stop_reason"] == "needs_confirmation"
     assert done["pending"]["tool"] == "addNote" and done["pending"]["arguments"] == {"text": "My knee hurts."}
+    assert done["pending"]["card"] == {"title": "Save this note?", "text": "My knee hurts.", "action": "Save note"}
     return conversation_id, done["pending"]["key"]
 
 

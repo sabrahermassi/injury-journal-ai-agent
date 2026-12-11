@@ -18,7 +18,10 @@ export type RouteEvent = { type: "route"; route: "searchNotes" | "askNotes" | "a
 // Step 11: the validator checked a final answer. No problems = passed.
 export type CheckEvent = { type: "check"; round: number; problems: string[] };
 
-export type Pending = { key: string; tool: string; arguments: Record<string, unknown> };
+// The confirm card: written by our code from the checked arguments, never by the model.
+export type ConfirmCard = { title: string; text: string; action: string };
+
+export type Pending = { key: string; tool: string; arguments: Record<string, unknown>; card: ConfirmCard };
 
 // A quote askNotes checked word for word: start and end say where it is in the note's text.
 export type Citation = { note_id: number; chunk_id: number; start: number; end: number; quote: string };
