@@ -19,6 +19,11 @@ export type RouteEvent = { type: "route"; route: "searchNotes" | "askNotes" | "a
 export type TextEvent = { type: "text"; text: string };
 export type ResetEvent = { type: "reset" };
 
+// The emergency check. crisis: the answer is the crisis message, nothing else ran.
+// medical: a warning shown above the answer or Confirm card. Its event comes first, before the answer.
+export type Emergency = { level: "crisis" | "medical"; message: string };
+export type EmergencyEvent = { type: "emergency" } & Emergency;
+
 // Step 11: the validator checked a final answer. No problems = passed.
 export type CheckEvent = { type: "check"; round: number; problems: string[] };
 
@@ -47,6 +52,7 @@ export type DoneEvent = {
   seconds: number;
   pending: Pending | null;
   citations: Citation[]; // empty unless the run answered
+  emergency?: Emergency | null;
 };
 
 export type TraceEvent =
@@ -56,6 +62,7 @@ export type TraceEvent =
   | RouteEvent
   | TextEvent
   | ResetEvent
+  | EmergencyEvent
   | DoneEvent
   | { type: "error"; message: string };
 

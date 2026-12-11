@@ -3,6 +3,8 @@
 POST /assistant/stream   ask a question. Server-Sent Events, one per step as it happens:
                          model_call, tool, then done (or error). Project 4.1: text events carry the
                          answer as it is written (not checked yet); reset clears text that was not the answer.
+                         emergency comes first when the question has a medical emergency word: the warning
+                         the page shows above the answer.
 POST /assistant/confirm  Confirm or Cancel a write the agent proposed, by its idempotency key.
 
 Each question gets one query log row (feature "agent", ids and numbers only). Its id goes back in the
@@ -28,14 +30,15 @@ from pydantic import BaseModel, Field, field_validator
 from starlette.concurrency import run_in_threadpool
 
 from app.ask_notes.answer import Citation
+from app.ask_notes.input_check import emergency_level, emergency_message
 from app.ask_notes.router import reject_nul
 from app.assistant.agent import (
     AgentResult,
     Event,
     confirm_card,
+    crisis_result,
     run_agent,
     still_waiting,
-    urgent_result,
 )
 from app.assistant.chat import LEFT_PENDING, NOT_RUN, NOT_SAVED, recall
 from app.assistant.conversations import Conversation, Conversations, Proposal
@@ -102,15 +105,20 @@ def use_hybrid() -> bool:
 def answer(question: str, conversation: Conversation, emit: Any) -> AgentResult:
     """Run the agent with this conversation's memory. A proposed write is kept until the user decides.
     If the agent asked a clarifying question last time and this message answers it, that run goes on.
-    A new request (ends with "?", "never mind", ...) or a late reply drops the question and starts fresh."""
-    urgent = urgent_result(question)  # before the hybrid router too: it can answer without the agent
-    if urgent is not None:
+    A new request (ends with "?", "never mind", ...) or a late reply drops the question and starts fresh.
+
+    Emergencies first, before the hybrid router too. A crisis gets only the crisis message. A medical
+    emergency sends the warning at once, then runs as usual: the answer or Confirm card comes under it."""
+    crisis = crisis_result(question)
+    if crisis is not None:
         with conversation.lock:
             conversation.paused = None  # a pending question is dropped: this needs help now
             conversation.turn += 1
-            # no model call here: the summary waits for the next message, the emergency reply doesn't
-            conversation.memory.add(question, for_memory(urgent.answer, urgent.stop_reason), summarize=False)
-        return urgent
+            # Not kept in memory: these words never reach the model, not even in a later question's history.
+        return crisis
+    level = emergency_level(question)
+    if level == "medical":
+        emit({"type": "emergency", "level": level, "message": emergency_message(level)})
     with conversation.lock:
         paused = still_waiting(conversation.paused, question)
         conversation.paused = None
@@ -127,6 +135,7 @@ def answer(question: str, conversation: Conversation, emit: Any) -> AgentResult:
                                    stream=llm.chat_with_tools_stream)  # the answer's text reaches the page as written
                 remembered = for_memory(result.answer, result.stop_reason)
         result.citations = unique(found)
+        result.emergency = level
         if result.stop_reason == "answered":
             remembered = with_sources(remembered, result.citations)
     except Exception:
@@ -191,6 +200,8 @@ def done_event(result: AgentResult, seconds: float) -> Event:
         "pending": None if pending is None else {"key": pending.key, "tool": pending.tool,
                                                  "arguments": pending.arguments, "card": confirm_card(pending)},
         "citations": [citation.model_dump(mode="json") for citation in result.citations] if answered else [],
+        "emergency": None if result.emergency is None else {"level": result.emergency,
+                                                            "message": emergency_message(result.emergency)},
     }
 
 

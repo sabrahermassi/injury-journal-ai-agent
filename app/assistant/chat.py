@@ -14,6 +14,7 @@ import time
 from collections.abc import Callable
 
 from app.assistant import facts
+from app.ask_notes.input_check import MEDICAL, emergency_level
 from app.assistant.agent import AgentResult, PausedRun, PendingWrite, run_agent, still_waiting
 from app.assistant.memory import CANCELLED, Memory, for_memory
 from app.assistant.writes import WriteResult, confirm_write
@@ -98,6 +99,11 @@ def chat_once(question: str, memory: Memory, ask_fn: Ask = ask, read: Read = inp
     paused = still_waiting(paused, question)
     result = resume_fn(question, paused) if paused is not None else ask_fn(question, memory)
     answer = result.answer
+    if result.emergency == "crisis":
+        # Not kept in memory: no summary model call now, and the words never reach a later question's history.
+        return result, answer
+    if result.emergency is None:
+        result.emergency = emergency_level(question)  # medical: chat_loop printed the warning first
     kept = for_memory(answer, result.stop_reason)
     if result.pending is not None:
         print(f"Assistant: {answer}")
@@ -140,6 +146,8 @@ def chat_loop(read: Read, ask_fn: Ask, confirm: Confirm, resume_fn: Resume = res
             run_command(lambda: forget(question.removeprefix("/forget").strip()))
             continue
         started = time.monotonic()
+        if emergency_level(question) == "medical":  # the warning first, then the normal answer
+            print(f"Assistant: {MEDICAL}")
         try:
             result, answer = chat_once(question, memory, ask_fn, read, confirm, paused, resume_fn)
         except ModelUnavailableError as error:  # keep the chat, its memory and any open question: retry works

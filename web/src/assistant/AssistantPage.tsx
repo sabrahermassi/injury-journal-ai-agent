@@ -10,6 +10,7 @@ import {
   type ConfirmCard,
   type ConfirmResult,
   type DoneEvent,
+  type Emergency,
   type ModelCallEvent,
   type RouteEvent,
   type ToolEvent,
@@ -24,6 +25,7 @@ type Turn = {
   steps: Step[]; // the live trace, in order
   draft: string; // the answer as it is written, not checked yet: replaced by done.answer
   done: DoneEvent | null;
+  emergency: Emergency | null; // the medical warning, shown above the answer as soon as it arrives
   error: string;
   decision: string; // what Confirm or Cancel answered
   outcome: ConfirmResult["outcome"] | null; // how it ended, for the card's colour and label
@@ -62,6 +64,7 @@ function working(steps: Step[]): string {
 function announcement(turn: Turn | undefined): string {
   if (!turn) return "";
   if (turn.error) return turn.error;
+  if (turn.done?.emergency?.level === "crisis") return turn.done.emergency.message;
   if (turn.done) return "Answer ready.";
   return turn.draft ? "Writing the answer, not checked yet." : "Working on your question.";
 }
@@ -114,6 +117,7 @@ export default function AssistantPage() {
     if (event.type === "model_call" || event.type === "tool" || event.type === "check" || event.type === "route") update(index, (turn) => ({ steps: [...turn.steps, event] }));
     if (event.type === "text") update(index, (turn) => ({ draft: turn.draft + event.text }));
     if (event.type === "reset") update(index, { draft: "" });
+    if (event.type === "emergency") update(index, { emergency: { level: event.level, message: event.message } });
     if (event.type === "done") update(index, { done: event, draft: "" });
     if (event.type === "error") update(index, { error: event.message });
   }
@@ -124,7 +128,7 @@ export default function AssistantPage() {
     controller.current = current;
     setTurns((all) => [
       ...all,
-      { question: text, steps: [], draft: "", done: null, error: "", decision: "", outcome: null, deciding: false, decided: false },
+      { question: text, steps: [], draft: "", done: null, emergency: null, error: "", decision: "", outcome: null, deciding: false, decided: false },
     ]);
     setQuestion("");
     setRunning(true);
@@ -194,6 +198,18 @@ export default function AssistantPage() {
             {turn.question}
           </p>
 
+          {/* A crisis: only the crisis message, nothing else ran. A medical emergency: the warning on top. */}
+          {turn.done?.emergency?.level === "crisis" && (
+            <div className="emergency crisis" role="alert">
+              <p>{turn.done.emergency.message}</p>
+            </div>
+          )}
+          {turn.done?.emergency?.level !== "crisis" && (turn.done?.emergency ?? turn.emergency) && (
+            <div className="emergency" role="alert">
+              <p>{(turn.done?.emergency ?? turn.emergency)!.message}</p>
+            </div>
+          )}
+
           {!turn.done && !turn.error && !turn.draft && <p className="thinking">{working(turn.steps)}…</p>}
 
           {/* Project 4.1: the answer as it is written. Only done.answer has passed the checks. */}
@@ -204,7 +220,7 @@ export default function AssistantPage() {
             </div>
           )}
 
-          {turn.done && (
+          {turn.done && turn.done.emergency?.level !== "crisis" && (
             <div className={turn.done.pending ? "answer bare" : "answer"}>
               {/* A proposed write shows the card instead: the same words, written by our code. */}
               {!turn.done.pending && <p>{turn.done.answer}</p>}

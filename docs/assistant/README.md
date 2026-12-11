@@ -20,7 +20,7 @@ Code sets the limits; the model only chooses.
 flowchart TB
     Q["Question"]
     E["Urgent check"]
-    X["Emergency msg"]
+    X["Crisis msg"]
     R["Router"]
     D["Search or ask"]
     M["Model"]
@@ -31,8 +31,8 @@ flowchart TB
     A["Answer"]
 
     Q --> E
-    E -->|urgent| X
-    E -->|not urgent| R
+    E -->|crisis| X
+    E -->|no crisis| R
     R -->|clear| D
     R -->|unsure| M
     M -->|tool| T
@@ -45,11 +45,14 @@ flowchart TB
     D --> A
 ```
 
-- **Urgent check**: plain code, before anything else (`is_urgent` in `app/ask_notes/input_check.py`, run by
-  `urgent_result` in `agent.py` and by the web endpoint before the router). A possible emergency gets a fixed
-  message to call your local emergency number: no model call, no tool. A clear note request or a question
-  about your history skips it, unless it says the problem is still going on
-  ([details](../ask-notes/README.md#the-input-check)). Your reply to a clarifying question is checked too.
+- **Urgent check**: plain code, before anything else (`emergency_level` in `app/ask_notes/input_check.py`,
+  run by `crisis_result` in `agent.py` and by the web endpoint before the router). Two levels, no skip rules
+  ([details](../ask-notes/README.md#the-input-check)). A crisis (self-harm, suicide, overdose) gets only the
+  crisis message: no model call, no tool, nothing saved, and it is not kept in memory. A medical emergency
+  sends an `emergency` event first, so the page shows the warning at once, then runs as usual; the `done`
+  event carries it too (`emergency`: level and message). Your reply to a clarifying question is checked too.
+  The terminal chat prints the warning before the answer and keeps a crisis out of memory, and the MCP server
+  runs the same check ([mcp-server](mcp-server.md#security)).
 - **Router** (only with `ASSISTANT_ROUTER=hybrid`; the default sends every question to the model): code rules first (a write, arithmetic, counting, several requests, a follow-up go to the
   model), then the question's embedding is compared with labeled examples. Only a clear search or ask
   question skips the model (**Search or ask**: searchNotes or askNotes, run directly). Anything unsure goes to the model.
@@ -72,8 +75,7 @@ flowchart TB
   one, replaces it.
 - **Memory**: the last 3 exchanges word for word, as normal chat turns. Older parts go in one block
   marked as quoted data, not as rules: your older messages (up to 10, the first 300 characters of each),
-  the model's older answers in a short summary written by the model, and answers that left the window
-  after an emergency reply, waiting until the next summary.
+  and the model's older answers in a short summary written by the model.
 - **What memory keeps of an answer**: on the agent path, the model's answer as written, plus which notes
   askNotes quoted and their dates. If the answer repeats note text, memory keeps that text too. A direct
   hybrid route keeps only note ids and dates, never note text.
@@ -158,7 +160,7 @@ Every layer that depends on the model obeying has a code layer behind it.
 
 | Risk                                   | What stops it                                                                                               | Docs                                                  |
 | -------------------------------------- | ----------------------------------------------------------------------------------------------------------- | ----------------------------------------------------- |
-| A medical emergency treated like a normal question | The urgent check in plain code, before the router and the model: a fixed emergency message | [ask-notes](../ask-notes/README.md#the-input-check) |
+| A medical emergency treated like a normal question | The urgent check in plain code, before the router and the model: a crisis gets only the crisis message, a medical emergency a warning on top | [ask-notes](../ask-notes/README.md#the-input-check) |
 | A save you didn't want                 | Writes run only if your newest message asks for one, and only after Confirm; one idempotency key = one save | [web page](#the-web-page)                             |
 | An instruction hidden in a note        | Note text is labeled as data, followed by a reminder of your question; writes are blocked in code, and links in the model's answers | [prompt-injection](prompt-injection.md)               |
 | SQL that changes or leaks data         | One SELECT only, Postgres checks the plan, a read-only user, only the `journal` view, 100 rows max          | [text-to-sql](text-to-sql.md)                         |
@@ -243,9 +245,9 @@ model writes is blocked by the check, but a direct searchNotes route shows a not
 - **A tool call that timed out can run again** with the same arguments: only successful results are kept
   for repeats.
 - **Direct routes skip the answer check** (see How it works).
-- **The urgent check is a word list.** A wording that isn't on it is missed, and the skip rules for notes
-  and history questions can let a real emergency through. The agent doesn't ask the model to sort the
-  question first (askNotes does, inside `ask()`).
+- **The urgent check is two word lists.** A wording that isn't on them is missed ("I don't want to wake up
+  tomorrow"); a moderation model is the next layer. The model is never asked whether a question is an
+  emergency.
 - **Over MCP, data leaves the Mac**: Claude Desktop sends tool results to Anthropic's model
   ([mcp-server](mcp-server.md)). The web app and the terminal chat stay local.
 - **The tool-choice eval scores tools, not answer text.** Hybrid and agent alone chose the same tools;

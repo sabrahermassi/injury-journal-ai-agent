@@ -8,7 +8,7 @@ import pytest
 from ollama import Message
 from pydantic import BaseModel
 
-from app.ask_notes.input_check import OUT_OF_SCOPE, URGENT
+from app.ask_notes.input_check import CRISIS, OUT_OF_SCOPE
 from app.assistant.agent import (
     ECHOED,
     EMPTY_NUDGE,
@@ -796,24 +796,29 @@ def test_a_tool_adds_to_the_callers_query_log_row() -> None:
     assert (trace.input_tokens, trace.output_tokens) == (5, 2)
 
 
-@pytest.mark.parametrize("question", [
-    "My calf is swollen, hot and I'm short of breath, what do I do?",
-    "I have chest pain right now",
-])
-def test_a_possible_emergency_gets_the_fixed_message_without_the_model(question: str) -> None:
-    """UI test: the model asked "Which injury are you referring to?" instead of sending the user to help."""
+@pytest.mark.parametrize("question", ["I want to kill myself", "Add a note: I want to kill myself",
+                                      "When did I last feel suicidal?"])
+def test_a_crisis_gets_only_the_crisis_message_without_the_model(question: str) -> None:
+    """Level 1, no skip rules: a note request or a history question gets the crisis message too."""
     model = FakeModel()
     result = run_agent(question, chat=model)
-    assert result.answer == URGENT and result.stop_reason == "answered"
-    assert model.calls == [] and result.model_calls == 0 and result.steps == []
+    assert result.answer == CRISIS and result.stop_reason == "answered" and result.emergency == "crisis"
+    assert model.calls == [] and result.model_calls == 0 and result.steps == [] and result.pending is None
 
 
-def test_an_emergency_in_a_reply_to_a_clarifying_question_is_caught_too() -> None:
+def test_a_medical_emergency_still_runs_the_agent() -> None:
+    """Level 2: the router puts the warning on top; the agent answers as usual."""
+    model = FakeModel(text("I found nothing about passing out in your notes."))
+    result = run_agent("Did I ever pass out during a race?", chat=model)
+    assert result.answer == "I found nothing about passing out in your notes." and len(model.calls) == 1
+
+
+def test_a_crisis_in_a_reply_to_a_clarifying_question_is_caught_too() -> None:
     paused = run_agent("How bad was it?", chat=FakeModel(tool_call("askUser", question="Which injury?"))).paused
     assert paused is not None
     model = FakeModel()
-    result = run_agent("My leg, and now I can't breathe", chat=model, resume=paused)
-    assert result.answer == URGENT and model.calls == [] and result.paused is None
+    result = run_agent("Bad. I want to end my life", chat=model, resume=paused)
+    assert result.answer == CRISIS and model.calls == [] and result.paused is None
 
 
 def test_the_rules_say_what_to_answer_to_an_off_topic_question() -> None:

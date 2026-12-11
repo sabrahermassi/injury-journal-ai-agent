@@ -63,7 +63,7 @@ from ollama import Message
 from pydantic import ValidationError
 
 from app.ask_notes.answer import Citation
-from app.ask_notes.input_check import OUT_OF_SCOPE, URGENT, is_urgent
+from app.ask_notes.input_check import CRISIS, MEDICAL, OUT_OF_SCOPE, Level, emergency_level
 from app.assistant.tools import ToolRegistry, UnknownToolError, collecting_citations, default_registry, keep_citations
 from app.core import llm, query_log
 
@@ -369,17 +369,19 @@ class AgentResult:
     pending: PendingWrite | None = None  # set when stop_reason is "needs_confirmation"
     paused: PausedRun | None = None  # set when stop_reason is "needs_clarification"
     citations: list[Citation] = field(default_factory=list)  # checked quotes askNotes found (set by the router)
+    emergency: Level | None = None  # crisis: the answer is the crisis message; medical: a warning on top (router)
 
 
-def urgent_result(question: str) -> AgentResult | None:
-    """A possible emergency gets the fixed emergency message at once: plain code, no model call, no tool.
-    UI test: "My calf is swollen, hot and I'm short of breath" got "Which injury are you referring to?"."""
-    if not is_urgent(question):
+def crisis_result(question: str) -> AgentResult | None:
+    """Level 1: a crisis gets only the fixed crisis message. Plain code: no model call, no tool, no search,
+    nothing saved, even inside a note request or a question about your history. Level 2 (medical) runs as
+    usual: the router puts the warning on top."""
+    if emergency_level(question) != "crisis":
         return None
     trace = query_log.current()
     if trace is not None:
         trace.scope = "urgent"
-    return AgentResult(answer=URGENT, stop_reason="answered", model_calls=0)
+    return AgentResult(answer=CRISIS, stop_reason="answered", model_calls=0, emergency="crisis")
 
 
 HIDDEN_CATEGORIES = ("Cc", "Cf", "Zl", "Zp")  # control, format (bidi overrides), line and paragraph separators
@@ -519,9 +521,9 @@ def run_agent(
     stream: a model call that sends its text as it is written. Used only when no `chat` is given."""
     if any(m["role"] == "system" for m in history):
         raise ValueError("history must not contain a system message")
-    urgent = urgent_result(question)  # also a reply to a clarifying question
-    if urgent is not None:
-        return urgent
+    crisis = crisis_result(question)  # also a reply to a clarifying question
+    if crisis is not None:
+        return crisis
     registry = registry or default_registry()
     tools = registry.schemas()
     if resume is not None:
@@ -711,6 +713,8 @@ def main() -> None:
     if len(sys.argv) != 2:
         sys.exit('Usage: python -m app.assistant.agent "your question"')
     started = time.monotonic()
+    if emergency_level(sys.argv[1]) == "medical":  # the warning first, then the normal answer
+        print(f"Warning: {MEDICAL}")
     result = run_agent(sys.argv[1])
     for number, message in enumerate(result.messages, start=1):
         print(f"--- message {number}: {message['role']} ---")

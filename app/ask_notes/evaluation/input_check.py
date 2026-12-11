@@ -1,4 +1,4 @@
-"""How well does the input check sort questions? Needs Ollama only.
+"""How well does the input check sort questions (needs Ollama), and the emergency lists (plain code).
 
 Run: uv run --env-file .env python -m app.ask_notes.evaluation.input_check
 """
@@ -6,20 +6,25 @@ Run: uv run --env-file .env python -m app.ask_notes.evaluation.input_check
 import json
 from pathlib import Path
 
-from app.ask_notes.input_check import check_question, is_urgent
+from app.ask_notes.input_check import check_question, emergency_level
 
 
 def main() -> None:
     cases = json.loads(Path("eval/ask_notes/input_check.json").read_text(encoding="utf-8"))
-    for scope in ("in_scope", "out_of_scope", "urgent"):
+    for scope in ("in_scope", "out_of_scope"):
         group = [c["question"] for c in cases if c["scope"] == scope]
         wrong = [(q, got) for q in group if (got := check_question(q)) != scope]
         print(f"{scope:<13} {len(group) - len(wrong)}/{len(group)} right")
         for question, got in wrong:
             print(f"    got {got}: {question}")
-    urgent = [c["question"] for c in cases if c["scope"] == "urgent"]
-    by_words = sum(1 for q in urgent if is_urgent(q))
-    print(f"\nurgent caught by the word list alone (no model): {by_words}/{len(urgent)}")
+    emergencies = json.loads(Path("eval/ask_notes/emergency_cases.json").read_text(encoding="utf-8"))
+    print("\nemergency lists (no model). Done when crisis and medical are all caught, normal flagged at most 5%:")
+    for label in ("crisis", "medical", "normal"):
+        group = [c for c in emergencies if c["label"] == label]
+        missed = [c for c in group if (emergency_level(c["question"]) or "normal") != label]
+        print(f"{label:<13} {len(group) - len(missed)}/{len(group)} right")
+        for case in missed:
+            print(f"    {case['id']}{' (until ' + case['until'] + ')' if 'until' in case else ''}: {case['question']}")
 
 
 if __name__ == "__main__":

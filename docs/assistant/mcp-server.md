@@ -71,6 +71,8 @@ injury-journal tools: how many notes do I have?"
   (Auto mode doesn't): safety comes from the server's checks, not from an Allow button.
 - **Prompt injection:** note text comes back with the step 12 data label, because an outside
   assistant can be prompt injected too.
+- **Emergency check:** the same two lists as the web page, on the call's question or query. A crisis gets
+  only the crisis message and the tool does not run; a medical emergency gets the warning on top of the result.
 - **Local only (stdio).** The client starts the server as a program on your machine; nothing on the
   network can reach it.
 - **One user.** The tools use the default user `demo` and never take a user id as an argument.

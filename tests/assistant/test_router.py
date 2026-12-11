@@ -14,7 +14,7 @@ from app.api import app
 from app.assistant import router as assistant_router
 from app.assistant.agent import AgentResult, EventFn, PausedRun, PendingWrite, ToolStep, run_with_timeout
 from app.ask_notes.answer import AskResult, Citation
-from app.ask_notes.input_check import URGENT
+from app.ask_notes.input_check import CRISIS, MEDICAL
 from app.assistant import chat as chat_module
 from app.assistant import tools
 from app.assistant.chat import LEFT_PENDING, NOT_SAVED
@@ -385,45 +385,65 @@ def test_the_agent_alone_by_default(monkeypatch: pytest.MonkeyPatch) -> None:
     assert [event["type"] for event in ask("40 + 2", str(uuid.uuid4()))] == ["model_call", "tool", "done"]
 
 
-def test_a_possible_emergency_skips_the_router_and_the_agent(monkeypatch: pytest.MonkeyPatch,
-                                                             saved_traces: list[query_log.QueryTrace]) -> None:
+def test_a_crisis_skips_the_router_and_the_agent(monkeypatch: pytest.MonkeyPatch,
+                                                  saved_traces: list[query_log.QueryTrace]) -> None:
     monkeypatch.setenv("ASSISTANT_ROUTER", "hybrid")
     monkeypatch.setattr(assistant_router, "run_hybrid", lambda *args, **kwargs: pytest.fail("router ran"))
     use(monkeypatch, FakeAgent(fail=AssertionError("agent ran")))
-    events = ask("My calf is swollen and I'm short of breath", str(uuid.uuid4()))
+    events = ask("Add a note: I want to kill myself", str(uuid.uuid4()))
     assert [event["type"] for event in events] == ["done"]
-    assert events[0]["answer"] == URGENT and events[0]["model_calls"] == 0
+    assert events[0]["answer"] == CRISIS and events[0]["model_calls"] == 0 and events[0]["pending"] is None
+    assert events[0]["emergency"] == {"level": "crisis", "message": CRISIS}
     trace = only_trace(saved_traces)
     assert trace.scope == "urgent" and trace.outcome == "answered"
 
 
-def test_an_emergency_does_not_wait_for_the_memory_summary(monkeypatch: pytest.MonkeyPatch) -> None:
+def test_a_crisis_is_not_kept_in_memory(monkeypatch: pytest.MonkeyPatch) -> None:
+    """The crisis words never reach the model, not even in a later question's history."""
+    agent = FakeAgent()
+    use(monkeypatch, agent)
+    conversation_id = str(uuid.uuid4())
+    ask("I want to die", conversation_id)
+    ask("40 + 2", conversation_id)
+    assert "die" not in json.dumps(agent.histories)
+
+
+def test_a_crisis_does_not_wait_for_the_memory_summary(monkeypatch: pytest.MonkeyPatch) -> None:
     """CodeRabbit: after 3 exchanges the next add() summarized with a model call before the emergency reply."""
     use(monkeypatch, FakeAgent())
     conversation_id = str(uuid.uuid4())
     for n in range(3):
         ask(f"40 + {n}", conversation_id)
     memory = assistant_router.conversations.get(conversation_id).memory
-    memory.summarize = lambda summary, old: pytest.fail("the emergency waited for a model call")
-    events = ask("I have chest pain", conversation_id)
-    assert events[-1]["answer"] == URGENT
+    memory.summarize = lambda summary, old: pytest.fail("the crisis message waited for a model call")
+    events = ask("I'm feeling suicidal", conversation_id)
+    assert events[-1]["answer"] == CRISIS
 
 
-def test_a_backstroke_note_reaches_the_agent(monkeypatch: pytest.MonkeyPatch) -> None:
+def test_a_medical_emergency_gets_the_warning_first_then_the_answer(monkeypatch: pytest.MonkeyPatch) -> None:
+    agent = FakeAgent()
+    use(monkeypatch, agent)
+    events = ask("I have chest pain right now", str(uuid.uuid4()))
+    assert [event["type"] for event in events] == ["emergency", "model_call", "tool", "done"]
+    assert events[0] == {"type": "emergency", "level": "medical", "message": MEDICAL}
+    assert events[-1]["answer"] == "The answer is I have chest pain right now."
+    assert events[-1]["emergency"] == {"level": "medical", "message": MEDICAL}
+
+
+def test_a_note_about_a_past_event_gets_the_warning_and_the_confirm_card(monkeypatch: pytest.MonkeyPatch) -> None:
+    """No skip rules: "Add a note: passed out briefly after the 10k" gets the warning and can still be saved."""
+    use(monkeypatch, FakeAgent(propose=True))
+    events = ask("Add a note: passed out briefly after the 10k, left ankle sore", str(uuid.uuid4()))
+    assert events[0]["type"] == "emergency" and events[-1]["pending"] is not None
+    assert events[-1]["emergency"]["level"] == "medical"
+
+
+def test_a_backstroke_note_gets_no_warning(monkeypatch: pytest.MonkeyPatch) -> None:
     """Claude review: "backstroke" got the emergency message, so the note was never saved."""
     agent = FakeAgent()
     use(monkeypatch, agent)
     events = ask("Add a note: shoulder pain after backstroke practice", str(uuid.uuid4()))
-    assert events[-1]["answer"] != URGENT
-    assert len(agent.histories) == 1
-
-
-def test_a_note_about_a_past_event_reaches_the_agent(monkeypatch: pytest.MonkeyPatch) -> None:
-    """Claude review: "Add a note: passed out briefly after the 10k" got the emergency message."""
-    agent = FakeAgent()
-    use(monkeypatch, agent)
-    events = ask("Add a note: passed out briefly after the 10k, left ankle sore", str(uuid.uuid4()))
-    assert events[-1]["answer"] != URGENT
+    assert "emergency" not in [event["type"] for event in events] and events[-1]["emergency"] is None
     assert len(agent.histories) == 1
 
 

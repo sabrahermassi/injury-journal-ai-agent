@@ -6,6 +6,7 @@ from typing import Any
 import pytest
 from ollama import Message
 
+from app.ask_notes.input_check import MEDICAL
 from app.assistant import chat, facts
 from app.assistant.agent import AgentResult, PausedRun, PendingWrite, StopReason
 from app.assistant.memory import (
@@ -196,6 +197,25 @@ def test_chat_once_answers_with_memory_then_remembers() -> None:
 
     assert result.answer == answer == "answer to second (saw 2)"
     assert [m["content"] for m in memory.recent][-2:] == ["second", "answer to second (saw 2)"]
+
+
+def test_a_crisis_is_not_kept_in_the_terminal_memory() -> None:
+    """CodeRabbit: the terminal chat stored the crisis words, and after 3 exchanges summarized them first."""
+    memory = Memory(summarize=lambda summary, old: pytest.fail("the crisis message waited for a summary"))
+    for n in range(3):
+        chat.chat_once(f"question {n}", memory, fake_ask)
+    crisis = AgentResult(answer="crisis message", stop_reason="answered", model_calls=0, emergency="crisis")
+    _, answer = chat.chat_once("I want to kill myself", memory, lambda question, memory: crisis)
+    assert answer == "crisis message" and "kill" not in str(memory.context())
+
+
+def test_the_terminal_shows_the_medical_warning_first(capsys: pytest.CaptureFixture[str]) -> None:
+    """CodeRabbit: the terminal chat printed only the answer, without the warning."""
+    lines = iter(["I have chest pain right now", "How is my knee?", ""])
+    chat.main(read=lambda prompt: next(lines), ask_fn=fake_ask)
+    out = capsys.readouterr().out
+    assert out.count(MEDICAL) == 1
+    assert out.index(MEDICAL) < out.index("Assistant: answer to I have chest pain right now")
 
 
 def test_chat_main_runs_until_an_empty_line(capsys: pytest.CaptureFixture[str]) -> None:

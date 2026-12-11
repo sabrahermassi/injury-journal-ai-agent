@@ -55,6 +55,20 @@ describe("Assistant API", () => {
     expect(python.asked).toEqual([{ conversation_id: CONVERSATION, question: "What is 17 times 4?" }]);
   });
 
+  it("passes the emergency warning and level through, and rejects an unknown level", async () => {
+    const warning = { level: "medical", message: "This could be a medical emergency." };
+    const events = [{ type: "emergency", ...warning }, { ...STEPS[4], emergency: warning }];
+    const good = await request(app(fakePython(events)))
+      .post("/api/assistant/stream")
+      .send({ conversation_id: CONVERSATION, question: "Chest pain since yesterday" });
+    expect(eventsIn(good.text)).toEqual(events);
+
+    const bad = await request(app(fakePython([{ type: "emergency", level: "mild", message: "?" }])))
+      .post("/api/assistant/stream")
+      .send({ conversation_id: CONVERSATION, question: "Chest pain since yesterday" });
+    expect(eventsIn(bad.text)).toEqual([{ type: "error", message: "The AI service sent something unexpected." }]);
+  });
+
   it("passes the answer's citations through, and rejects a broken one", async () => {
     const citation = { note_id: 70, chunk_id: 7, start: 10, end: 40, quote: "no X-ray was needed" };
     const done = { ...STEPS[4], citations: [citation] };

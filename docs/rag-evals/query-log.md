@@ -13,7 +13,7 @@
 | ---------------------------- | --------------------------- | ---------------------------------------------------------------- |
 | `request_id`                 | `3f2c…`                     | Unique id, also sent back in the `X-Request-ID` header           |
 | `feature`                    | `agent`                     | Which AI feature: `agent` (P4, every assistant question), `eval` (the harness). `search` (P1) and `ask_notes` (P2) rows came from `/search` and `/ask`, removed in Project 4.1 |
-| `scope`                      | `in_scope`                  | The input check's label: `in_scope`, `out_of_scope`, `urgent`    |
+| `scope`                      | `in_scope`                  | The input check's label: `in_scope`, `out_of_scope`, `urgent` (a crisis: no search, no answer) |
 | `chunk_ids`, `scores`        | `{12,7,31}`, `{0.81,0.7,…}` | Retrieved chunks, best first, and their scores                   |
 | `dropped_by_threshold`       | `2`                         | How many chunks the 0.65 cutoff removed; 0 since Project 4.1 (no cutoff) |
 | `quote_check`                | `retried`                   | `passed` first time, `retried` (passed the second time), `failed` |

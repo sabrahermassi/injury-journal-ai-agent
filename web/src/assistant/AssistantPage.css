@@ -35,6 +35,26 @@
 }
 
 /* A proposed save: the confirm card stands on its own. */
+/* The emergency check: its own box above the answer. A crisis box stands alone. */
+.emergency {
+  align-self: flex-start;
+  max-width: 88%;
+  padding: 14px 18px;
+  background: var(--card);
+  border: 1px solid var(--error);
+  border-left: 4px solid var(--error);
+  border-radius: 12px;
+  line-height: 1.55;
+}
+
+.emergency p {
+  margin: 0;
+}
+
+.emergency.crisis {
+  font-weight: 600;
+}
+
 .answer.bare {
   padding: 0;
   background: none;
