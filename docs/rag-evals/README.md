@@ -16,6 +16,30 @@ The numbers behind the chart, and every step's numbers, are in [results.md](resu
 - `app/rag_evals/judge.py`: the LLM judge. `ui.py`: the comparison page. `chart.py`: the results chart.
 - `eval/rag_evals/golden.json`: the 80 golden questions. `eval/rag_evals/results/`: the saved runs (ids and numbers only).
 
+## The chosen search
+
+This is the search the app's askNotes tool uses since Project 4.1 (`app/ask_notes/best_search.py`).
+
+```mermaid
+flowchart LR
+    Q["Question"]
+    subgraph FUSE["Fuse 70/30"]
+        K["BM25"]
+        V["Vector"]
+    end
+    subgraph RERANK["Rerank"]
+        M["MiniLM model"]
+    end
+    T["Top 5 chunks"]
+
+    Q --> FUSE
+    FUSE -->|top 20| RERANK
+    RERANK --> T
+```
+
+- **Fuse**: BM25 (exact words) and vector search (meaning, nomic-embed-text in Ollama) each fetch 20 chunks; their scores are scaled to 0–1 and merged, 70% vector and 30% BM25, in plain code.
+- **Rerank**: the MiniLM cross-encoder, a small model run locally by sentence-transformers (not Ollama), reads the question with each of the 20 chunks and keeps the best 5.
+
 ## How the evals work
 
 ```mermaid
@@ -37,7 +61,7 @@ flowchart LR
 
 - **Golden set**: 80 questions over 20 test notes, each with the exact passages that should be found. Passages, not chunk ids, so the set survives re-chunking; a check makes sure every passage is in its note and fits inside one chunk. Four kinds: keyword (30), paraphrase (42), multi-note (4), and vague questions a date filter fixes (4). The test notes are saved under the user `eval`, so real notes never mix in.
 - **Score top 5**, in plain code: **hit rate@5** (is a right chunk in the top 5?), **recall@5** (what share of the right passages is there?) and **MRR** (how high is the first right chunk: 1st = 1, 2nd = 0.5, missing = 0).
-- **LLM judge** (qwen2.5:3b): Project 2 answers from the top 5, then the judge splits the answer into claims and marks each supported or not. **Faithfulness** = every claim supported, decided in code. **Answer relevance** = the answer addresses the question. It catches what the quote check can't: a real quote next to an answer that contradicts it. You grade 5 answers by hand to check the judge: the first prompt agreed 5 of 10, the claim-by-claim one 10 of 10.
+- **LLM judge** (qwen2.5:3b in Ollama, evals only, never on real questions): Project 2 answers from the top 5, then the judge splits the answer into claims and marks each supported or not. **Faithfulness** = every claim supported, decided in code. **Answer relevance** = the answer addresses the question. It catches what the quote check can't: a real quote next to an answer that contradicts it. You grade 5 answers by hand to check the judge: the first prompt agreed 5 of 10, the claim-by-claim one 10 of 10.
 - **Query log**: every eval question writes a row with `feature = 'eval'`, the run, the case and the mode, so any run can be summed up in SQL ([query log](query-log.md)).
 - **Comparison UI**: pick two saved runs and see, per question, what got fixed, what broke, and what moved up or down. "Broke" matters most: a mode that wins on average can still break questions that worked.
 
