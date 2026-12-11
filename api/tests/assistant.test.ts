@@ -107,6 +107,25 @@ describe("Assistant API", () => {
     expect(eventsIn(response.text)).toEqual([{ type: "error", message: "The AI service sent something unexpected." }]);
   });
 
+  it("passes the answer's text through as it is written, and a reset (Project 4.1)", async () => {
+    const events = [
+      { type: "text", text: "Let me " },
+      { type: "reset" },
+      { type: "text", text: "17 times 4 " },
+      { type: "text", text: "is 68." },
+      STEPS[4],
+    ];
+    const response = await request(app(fakePython(events)))
+      .post("/api/assistant/stream")
+      .send({ conversation_id: CONVERSATION, question: "What is 17 times 4?" });
+    expect(eventsIn(response.text)).toEqual(events);
+
+    const bad = await request(app(fakePython([{ type: "text" }])))
+      .post("/api/assistant/stream")
+      .send({ conversation_id: CONVERSATION, question: "What is 17 times 4?" });
+    expect(eventsIn(bad.text)).toEqual([{ type: "error", message: "The AI service sent something unexpected." }]);
+  });
+
   it("passes a failed check and the fixed answer through", async () => {
     const check = { type: "check", round: 3, problems: ["These numbers are not in any tool result: 7."] };
     const done = {

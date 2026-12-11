@@ -22,6 +22,7 @@ type Step = ModelCallEvent | ToolEvent | CheckEvent | RouteEvent;
 type Turn = {
   question: string;
   steps: Step[]; // the live trace, in order
+  draft: string; // the answer as it is written, not checked yet: replaced by done.answer
   done: DoneEvent | null;
   error: string;
   decision: string; // what Confirm or Cancel answered
@@ -103,7 +104,9 @@ export default function AssistantPage() {
 
   function handleEvent(index: number, event: TraceEvent) {
     if (event.type === "model_call" || event.type === "tool" || event.type === "check" || event.type === "route") update(index, (turn) => ({ steps: [...turn.steps, event] }));
-    if (event.type === "done") update(index, { done: event });
+    if (event.type === "text") update(index, (turn) => ({ draft: turn.draft + event.text }));
+    if (event.type === "reset") update(index, { draft: "" });
+    if (event.type === "done") update(index, { done: event, draft: "" });
     if (event.type === "error") update(index, { error: event.message });
   }
 
@@ -113,7 +116,7 @@ export default function AssistantPage() {
     controller.current = current;
     setTurns((all) => [
       ...all,
-      { question: text, steps: [], done: null, error: "", decision: "", outcome: null, deciding: false, decided: false },
+      { question: text, steps: [], draft: "", done: null, error: "", decision: "", outcome: null, deciding: false, decided: false },
     ]);
     setQuestion("");
     setRunning(true);
@@ -177,7 +180,15 @@ export default function AssistantPage() {
             {turn.question}
           </p>
 
-          {!turn.done && !turn.error && <p className="thinking">{working(turn.steps)}…</p>}
+          {!turn.done && !turn.error && !turn.draft && <p className="thinking">{working(turn.steps)}…</p>}
+
+          {/* Project 4.1: the answer as it is written. Only done.answer has passed the checks. */}
+          {!turn.done && !turn.error && turn.draft && (
+            <div className="answer draft" aria-busy="true">
+              <p>{turn.draft}</p>
+              <p className="unchecked">Writing… not checked yet</p>
+            </div>
+          )}
 
           {turn.done && (
             <div className={turn.done.pending ? "answer bare" : "answer"}>

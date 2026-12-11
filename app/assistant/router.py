@@ -1,7 +1,8 @@
 """Project 4 step 8: the agent's web endpoints, for the Trace UI.
 
 POST /assistant/stream   ask a question. Server-Sent Events, one per step as it happens:
-                         model_call, tool, then done (or error).
+                         model_call, tool, then done (or error). Project 4.1: text events carry the
+                         answer as it is written (not checked yet); reset clears text that was not the answer.
 POST /assistant/confirm  Confirm or Cancel a write the agent proposed, by its idempotency key.
 
 Each question gets one query log row (feature "agent", ids and numbers only). Its id goes back in the
@@ -42,7 +43,7 @@ from app.assistant.hybrid import run_hybrid
 from app.assistant.memory import CANCELLED, for_memory
 from app.assistant.tools import collecting_citations
 from app.assistant.writes import confirm_write
-from app.core import query_log
+from app.core import llm, query_log
 from app.core.model_call import ModelUnavailableError
 from app.core.request_limits import StrictRequest
 
@@ -118,10 +119,11 @@ def answer(question: str, conversation: Conversation, emit: Any) -> AgentResult:
     try:
         with collecting_citations() as found:
             if paused is None and use_hybrid():  # an answer to a clarifying question always goes back to its run
-                routed = run_hybrid(question, history=history, on_event=emit)
+                routed = run_hybrid(question, history=history, on_event=emit, stream=llm.chat_with_tools_stream)
                 result, remembered = routed.result, routed.remembered()  # a direct answer: ids only, no note text
             else:
-                result = run_agent(question, history=history, on_event=emit, resume=paused)
+                result = run_agent(question, history=history, on_event=emit, resume=paused,
+                                   stream=llm.chat_with_tools_stream)  # the answer's text reaches the page as written
                 remembered = for_memory(result.answer, result.stop_reason)
         result.citations = unique(found)
     except Exception:

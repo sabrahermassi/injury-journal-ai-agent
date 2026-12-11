@@ -55,6 +55,9 @@ export const AssistantEvent = z.discriminatedUnion("type", [
     reason: z.string(),
     seconds,
   }),
+  // Project 4.1: the answer as the model writes it, not checked yet. reset: that text was not the answer.
+  z.object({ type: z.literal("text"), text: z.string() }),
+  z.object({ type: z.literal("reset") }),
   // Step 11: the validator's verdict on a final answer. No problems = passed.
   z.object({ type: z.literal("check"), round: z.number().int().min(1), problems: z.array(z.string()) }),
   z.object({

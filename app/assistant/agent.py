@@ -34,6 +34,11 @@ must come from the user's messages, the memory or a tool result; the answer must
 problems and writes the answer again, at most MAX_REPAIRS times. Then the loop stops with stop_reason
 "failed_check" and a fixed answer: the user never sees the unchecked text.
 
+Project 4.1, streaming: with `stream`, each model call's text is sent to the page as it is written
+("text" events), marked on the page as not checked yet. If that text turns out not to be the answer (the
+reply also asks for a tool, or the validator sends it back), a "reset" event clears it. The "done" event
+always carries the checked answer, so the user never keeps unchecked text.
+
 Tool errors never crash the loop (step 5). Bad arguments, an unknown tool name or a failing tool
 become the tool's result, so the model can read the error and try again. MAX_STEPS still bounds
 how often it can try.
@@ -156,6 +161,8 @@ GAVE_UP = "I couldn't finish this within my limits. Try a simpler or more specif
 EMPTY_NUDGE = "Your reply was empty. Call a tool or give your answer."
 
 ChatFn = Callable[[Sequence[Mapping[str, Any]], Sequence[Mapping[str, Any]] | None], Message]
+# Like ChatFn, plus a function called with each piece of text as it is written (llm.chat_with_tools_stream).
+StreamChatFn = Callable[[Sequence[Mapping[str, Any]], Sequence[Mapping[str, Any]] | None, Callable[[str], None]], Message]
 StopReason = Literal["answered", "max_steps", "time_budget", "empty_reply", "needs_confirmation",
                      "needs_clarification", "failed_check"]
 
@@ -496,20 +503,22 @@ def run_agent(
     history: Sequence[Mapping[str, Any]] = (),
     on_event: EventFn | None = None,
     resume: PausedRun | None = None,
+    stream: StreamChatFn | None = None,
 ) -> AgentResult:
     """history: earlier messages of this conversation (step 6, memory), placed between the rules
     and the new question. Only questions, final answers and the memory message: never tool chatter.
     History may not hold a system message: earlier text is never promoted to the trusted rules.
 
     resume: a run paused on a clarifying question (step 10). `question` is then the user's answer: the
-    run goes on from where it stopped, with the answer as the askUser result. history is not used."""
+    run goes on from where it stopped, with the answer as the askUser result. history is not used.
+
+    stream: a model call that sends its text as it is written. Used only when no `chat` is given."""
     if any(m["role"] == "system" for m in history):
         raise ValueError("history must not contain a system message")
     urgent = urgent_result(question)  # also a reply to a clarifying question
     if urgent is not None:
         return urgent
     registry = registry or default_registry()
-    chat = chat or llm.chat_with_tools
     tools = registry.schemas()
     if resume is not None:
         answered = ({"role": "user", "content": question} if resume.by_code
@@ -527,6 +536,27 @@ def run_agent(
     result = AgentResult(answer=GAVE_UP, stop_reason="max_steps", model_calls=0, messages=messages)
     earlier: dict[str, str] = {}  # call key -> result, to catch repeated calls
     emit = on_event or (lambda event: None)
+    drafted = False  # text of the current model call was sent to the page, not yet checked
+
+    def send_text(piece: str) -> None:
+        nonlocal drafted
+        drafted = True
+        emit({"type": "text", "text": piece})
+
+    def clear_draft() -> None:
+        """The text sent so far is not the answer: the page removes it."""
+        nonlocal drafted
+        if drafted:
+            emit({"type": "reset"})
+            drafted = False
+
+    if chat is None and stream is not None:
+        streaming = stream
+
+        def chat(messages: Sequence[Mapping[str, Any]], tools: Sequence[Mapping[str, Any]] | None) -> Message:
+            return streaming(messages, tools, send_text)
+
+    chat = chat or llm.chat_with_tools
 
     def ran_so_far() -> str:
         """Results of the tools that ran in this run, before and after any pause."""
@@ -562,6 +592,8 @@ def run_agent(
         result.messages.append(as_dict(reply))
 
         calls = reply.tool_calls or []
+        if calls:  # text written before a tool call is not the answer
+            clear_draft()
         emit({"type": "model_call", "n": result.model_calls, "seconds": round(clock() - call_started, 3),
               "tools": [call.function.name for call in calls]})
         if not calls and not (reply.content or "").strip():  # empty: not an answer
@@ -586,6 +618,7 @@ def run_agent(
                 result.answer = draft
                 result.stop_reason = "answered"
                 return result
+            clear_draft()  # failed the checks: the page never keeps it
             if repairs >= MAX_REPAIRS:
                 result.answer = FAILED_CHECK
                 result.stop_reason = "failed_check"

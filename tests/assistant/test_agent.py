@@ -826,3 +826,58 @@ def test_the_users_question_asked_back_goes_back_to_the_model() -> None:
     result = run_agent("What's the capital of France?", chat=model)
     assert result.steps[0].status == "error" and result.steps[0].result == ECHOED
     assert result.paused is None and result.stop_reason == "answered" and result.answer == OUT_OF_SCOPE
+
+
+class FakeStream:
+    """A streaming model: sends each reply's text in two pieces, then returns the whole reply."""
+
+    def __init__(self, *replies: Message) -> None:
+        self.replies = list(replies)
+
+    def __call__(self, messages: Sequence[Mapping[str, Any]], tools: Sequence[Mapping[str, Any]] | None,
+                 on_text: Any) -> Message:
+        reply = self.replies.pop(0)
+        content = reply.content or ""
+        for piece in (content[: len(content) // 2], content[len(content) // 2:]):
+            if piece:
+                on_text(piece)
+        return reply
+
+
+def streamed(question: str, *replies: Message) -> tuple[Any, list[dict[str, Any]]]:
+    events: list[dict[str, Any]] = []
+    result = run_agent(question, stream=FakeStream(*replies), on_event=events.append)
+    return result, [event for event in events if event["type"] in ("text", "reset")]
+
+
+def test_the_answer_streams_piece_by_piece_and_done_has_it_whole() -> None:
+    result, events = streamed("Hi", text("Hello! How can I help?"))
+    assert [event["type"] for event in events] == ["text", "text"]
+    assert "".join(event["text"] for event in events) == "Hello! How can I help?"
+    assert result.answer == "Hello! How can I help?" and result.stop_reason == "answered"
+
+
+def test_text_before_a_tool_call_is_cleared() -> None:
+    thinking = Message(role="assistant", content="Let me calculate that.", tool_calls=tool_call(
+        "calculator", a=17, op="*", b=23).tool_calls)
+    result, events = streamed("What is 17 * 23?", thinking, text("17 * 23 is 391."))
+    assert [event["type"] for event in events] == ["text", "text", "reset", "text", "text"]
+    assert result.answer == "17 * 23 is 391."
+
+
+def test_an_answer_that_fails_the_checks_is_cleared_before_the_repair() -> None:
+    result, events = streamed("Hi", text("You have 7 notes."), text("Hello! How can I help?"))
+    assert [event["type"] for event in events] == ["text", "text", "reset", "text", "text"]
+    assert result.answer == "Hello! How can I help?"
+
+
+def test_a_run_that_never_passes_the_checks_leaves_no_text_on_the_page() -> None:
+    result, events = streamed("Hi", text("7"), text("8"), text("9"))
+    assert result.stop_reason == "failed_check"
+    assert events[-1] == {"type": "reset"}
+
+
+def test_a_given_chat_is_used_and_nothing_streams() -> None:
+    events: list[dict[str, Any]] = []
+    result = run_agent("Hi", chat=FakeModel(text("Hello!")), stream=FakeStream(), on_event=events.append)
+    assert result.answer == "Hello!" and not [event for event in events if event["type"] == "text"]

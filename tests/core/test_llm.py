@@ -1,6 +1,7 @@
 """chat_with_tools with a fake Ollama client: checks what is sent, what comes back, and the token counts."""
 
-from typing import Any
+from collections.abc import Iterator
+from typing import Any, ClassVar
 
 import pytest
 from ollama import ChatResponse, Message
@@ -74,3 +75,52 @@ def test_tokens_are_counted(tokens: list[tuple[int | None, int | None]]) -> None
 def test_a_model_name_overrides_the_default(tokens: list[tuple[int | None, int | None]]) -> None:
     llm.chat_with_tools(MESSAGES, None, model="qwen2.5:7b")
     assert FakeClient.sent[0]["model"] == "qwen2.5:7b"
+
+
+class FakeStreamClient(FakeClient):
+    """Stands in for ollama.Client with stream=True: returns the reply in pieces, the last one with tokens."""
+
+    pieces: ClassVar[list[Message]] = []
+    closed = False
+
+    def chat(self, **kwargs: Any) -> Any:
+        FakeClient.sent.append(kwargs)
+        parts = [ChatResponse(model="fake", message=piece, done=False) for piece in FakeStreamClient.pieces]
+        parts.append(ChatResponse(model="fake", message=Message(role="assistant", content=""), done=True,
+                                  prompt_eval_count=12, eval_count=3))
+
+        def stream() -> Iterator[ChatResponse]:
+            try:
+                yield from parts
+            finally:  # runs when llm closes the stream (or it ends)
+                FakeStreamClient.closed = True
+
+        return stream()
+
+
+def stream_with(monkeypatch: pytest.MonkeyPatch, *pieces: Message) -> tuple[Message, list[str]]:
+    FakeStreamClient.pieces, FakeStreamClient.closed = list(pieces), False
+    monkeypatch.setattr(llm, "Client", FakeStreamClient)
+    seen: list[str] = []
+    return llm.chat_with_tools_stream(MESSAGES, TOOLS, seen.append), seen
+
+
+def test_the_stream_sends_each_piece_and_returns_the_whole_reply(
+    tokens: list[tuple[int | None, int | None]], monkeypatch: pytest.MonkeyPatch
+) -> None:
+    message, seen = stream_with(monkeypatch, Message(role="assistant", content="6 * 7 "),
+                                Message(role="assistant", content="is 42."))
+    assert seen == ["6 * 7 ", "is 42."]
+    assert message.content == "6 * 7 is 42." and message.tool_calls is None
+    (sent,) = FakeClient.sent
+    assert sent["stream"] is True and sent["tools"] == TOOLS and "format" not in sent
+    assert tokens == [(12, 3)] and FakeStreamClient.closed
+
+
+def test_the_stream_returns_tool_calls(
+    tokens: list[tuple[int | None, int | None]], monkeypatch: pytest.MonkeyPatch
+) -> None:
+    call = Message.ToolCall(function=Message.ToolCall.Function(name="calculator", arguments={"a": 6}))
+    message, seen = stream_with(monkeypatch, Message(role="assistant", content="", tool_calls=[call]))
+    assert seen == []
+    assert message.tool_calls is not None and message.tool_calls[0].function.name == "calculator"
