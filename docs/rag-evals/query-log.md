@@ -17,7 +17,7 @@
 | `chunk_ids`, `scores`        | `{12,7,31}`, `{0.81,0.7,…}` | Retrieved chunks, best first, and their scores                   |
 | `dropped_by_threshold`       | `2`                         | How many chunks the 0.65 cutoff removed; 0 since Project 4.1 (no cutoff) |
 | `quote_check`                | `retried`                   | `passed` first time, `retried` (passed the second time), `failed` |
-| `outcome`                    | `answered`                  | `answered`, `refused`, `not_found`, `error`, `timeout`           |
+| `outcome`                    | `answered`                  | `answered`, `refused` (a failed answer check, or the off-topic reply, from the model or from code: its `scope` is then `out_of_scope`), `not_found`, `error`, `timeout`, `needs_confirmation` (waiting for Run, Remember or Save), `needs_clarification` (waiting for the answer to a clarifying question). Never empty for an assistant question since Project 4.1 |
 | `input_tokens`, `output_tokens` | `912`, `64`              | Ollama's `prompt_eval_count` and `eval_count`, summed over the request |
 | `retrieval_ms`, `generation_ms`, `total_ms` | `40`, `2300`, `3100` | Time spent searching, time the model spent writing, and the whole request |
 | `run_id`, `case_id`, `search_mode`, `k`, `hit`, `recall`, `reciprocal_rank` | | Eval rows only (from step 3). Empty for real questions |

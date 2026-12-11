@@ -12,9 +12,17 @@ from fastapi.testclient import TestClient
 
 from app.api import app
 from app.assistant import router as assistant_router
-from app.assistant.agent import AgentResult, EventFn, PausedRun, PendingWrite, ToolStep, run_with_timeout
+from app.assistant.agent import (
+    NOT_UNDERSTOOD,
+    AgentResult,
+    EventFn,
+    PausedRun,
+    PendingWrite,
+    ToolStep,
+    run_with_timeout,
+)
 from app.ask_notes.answer import AskResult, Citation
-from app.ask_notes.input_check import CRISIS, MEDICAL
+from app.ask_notes.input_check import CRISIS, MEDICAL, OUT_OF_SCOPE
 from app.assistant import chat as chat_module
 from app.assistant import tools
 from app.assistant.chat import LEFT_PENDING, NOT_SAVED
@@ -537,7 +545,7 @@ def test_no_question_or_answer_text_is_kept(monkeypatch: pytest.MonkeyPatch,
 
 @pytest.mark.parametrize("stop_reason, outcome", [
     ("failed_check", "refused"), ("time_budget", "timeout"), ("max_steps", "error"),
-    ("needs_confirmation", None), ("needs_clarification", None),
+    ("needs_confirmation", "needs_confirmation"), ("needs_clarification", "needs_clarification"),  # fix list #20
 ])
 def test_how_the_run_stopped_becomes_the_outcome(stop_reason: str, outcome: str | None,
                                                  monkeypatch: pytest.MonkeyPatch,
@@ -699,6 +707,38 @@ def test_a_run_query_sends_its_plain_answer_and_details(monkeypatch: pytest.Monk
     key = ask("How many knee notes?", conversation_id)[-1]["pending"]["key"]
     assert decide(conversation_id, key).json() == {
         "message": "4 notes about knee.", "outcome": "ran", "details": "SQL: SELECT 1\n1 row:"}
+
+
+@pytest.mark.parametrize("answer", [OUT_OF_SCOPE, "  I can only answer questions about your injury notes. ", NOT_UNDERSTOOD])
+def test_a_refusal_is_logged_as_out_of_scope_and_refused(answer: str, monkeypatch: pytest.MonkeyPatch,
+                                                         saved_traces: list[query_log.QueryTrace]) -> None:
+    """Fix list #21: "What was my first question?" got the off-topic reply, logged as answered with no scope."""
+    def agent(question: str, *, history: Sequence[Mapping[str, Any]], on_event: EventFn,
+              resume: PausedRun | None = None, stream: Any = None) -> AgentResult:
+        return AgentResult(answer, "answered", 1)
+
+    monkeypatch.setattr(assistant_router, "run_agent", agent)
+    ask("What is the capital of France?", str(uuid.uuid4()))
+    trace = only_trace(saved_traces)
+    assert (trace.scope, trace.outcome) == ("out_of_scope", "refused")
+
+
+def test_a_real_answer_is_still_answered(monkeypatch: pytest.MonkeyPatch,
+                                         saved_traces: list[query_log.QueryTrace]) -> None:
+    use(monkeypatch, FakeAgent())
+    ask("hi", str(uuid.uuid4()))
+    trace = only_trace(saved_traces)
+    assert (trace.scope, trace.outcome) == (None, "answered")
+
+
+def test_the_outcome_labels_match_the_database_check_rule() -> None:
+    """A label missing from the CHECK rule would make the row's write fail (and only log a warning)."""
+    from pathlib import Path
+    from typing import get_args
+
+    sql = Path("app/core/query_log.sql").read_text(encoding="utf-8")
+    rule = sql[sql.index("ADD CONSTRAINT query_log_outcome_check"):]
+    assert all(f"'{label}'" in rule for label in get_args(query_log.Outcome))
 
 
 def test_a_direct_answer_reaches_the_page_as_written(monkeypatch: pytest.MonkeyPatch) -> None:
