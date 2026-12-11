@@ -6,103 +6,73 @@ An AI agent that searches, answers and acts on personal injury records. It turns
 
 ```mermaid
 flowchart TB
-    UI["React UI"]
+    CD["Claude Desktop"]
+    UI["Web app"]
     API["TS API"]
 
     subgraph P4["P4 Assistant"]
-        P4U["Urgent check"]
-        P4R["Router"]
-        P4A["Tool loop"]
-        P4B["Memory"]
-        P4C["Text-to-SQL"]
-        P4D["Confirm writes"]
-        P4E["Answer check"]
-        P4M["MCP server"]
-        P4U --> P4R
-        P4R -->|unsure| P4A
-        P4A --> P4B
-        P4A --> P4C
-        P4A --> P4D
-        P4A --> P4E
+        direction LR
+        P4U["Urgent check"] --> P4R["Router"] --> P4L["Tool loop"] --> P4C["Answer check"]
     end
 
-    subgraph P2["P2 Ask Notes"]
-        P2A["Chunk notes"]
-        P2B["pgvector"]
-        P2C["Retrieve"]
-        P2D["Cited answer"]
-        P2A --> P2B
-        P2B --> P2C
+    subgraph J["Journal pages"]
+        direction LR
+        JN["New entry"]
+        JS["Filter search"]
+        JT["Timeline"]
     end
 
     subgraph P3["P3 RAG Evals"]
-        P3G["Golden set"]
-        subgraph FUSE["Fuse 70/30"]
-            P3K["BM25"]
-            P3V["Vector"]
-        end
-        subgraph RERANK["Rerank"]
-            P3M["MiniLM model"]
-        end
-        subgraph SCORES["Scores"]
-            P3H["Hit rate@5"]
-            P3R["MRR"]
-            P3C["Recall"]
-        end
-        subgraph JUDGE["Judge"]
-            P3J["LLM judge"]
-        end
+        direction LR
+        P3F["Fuse 70/30"] --> P3R["MiniLM rerank"]
+        P3E["Golden evals"]
         P3L["Query log"]
-        P3G --> FUSE
-        FUSE --> RERANK
-        RERANK --> SCORES
-        RERANK --> JUDGE
+    end
+
+    subgraph P2["P2 Ask Notes"]
+        direction LR
+        P2C["Chunk notes"] --> P2A["Cited answer"] --> P2Q["Quote check"]
     end
 
     subgraph P1["P1 Fields"]
-        P1A["Extract fields"]
+        direction LR
+        P1E["Extract fields"]
         P1F["Filters"]
     end
 
     subgraph OL["Ollama"]
+        direction LR
         OQ["qwen2.5:3b"]
         OE["nomic-embed"]
     end
 
-    J["Journal"]
     DB["Postgres"]
-    CD["Claude Desktop"]
 
+    CD -->|MCP| P4
     UI --> API
-    API --> P4U
+    API --> P4
     API --> J
-    CD --> P4M
-    P4R -->|clear| P2
-    P4A -->|tools| P2
-    RERANK -->|askNotes| P2D
-    P2C -->|searchNotes| P4A
-    P1A --> P2A
-    P1F --> P2C
-    P4 -->|one row| P3L
-    P4A --> OQ
-    P2D --> OQ
-    P1A --> OQ
-    P3J --> OQ
-    P2A -->|vectors| OE
-    J --> DB
+    P4 -->|tools| P2
+    P4 -->|query log| P3
+    P3 -->|best search| P2
+    P1 -->|fields| P2
+    P4 --> OL
+    P2 --> OL
     P2 --> DB
-    P4 --> DB
+    J --> DB
 ```
 
-- **React UI → TS API**: the only public entry. The TS API checks every request and calls the Python AI service. The web app has three pages: **AI Assistant** for questions, **New entry** to write a note and check its fields, and the **Journal** to see the pain chart and search your notes.
-- **Urgent check** runs first on every assistant question, before the router and the agent: plain code, no model. A possible emergency ("chest pain", "can't breathe", "suicidal") gets a fixed message telling you to call your local emergency number, and nothing else runs ([how it decides](docs/ask-notes/README.md#the-input-check)).
-- **P4 Assistant** is what you talk to. With `ASSISTANT_ROUTER=hybrid`, a router sends clear search or ask questions straight to searchNotes or askNotes (no chat-model call to choose: only the question's embedding, from the Ollama embedding model); the tool loop handles everything else. Its tools are searchNotes, askNotes, read-only SQL, a calculator, a clarifying question, and saves that need your Confirm. Every answer the model writes is checked in code; a direct route returns the tool's output as is. The answer streams as it is written and is cleared if the check fails.
-- **MCP server**: Claude Desktop can use the three read tools on your Mac. It can't save anything. Its results, note quotes included, go to Anthropic's model; the web app stays local.
-- **P2 Ask Notes** stores notes as chunks with vectors in Postgres. askNotes answers with quotes checked word for word, from **P3's search** (weighted fusion of BM25 and vector, then a MiniLM reranker, [best_search.py](app/ask_notes/best_search.py)). searchNotes lists notes from P2's vector search with a 0.65 cutoff. The Ask tab, `/ask` and `/ask/stream` are gone since Project 4.1.
-- **P1 Fields**: the language model extracts body part, severity, cause and date when a note is saved, and P1's filters narrow every search. P1's own search page and JSON notes file are no longer used by the app.
-- **P3 RAG Evals** measured P2's retrieval on 80 golden questions and chose the search askNotes uses (99% hit rate vs 90% for vector). **Fuse**: BM25 (exact words) and vector search (meaning) run on the same question, and their scores are merged, 70% vector and 30% BM25, in plain code. **Rerank**: the MiniLM cross-encoder, a small model run locally by sentence-transformers (not Ollama), reads the question with each of the top 20 chunks and keeps the best 5. **Scores**: plain code compares the results with the golden set: hit rate@5, MRR and recall. **Judge**: qwen2.5:3b in Ollama grades generated answers for faithfulness and answer relevance. Scores and the judge run only in the evals, never on real questions. Every assistant question writes one row to P3's query log (`feature = 'agent'`, ids and numbers only); a failed log write drops the row, never the answer.
-- **Journal** (Project 4.1): your Postgres notes with filters in plain SQL (body part contains the text, severity at least, a date range), newest first or ranked by meaning, plus a pain timeline per body part ([docs/journal](docs/journal/README.md)). It replaced Project 1's Search page.
-- **Ollama** runs the models locally: `qwen2.5:3b` writes answers, picks tools, extracts fields and judges answers; `nomic-embed-text` turns notes and questions into vectors; **Postgres + pgvector** stores notes, chunks, vectors, the query log, saved facts and confirmed writes.
+Click a name for that part's README.
+
+- **Web app → TS API**: three pages (AI Assistant, New entry, Journal). The TS API is the only public entry and checks every request with Zod.
+- **[P4 Assistant](docs/assistant/README.md)**: what you talk to. **Urgent check**: a possible emergency gets a fixed message. **Router**: clear search questions go straight to a tool. **Tool loop**: the model picks tools (search, ask, read-only SQL, calculator, saves after Confirm), with memory. **Answer check**: plain code checks the answer before you see it.
+- **[P2 Ask Notes](docs/ask-notes/README.md)**: **Chunk notes**: each note saved as small pieces with vectors. **Cited answer**: the model answers from the best 5 chunks. **Quote check**: every quote must appear word for word in the notes.
+- **[P3 RAG Evals](docs/rag-evals/README.md)**: **Fuse 70/30**: BM25 (exact words) and vector (meaning) merged. **MiniLM rerank**: a small model keeps the best 5. This is the search askNotes uses. **Golden evals**: 80 test questions, scored and judged. **Query log**: one row per question, ids and numbers only.
+- **[P1 Fields](docs/semantic-search/README.md)**: **Extract fields**: the model reads body part, severity, cause and date from each note. **Filters**: they narrow every search.
+- **[Journal pages](docs/journal/README.md)**: the two pages for your notes, without the assistant. **New entry**: write a note and fix the fields the model read. **Filter search**: your notes filtered in plain SQL (body part, minimum severity, dates), newest first, or ranked by meaning with vector search if you type text. It is not P3's hybrid search and calls no chat model. **Timeline**: a pain chart per body part.
+- **[Claude Desktop](docs/assistant/mcp-server.md)**: uses the three read tools over MCP; it can't save anything.
+- **Ollama** runs the models locally: `qwen2.5:3b` (answers, tools, fields, the eval judge) and `nomic-embed-text` (vectors).
+- **[Postgres + pgvector](docs/ask-notes/postgres-pgvector.md)**: notes, chunks, vectors, the query log, facts and confirmed writes.
 
 ## The projects
 

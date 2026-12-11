@@ -2,28 +2,15 @@
 
 Ask questions about your own long injury notes, and get answers that quote the exact passages.
 
-## Files
+## Main files
 
-| File                                              | Job                                                                                               |
-| ------------------------------------------------- | ------------------------------------------------------------------------------------------------- |
-| `docker-compose.yml`                              | Runs Postgres 17 with pgvector                                                                    |
-| `app/core/db.py`                                  | Opens a database connection (shared)                                                              |
-| `app/ask_notes/schema.sql`                        | The `notes` and `chunks` tables, their rules and indexes                                          |
-| `app/ask_notes/setup_db.py`                       | Creates the tables; safe to run again                                                             |
-| `tests/ask_notes/`                                | Its tests (the database tests need Postgres running)                                              |
-| `app/ask_notes/chunker.py`                        | Splits a note into overlapping sentence chunks with offsets                                       |
-| `app/ask_notes/ingest.py`                         | Saves a note: fields, chunks and vectors in one transaction; same note twice = no change          |
-| `app/ask_notes/router.py`                         | Endpoints `POST /notes`, `GET /notes/{id}` and `PUT /notes/{id}/fields` (fix a note's fields)      |
-| `app/core/model_call.py`                          | Every Ollama call: 60 s timeout, one retry after 1 s, then a clear 503 (shared)                   |
-| `app/ask_notes/retrieve.py`                       | Question in, top-k closest chunks out: pgvector cosine plus field filters, one SQL query          |
-| `app/ask_notes/best_search.py`                    | The search answers use since Project 4.1: Project 3's BM25 + vector, then MiniLM keeps the best 5 |
-| `app/ask_notes/evaluation/chunking_experiment.py` | Compares whole notes vs chunk sizes on the test questions                                         |
-| `eval/ask_notes/questions.json`                   | 16 test questions, each with the note that answers it                                             |
-| `app/ask_notes/evaluation/not_found.py`           | Checks unanswerable questions are refused and answerable ones answered; picks the threshold       |
-| `eval/ask_notes/unanswerable.json`                | 8 questions the test notes can't answer                                                           |
-| `api/src/ask-notes/`                              | TS API: `POST /api/notes`, `GET /api/notes/:id`, `PUT /api/notes/:id/fields`                       |
-| `app/ask_notes/input_check.py`                    | Sorts each question first: in scope, out of scope or urgent (word list and skip rules, then the model); see [The input check](#the-input-check) |
-| `app/ask_notes/evaluation/input_check.py`         | Measures the sorting on 24 labelled questions (`eval/ask_notes/input_check.json`)                |
+- `app/ask_notes/ingest.py`: saves a note: fields, chunks and vectors in one transaction.
+- `app/ask_notes/chunker.py`: sentence chunks of up to 300 characters, 1 sentence of overlap, with offsets.
+- `app/ask_notes/answer.py`: `ask()`: input check, search, answer, quote check. `best_search.py`: the search it uses.
+- `app/ask_notes/input_check.py`: in scope, out of scope or urgent ([below](#the-input-check)).
+- `app/ask_notes/retrieve.py`: pgvector cosine search with the field filters (searchNotes uses it).
+- `app/ask_notes/schema.sql` and `setup_db.py`: the tables. `app/core/model_call.py`: every Ollama call, 60 s timeout and one retry.
+- `app/ask_notes/evaluation/`: the chunking, answer, not-found and input-check experiments, with their questions in `eval/ask_notes/`.
 
 ## How it works
 
@@ -163,19 +150,3 @@ docker compose exec db psql -U injury -d injury_ai -c "\dt" -c "\d chunks"
 ## Docs
 
 - [Postgres and pgvector](postgres-pgvector.md): the tables, keys, indexes, how HNSW search works, and the trade-offs.
-- [Streaming with a check at the end](streaming.md): why answers streamed before their quotes were checked (removed in Project 4.1).
-
-## Status
-
-- [x] Milestone 1: Postgres + pgvector
-- [x] Milestone 2: Test notes
-- [x] Milestone 3: Chunker with tests
-- [x] Milestone 4: Ingest endpoint
-- [x] Milestone 5: Resilient model calls
-- [x] Milestone 6: Retrieval function
-- [x] Milestone 7: Chunking experiment
-- [x] Milestone 8: Grounded answer
-- [x] Milestone 9: Not-found behavior
-- [x] Milestone 10: Chat UI
-- [x] Milestone 11: Input check
-- [x] Milestone 12: 20 test questions
