@@ -1,4 +1,6 @@
 import itertools
+import queue
+import threading
 import time
 from collections.abc import Callable, Generator, Iterator, Mapping, Sequence
 from typing import Any
@@ -70,9 +72,12 @@ def chat_with_tools_stream(
     first piece) gets the timeout and one retry, like chat_stream.
 
     time_left: seconds this call may take in all. The HTTP timeout only limits the wait between two pieces,
-    so a model sending a piece every second would never time out: past time_left, the stream is closed and
-    StreamTooSlowError is raised. A stream that ends without Ollama's last record (done) was cut off: its
-    text is not a whole answer, so ModelUnavailableError is raised instead of returning it.
+    so a model sending a piece every second would never time out. A worker thread reads the stream and this
+    function waits for each piece at most until time_left is used up, so a read stuck waiting for the next
+    piece can't hold the answer either: StreamTooSlowError is raised on time. The worker then stops at the
+    next piece (or the HTTP timeout) and closes the stream, so Ollama stops generating.
+    A stream that ends without Ollama's last record (done) was cut off: its text is not a whole answer,
+    so ModelUnavailableError is raised instead of returning it.
     """
     ends_at = None if time_left is None else now() + time_left
     client = Client(host=require_env("OLLAMA_URL"), timeout=model_call.TIMEOUT_SECONDS)
@@ -88,25 +93,55 @@ def chat_with_tools_stream(
         return next(stream, None), stream  # next() makes the connection now, inside the retry
 
     first, stream = model_call.call_model(start, "language")
+    parts: queue.Queue[ChatResponse | Exception | None] = queue.Queue()  # None: the stream ended
+    stop = threading.Event()  # set when this function gave up: the worker stops reading
+
+    def read() -> None:
+        """Runs in the worker thread: only it touches the stream, so only it closes it."""
+        try:
+            for part in itertools.chain([first] if first is not None else [], stream):
+                if stop.is_set():
+                    break
+                parts.put(part)
+        except Exception as error:  # noqa: BLE001  (not swallowed: raised again in the caller's thread)
+            parts.put(error)
+        finally:
+            close = getattr(stream, "close", None)
+            if close is not None:
+                close()  # closes the HTTP stream: Ollama stops generating
+            parts.put(None)
+
+    threading.Thread(target=read, daemon=True).start()
     text: list[str] = []
     calls: list[Message.ToolCall] = []
     finished = False  # Ollama's last record arrived
     try:
-        for part in itertools.chain([first] if first is not None else [], stream):
-            if ends_at is not None and now() > ends_at:
-                raise StreamTooSlowError(f"the answer took longer than {time_left:.0f} s")
-            if part.done:  # the last piece carries the token counts
+        while True:
+            try:
+                if ends_at is None:
+                    item = parts.get()
+                else:
+                    waiting = ends_at - now()
+                    if waiting <= 0:
+                        raise queue.Empty
+                    item = parts.get(timeout=waiting)
+            except queue.Empty:
+                raise StreamTooSlowError(f"the answer took longer than {time_left:.0f} s") from None
+            if item is None:
+                break
+            if isinstance(item, Exception):
+                raise item
+            # tokens and text are handled here, in the caller's thread: the query log and the page live here
+            if item.done:  # the last piece carries the token counts
                 finished = True
-                query_log.add_tokens(part.prompt_eval_count, part.eval_count)
-            piece = part.message.content or ""
+                query_log.add_tokens(item.prompt_eval_count, item.eval_count)
+            piece = item.message.content or ""
             if piece:
                 text.append(piece)
                 on_text(piece)
-            calls.extend(part.message.tool_calls or [])
+            calls.extend(item.message.tool_calls or [])
     finally:
-        close = getattr(stream, "close", None)
-        if close is not None:
-            close()  # closes the HTTP stream: Ollama stops generating
+        stop.set()  # whatever ended this (an answer, an error, the time limit): the worker stops reading
     if not finished:
         raise model_call.ModelUnavailableError("the model's answer was cut off before it finished")
     return Message(role="assistant", content="".join(text), tool_calls=calls or None)

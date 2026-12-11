@@ -45,6 +45,14 @@ def test_urgent_words_are_caught_without_the_model(monkeypatch: pytest.MonkeyPat
     assert asked == []
 
 
+@pytest.mark.parametrize("question", ["I can’t breathe", "it won’t stop bleeding"])
+def test_a_curly_apostrophe_from_a_phone_is_caught_too(monkeypatch: pytest.MonkeyPatch, question: str) -> None:
+    """Claude review: iOS and macOS type ’, and "can’t breathe" skipped the emergency reply."""
+    asked = model_says(monkeypatch, '{"scope": "in_scope"}')
+    assert check_question(question) == "urgent"
+    assert asked == []
+
+
 @pytest.mark.parametrize("question", ["I think I'm having a stroke", "signs of heat stroke?", "sunstroke after the race",
                                       "she has seizures", "I overdosed on my pills", "I feel suicidal"])
 def test_urgent_words_with_their_context_are_caught(monkeypatch: pytest.MonkeyPatch, question: str) -> None:

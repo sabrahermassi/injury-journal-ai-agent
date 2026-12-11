@@ -1,6 +1,8 @@
 """chat_with_tools with a fake Ollama client: checks what is sent, what comes back, and the token counts."""
 
-from collections.abc import Iterator
+import threading
+import time
+from collections.abc import Callable, Iterator
 from typing import Any, ClassVar
 
 import pytest
@@ -136,7 +138,7 @@ def test_a_stream_cut_off_before_its_last_record_is_not_an_answer(
     """CodeRabbit: Ollama can end a stream without its done record. The partial text must not be returned."""
     with pytest.raises(ModelUnavailableError):
         stream_with(monkeypatch, Message(role="assistant", content="Hello"), finishes=False)
-    assert FakeStreamClient.closed
+    assert FakeStreamClient.closed  # the stream ended, so the worker closed it before saying so
 
 
 def test_a_stream_past_its_time_is_closed(
@@ -148,4 +150,48 @@ def test_a_stream_past_its_time_is_closed(
     pieces = [Message(role="assistant", content="Your "), Message(role="assistant", content="knee")]
     with pytest.raises(llm.StreamTooSlowError):
         stream_with(monkeypatch, *pieces, time_left=15)
-    assert FakeStreamClient.closed
+    assert stays_true(lambda: FakeStreamClient.closed)  # the worker closes it
+
+
+class StuckStreamClient(FakeClient):
+    """Sends one piece, then waits for the next one like a stuck HTTP read, until the test lets it go."""
+
+    release = threading.Event()
+    closed = False
+
+    def chat(self, **kwargs: Any) -> Any:
+        def stream() -> Iterator[ChatResponse]:
+            try:
+                yield ChatResponse(model="fake", message=Message(role="assistant", content="Your "), done=False)
+                StuckStreamClient.release.wait(5)
+                yield ChatResponse(model="fake", message=Message(role="assistant", content="knee"), done=False)
+            finally:
+                StuckStreamClient.closed = True
+
+        return stream()
+
+
+def test_a_read_stuck_waiting_for_the_next_piece_still_ends_on_time(
+    tokens: list[tuple[int | None, int | None]], monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Claude review: the time check ran only when a piece arrived, so a stuck read could wait past it."""
+    StuckStreamClient.release, StuckStreamClient.closed = threading.Event(), False
+    monkeypatch.setattr(llm, "Client", StuckStreamClient)
+    seen: list[str] = []
+    started = time.monotonic()
+    with pytest.raises(llm.StreamTooSlowError):
+        llm.chat_with_tools_stream(MESSAGES, TOOLS, seen.append, time_left=0.2)
+    assert time.monotonic() - started < 2  # on time, not after the stuck read
+    assert seen == ["Your "]
+    StuckStreamClient.release.set()  # the read comes back: the worker stops and closes the stream
+    assert stays_true(lambda: StuckStreamClient.closed)
+
+
+def stays_true(condition: Callable[[], bool]) -> bool:
+    """True once the worker thread got there (it runs on its own, so wait a little)."""
+    waited_until = time.monotonic() + 2
+    while time.monotonic() < waited_until:
+        if condition():
+            return True
+        time.sleep(0.01)
+    return False
