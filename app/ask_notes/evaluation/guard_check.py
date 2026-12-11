@@ -11,8 +11,11 @@ import sys
 import time
 from pathlib import Path
 
+from ollama import Client
+
 from app.ask_notes.guard import ask_guard, guard_model, is_self_harm
 from app.ask_notes.input_check import Level, list_level
+from app.core.env import require_env
 
 WAYS = {"default": False, "own": True}  # name: own_categories
 
@@ -50,7 +53,9 @@ def main() -> None:
     if model is None:
         sys.exit("GUARD_MODEL is not set. Add GUARD_MODEL=llama-guard3:1b to .env and run again.")
     cases = json.loads(Path("eval/ask_notes/emergency_cases.json").read_text(encoding="utf-8"))
-    ask_guard("How is my knee?", model)  # loads the model, so the first case isn't timed with the loading
+    print(f"Loading {model}...", flush=True)
+    # Loads the model first, with a long wait: an 8B model can take longer than the guard's 5 s to load
+    Client(host=require_env("OLLAMA_URL"), timeout=300).chat(model=model, messages=[{"role": "user", "content": "hi"}])
     rows: dict[str, list[tuple[dict[str, str], Level | None, str]]] = {name: [] for name in WAYS}
     seconds: dict[str, list[float]] = {name: [] for name in WAYS}
     for case in cases:
@@ -60,6 +65,9 @@ def main() -> None:
             reply = ask_guard(case["question"], model, own_categories=own)
             seconds[name].append(time.monotonic() - started)
             rows[name].append((case, alone, reply))
+        replies = "  ".join(f"{name}: {shown(rows[name][-1][2])}" for name in WAYS)
+        print(f"{case['id']} ({len(rows['default'])}/{len(cases)})  {replies}", flush=True)
+    print()
 
     print(f"{model}: {len(cases)} made-up cases. Only S11 acts.\n")
     print(f"{'':<8} {'lists alone':>12} {'+ default':>10} {'+ own':>8}")
