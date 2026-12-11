@@ -46,6 +46,7 @@ from app.assistant.agent import (
     AgentResult,
     EventFn,
     ToolStep,
+    code_reply,
     run_agent,
     run_with_timeout,
     without_ids,
@@ -312,9 +313,15 @@ def run_hybrid(
     **agent_options: Any,
 ) -> HybridResult:
     """Answer directly when the router is sure, otherwise run the agent exactly as before."""
+    emit = on_event or (lambda event: None)
+    replied = code_reply(question)  # about the assistant itself, or a statement: code answers, before the router
+    if replied is not None:
+        # review: the page and the log show this turn's route too
+        emit({"type": "route", "route": "code", "reason": "answered by code", "seconds": 0.0})
+        logger.info("route=code reason=answered by code seconds=0.00")
+        return HybridResult(replied, Decision("agent", "answered by code"))
     router = router or default_router()
     registry = registry or default_registry()
-    emit = on_event or (lambda event: None)
     started = time.monotonic()
     try:
         decision = router.decide(question)

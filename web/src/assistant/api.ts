@@ -13,7 +13,13 @@ export type ToolEvent = {
 };
 
 // Step 14: where the hybrid router sent the question, and why (a rule, or the closest example's score).
-export type RouteEvent = { type: "route"; route: "searchNotes" | "askNotes" | "agent"; reason: string; seconds: number };
+// code: answered by code before the router (a question about the assistant, a statement, letters that are no words)
+export type RouteEvent = {
+  type: "route";
+  route: "searchNotes" | "askNotes" | "agent" | "code";
+  reason: string;
+  seconds: number;
+};
 
 // Project 4.1: the answer as the model writes it, not checked yet. reset: that text was not the answer.
 export type TextEvent = { type: "text"; text: string };

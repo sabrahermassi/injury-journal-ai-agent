@@ -76,6 +76,8 @@ def quoted(text: str) -> str:
     return text.replace("[", "(").replace("]", ")")
 
 
+FACTS_HEADER = "Facts the user asked you to remember:"  # the agent reads them back (fix list #12)
+
 class Memory:
     def __init__(self, summarize: SummarizeFn | None = None, window: int = RECENT_MESSAGES) -> None:
         self.summarize = summarize or summarize_with_model
@@ -91,7 +93,7 @@ class Memory:
         parts = []
         if facts:
             lines = "\n".join(f"- {quoted(fact)}" for fact in facts)
-            parts.append(f"Facts the user asked you to remember:\n{lines}")
+            parts.append(f"{FACTS_HEADER}\n{lines}")
         if self.said_earlier:
             lines = "\n".join(f"- {quoted(line)}" for line in self.said_earlier)
             parts.append(f"Earlier in this conversation the user said, in their own words:\n{lines}")

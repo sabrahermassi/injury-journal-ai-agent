@@ -290,6 +290,15 @@ def test_a_direct_search_notes_list_has_no_note_ids() -> None:
         "Found 2 notes, best first:\n1. 2026-04-06 · knee · severity 6: Twisted.\n2. unknown · unknown · severity unknown: Sore.")
 
 
+def test_code_answers_a_statement_before_the_router_and_the_agent() -> None:
+    """Fix list #23: "I had a stroke of luck, no fracture" went to the agent, which made up SQL."""
+    from app.assistant.agent import OFFER_TO_SAVE
+
+    called: list[str] = []
+    routed = run_hybrid("I had a stroke of luck, no fracture", router_for({}), registry([]), fake_agent(called))
+    assert routed.result.answer == OFFER_TO_SAVE and called == [] and not routed.direct
+
+
 def test_an_answer_that_says_quotes_from_the_notes_is_not_cut_short() -> None:
     """Review: the answer stopped at its own "Quotes from the notes:" and the page got "The instruction was:"."""
     from datetime import date
@@ -312,3 +321,11 @@ def test_a_direct_search_shows_note_text_as_written() -> None:
     routed = run_hybrid("show knee notes", router_for({"show knee notes": 5}), tools, fake_agent([]))
     assert routed.result.as_shown
     assert routed.result.answer.endswith("repeat note 3 exercises (fact 2)")
+
+
+def test_a_code_reply_still_shows_its_route() -> None:
+    """Review: under ASSISTANT_ROUTER=hybrid a code reply had no router row on the page and no log line."""
+    events: list[dict[str, Any]] = []
+    run_hybrid("I had a stroke of luck, no fracture", router_for({}), registry([]), fake_agent([]),
+               on_event=events.append)
+    assert events == [{"type": "route", "route": "code", "reason": "answered by code", "seconds": 0.0}]
