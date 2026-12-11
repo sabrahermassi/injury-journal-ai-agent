@@ -210,9 +210,23 @@ SEARCHED_WORDS = re.compile(r"ILIKE\s+'%([^%']+)%'", re.IGNORECASE)
 COUNT_ALL = re.compile(r"^SELECT\s+count\(\*\)", re.IGNORECASE)
 
 
+# Review: "WHERE body_part NOT ILIKE '%knee%'" found no rows and the page said "No notes about knee."
+# A topic is named only when the whole WHERE is "column ILIKE '%word%'" checks joined by OR.
+WHERE = re.compile(r"\bWHERE\b(.*?)(?:\bGROUP\s+BY\b|\bORDER\s+BY\b|\bHAVING\b|\bLIMIT\b|;|$)",
+                   re.IGNORECASE | re.DOTALL)
+ONE_ILIKE = re.compile(r"\s*\(?\s*\w+\s+ILIKE\s+'%[^%']+%'\s*\)?\s*", re.IGNORECASE)
+
+
 def searched_for(sql: str) -> str:
-    """The words a query looked for ("body_part ILIKE '%knee%'" -> "knee"), or "" if none."""
-    words = list(dict.fromkeys(word.strip() for word in SEARCHED_WORDS.findall(sql) if word.strip()))
+    """The words a query looked for ("body_part ILIKE '%knee%'" -> "knee"), or "" if its WHERE does more than
+    look for words (NOT, AND, another condition, a subquery): then no topic can be named."""
+    if len(re.findall(r"\bWHERE\b", sql, re.IGNORECASE)) != 1:
+        return ""
+    where = WHERE.search(sql)
+    if where is None or not all(ONE_ILIKE.fullmatch(part) for part in re.split(r"\bOR\b", where.group(1),
+                                                                                flags=re.IGNORECASE)):
+        return ""
+    words = list(dict.fromkeys(word.strip() for word in SEARCHED_WORDS.findall(where.group(1)) if word.strip()))
     return " or ".join(words)
 
 
@@ -228,7 +242,11 @@ def plain_answer(result: QueryResult) -> str:
         # every cell comes back as text (bounded() cuts long cells), so the count is "3", not 3
         if COUNT_ALL.match(result.sql) and str(value).isdigit():
             notes = f"{value} note{'' if int(str(value)) == 1 else 's'}"
-            return f"{notes} about {topic}." if topic else f"{notes}."
+            if topic:
+                return f"{notes} about {topic}."
+            if re.search(r"\bWHERE\b", result.sql, re.IGNORECASE):
+                return f"{notes} {'matches' if int(str(value)) == 1 else 'match'}."
+            return f"{notes}."
         name = result.columns[0].replace("_", " ").capitalize()
         return f"{name}: {'unknown' if value is None else cell(value)}"
     found = f"{len(result.rows)} result{'' if len(result.rows) == 1 else 's'}"

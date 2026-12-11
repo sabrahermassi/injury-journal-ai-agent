@@ -235,3 +235,19 @@ def test_the_user_never_sees_the_body_part_hint(monkeypatch: pytest.MonkeyPatch)
     monkeypatch.setattr(database, "known_body_parts", lambda: pytest.fail("the hint was looked up"))
     text = format_result(QueryResult("SELECT count(*) FROM journal", ["count"], [], False), hint=False)
     assert text == "SQL: SELECT count(*) FROM journal\nNo rows."
+
+
+@pytest.mark.parametrize(("sql", "rows", "expected"), [
+    # review: a NOT or another condition means the query didn't simply look for the word
+    ("SELECT note_date FROM journal WHERE body_part NOT ILIKE '%knee%' LIMIT 1", [], "Nothing in your journal matches."),
+    ("SELECT note_date FROM journal WHERE body_part ILIKE '%knee%' AND severity > 8", [], "Nothing in your journal matches."),
+    ("SELECT count(*) FROM journal WHERE body_part ILIKE '%knee%' AND severity > 5", [("2",)], "2 notes match."),
+    ("SELECT note_date FROM journal WHERE injury ILIKE '%seizure%' OR cause ILIKE '%seizure%'", [],
+     "No notes about seizure."),
+    ("SELECT count(*) FROM journal WHERE (body_part ILIKE '%ankle%') OR (body_part ILIKE '%foot%')", [("5",)],
+     "5 notes about ankle or foot."),
+    ("SELECT count(*) FROM journal WHERE id IN (SELECT id FROM journal WHERE body_part ILIKE '%knee%')", [("1",)],
+     "1 note matches."),
+])
+def test_a_topic_is_named_only_when_the_query_just_looks_for_it(sql: str, rows: list[tuple[str]], expected: str) -> None:
+    assert plain_answer(QueryResult(sql, ["x"], rows, False)) == expected
