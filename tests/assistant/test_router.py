@@ -4,6 +4,7 @@ import json
 import threading
 import uuid
 from collections.abc import Mapping, Sequence
+from datetime import date
 from typing import Any
 
 import pytest
@@ -524,6 +525,31 @@ def test_each_question_has_its_own_citations(checked_quotes: None, monkeypatch: 
     ask("Did I need an X-ray?", conversation_id)
     use(monkeypatch, FakeAgent())  # no askNotes this time
     assert ask("40 + 2", conversation_id)[-1]["citations"] == []
+
+
+def test_memory_keeps_the_quoted_notes_and_their_dates(monkeypatch: pytest.MonkeyPatch) -> None:
+    """UI test: "When was that?" after an ankle answer got "the date is not in the notes". Memory now
+    keeps which notes were quoted and their dates (never their text), so the follow-up can answer."""
+    dated = KNEE.model_copy(update={"note_date": date(2026, 3, 5)})
+    result = AskResult(answer="No X-ray.", citations=[dated, SHIN, dated], refused=False)
+    monkeypatch.setattr(tools, "ask", lambda question, model: result)
+    monkeypatch.setenv("EMBED_MODEL", "nomic-embed-text")
+    monkeypatch.setattr(assistant_router, "run_agent", agent_using_ask_notes("answered"))
+    conversation_id = str(uuid.uuid4())
+    done = ask("Did I need an X-ray?", conversation_id)[-1]
+    assert done["citations"][0]["note_date"] == "2026-03-05"
+    memory = assistant_router.conversations.get(conversation_id).memory
+    assert memory.recent[-1]["content"] == (
+        "No X-ray was needed.\n(Sources: note 70 dated 2026-03-05, note 71 dated no date.)")
+    assert "no X-ray was needed" not in memory.recent[-1]["content"]  # the quote's text is not kept
+
+
+def test_memory_adds_no_sources_without_an_answer(checked_quotes: None, monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setattr(assistant_router, "run_agent", agent_using_ask_notes("failed_check"))
+    conversation_id = str(uuid.uuid4())
+    ask("Did I need an X-ray?", conversation_id)
+    memory = assistant_router.conversations.get(conversation_id).memory
+    assert "Sources" not in memory.recent[-1]["content"]
 
 
 def test_ask_notes_outside_a_run_still_works(checked_quotes: None) -> None:

@@ -126,6 +126,8 @@ def answer(question: str, conversation: Conversation, emit: Any) -> AgentResult:
                                    stream=llm.chat_with_tools_stream)  # the answer's text reaches the page as written
                 remembered = for_memory(result.answer, result.stop_reason)
         result.citations = unique(found)
+        if result.stop_reason == "answered":
+            remembered = with_sources(remembered, result.citations)
     except Exception:
         if paused is not None:  # the run failed, not the user: keep the question so a retry still answers it
             with conversation.lock:
@@ -143,6 +145,18 @@ def answer(question: str, conversation: Conversation, emit: Any) -> AgentResult:
         with conversation.lock:
             conversation.memory.add(question, remembered)
     return result
+
+
+def with_sources(remembered: str, citations: list[Citation]) -> str:
+    """Memory keeps which notes the answer quoted and their dates, never their text. UI test: asked
+    "When was that?" after an ankle answer, the model said the date was not in the notes."""
+    dates: dict[int, str] = {}
+    for citation in citations:
+        dates.setdefault(citation.note_id, citation.note_date.isoformat() if citation.note_date else "no date")
+    if not dates:
+        return remembered
+    listed = ", ".join(f"note {note_id} dated {when}" for note_id, when in dates.items())
+    return f"{remembered}\n(Sources: {listed}.)"
 
 
 def unique(citations: list[Citation]) -> list[Citation]:
@@ -170,7 +184,7 @@ def done_event(result: AgentResult, seconds: float) -> Event:
         "seconds": round(seconds, 3),
         "pending": None if pending is None else {"key": pending.key, "tool": pending.tool,
                                                  "arguments": pending.arguments, "card": confirm_card(pending)},
-        "citations": [citation.model_dump() for citation in result.citations] if answered else [],
+        "citations": [citation.model_dump(mode="json") for citation in result.citations] if answered else [],
     }
 
 
