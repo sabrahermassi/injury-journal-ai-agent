@@ -1,7 +1,6 @@
 import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
 import { z } from "zod";
-import { AskRequest } from "../src/ask-notes/schemas.js";
 import { AssistantRequest, ConfirmRequest } from "../src/assistant/schemas.js";
 import { SearchRequest } from "../src/semantic-search/schemas.js";
 
@@ -15,7 +14,7 @@ const python: Record<string, Schema> = JSON.parse(
   readFileSync(new URL("./python-requests.json", import.meta.url), "utf-8"),
 );
 
-const FORWARDED: Record<string, z.ZodType> = { SearchRequest, AskRequest, AssistantRequest, ConfirmRequest };
+const FORWARDED: Record<string, z.ZodType> = { SearchRequest, AssistantRequest, ConfirmRequest };
 
 /** Follow a $ref into $defs, and from "X or null" keep X. */
 function resolve(node: Schema, defs: Schema): Schema {

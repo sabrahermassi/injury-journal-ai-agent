@@ -14,7 +14,6 @@ from typing import Any
 
 from pydantic import BaseModel
 
-from app.ask_notes.router import RetrieveRequest
 from app.assistant.router import AssistantRequest, ConfirmRequest
 from app.semantic_search.router import SearchRequest
 
@@ -23,7 +22,6 @@ CONTRACT_PATH = Path(__file__).resolve().parents[2] / "api" / "tests" / "python-
 # Zod schema name in api/src -> the Python model of the endpoint it is forwarded to.
 FORWARDED: dict[str, type[BaseModel]] = {
     "SearchRequest": SearchRequest,  # POST /api/search -> /search
-    "AskRequest": RetrieveRequest,  # POST /api/ask/stream -> /ask/stream
     "AssistantRequest": AssistantRequest,  # POST /api/assistant/stream -> /assistant/stream
     "ConfirmRequest": ConfirmRequest,  # POST /api/assistant/confirm -> /assistant/confirm
 }

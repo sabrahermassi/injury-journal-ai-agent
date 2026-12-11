@@ -3,9 +3,7 @@ from datetime import date
 from pathlib import Path
 
 import pytest
-from fastapi.testclient import TestClient
 
-from app.api import app
 from app.ask_notes.answer import (
     NOT_FOUND,
     REFUSAL,
@@ -145,15 +143,6 @@ def test_no_passages_means_refusal_without_calling_the_model(monkeypatch: pytest
     monkeypatch.setattr("app.ask_notes.answer.best_search", lambda q, m, f, k, u: [])
     monkeypatch.setattr("app.ask_notes.answer.chat", lambda messages: pytest.fail("model should not be called"))
     assert ask("Did I need an X-ray?", "nomic-embed-text").refused
-
-
-def test_ask_endpoint(model: Prompts, monkeypatch: pytest.MonkeyPatch) -> None:
-    fake_replies(monkeypatch, model, GOOD)
-    client = TestClient(app)
-    response = client.post("/ask", json={"question": "Did I need an X-ray?"})
-    assert response.status_code == 200
-    assert response.json()["refused"] is False
-    assert client.post("/ask", json={"question": "x\x00"}).status_code == 422
 
 
 # --- not-found behavior ---

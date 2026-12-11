@@ -3,13 +3,10 @@ from datetime import date
 from pathlib import Path
 
 import pytest
-from fastapi.testclient import TestClient
 
-from app.api import app
 from app.ask_notes.answer import MIN_SCORE, ask
 from app.ask_notes.input_check import OUT_OF_SCOPE, URGENT, check_question
 from app.ask_notes.retrieve import RetrievedChunk
-from app.ask_notes.stream import ask_stream
 
 
 def model_says(monkeypatch: pytest.MonkeyPatch, reply: str) -> list[str]:
@@ -76,19 +73,10 @@ def test_out_of_scope_is_overruled_when_the_notes_clearly_talk_about_it(monkeypa
     assert (result.scope, result.refused) == ("in_scope", False)
 
 
-def test_urgent_question_gets_the_emergency_message_in_the_stream(monkeypatch: pytest.MonkeyPatch) -> None:
+def test_urgent_question_gets_the_emergency_message(monkeypatch: pytest.MonkeyPatch) -> None:
     no_search(monkeypatch)
-    events = list(ask_stream("I have chest pain right now", "nomic-embed-text"))
-    assert events[-1]["result"]["scope"] == "urgent"
-    assert events[-1]["result"]["answer"] == URGENT
-
-
-def test_ask_endpoint_returns_the_scope(monkeypatch: pytest.MonkeyPatch) -> None:
-    model_says(monkeypatch, '{"scope": "out_of_scope"}')
-    notes_score(monkeypatch, MIN_SCORE - 0.1)
-    monkeypatch.setenv("EMBED_MODEL", "nomic-embed-text")
-    body = TestClient(app).post("/ask", json={"question": "Tell me a joke."}).json()
-    assert body["scope"] == "out_of_scope" and body["refused"] is True
+    result = ask("I have chest pain right now", "nomic-embed-text")
+    assert (result.scope, result.answer, result.refused) == ("urgent", URGENT, True)
 
 
 def test_test_set_has_every_scope() -> None:

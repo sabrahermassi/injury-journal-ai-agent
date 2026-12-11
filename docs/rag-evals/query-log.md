@@ -48,7 +48,7 @@ flowchart LR
     Q --> S
 ```
 
-- **Start trace**: `/ask` and `/ask/stream` start a trace. It lives in a context variable, so deeper code can add to it without passing it through every function.
+- **Start trace**: `/assistant/stream` starts a trace (before Project 4.1, `/ask` and `/ask/stream` did). It lives in a context variable, so deeper code can add to it without passing it through every function.
 - **Retrieve**: adds the chunk ids, scores, the number the threshold dropped, and the retrieval time.
 - **Model calls**: every Ollama call adds its token counts; answer calls add their time.
 - **Quote check**: adds `passed`, `retried` or `failed`, and the outcome.

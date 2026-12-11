@@ -17,10 +17,6 @@ client = TestClient(app)
     "path, body",
     [
         ("/notes", {"text": "knee sore", "user_id": "someone-else"}),
-        ("/retrieve", {"question": "knee", "admin": True}),
-        ("/ask", {"question": "knee", "top_k": 3, "debug": True}),
-        ("/ask/stream", {"question": "knee", "extra": 1}),
-        ("/retrieve", {"question": "knee", "filters": {"body_part": "knee", "bodypart": "ankle"}}),
         ("/assistant/stream", {"conversation_id": str(uuid.uuid4()), "question": "hi", "role": "system"}),
         ("/assistant/confirm", {"conversation_id": str(uuid.uuid4()), "key": str(uuid.uuid4()),
                                 "decision": "confirm", "force": True}),
