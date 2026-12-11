@@ -1,0 +1,146 @@
+import { useEffect, useRef, useState, type FormEvent } from "react";
+import { fetchBodyParts, fetchNotes, type JournalFilters, type JournalNote } from "./api";
+import "./JournalPage.css";
+
+// Project 4.1: your notes from Postgres, with exact filters (no language model guesses them).
+// No text: newest first. Text: ranked by meaning with the embedding model.
+export default function JournalPage() {
+  const [query, setQuery] = useState("");
+  const [bodyParts, setBodyParts] = useState<string[]>([]);
+  const [bodyPart, setBodyPart] = useState("");
+  const [minSeverity, setMinSeverity] = useState(0); // 0 means "any"
+  const [dateFrom, setDateFrom] = useState("");
+  const [dateTo, setDateTo] = useState("");
+
+  const [notes, setNotes] = useState<JournalNote[] | null>(null); // null = still loading the first time
+  const [loading, setLoading] = useState(true); // the newest notes load as soon as the page opens
+  // Two separate errors: a failed dropdown load must not hide or replace the notes.
+  const [bodyPartsError, setBodyPartsError] = useState("");
+  const [notesError, setNotesError] = useState("");
+  const latest = useRef(0); // number of the latest request: an older answer arriving late is ignored
+
+  // Ask for the notes; only the latest request may change the page.
+  function load(text: string, filters: JournalFilters): Promise<void> {
+    const thisRequest = ++latest.current;
+    return fetchNotes(text, filters)
+      .then((found) => {
+        if (thisRequest === latest.current) setNotes(found);
+      })
+      .catch(() => {
+        if (thisRequest === latest.current) setNotesError("Loading the notes failed. Are all 3 services running?");
+      })
+      .finally(() => {
+        if (thisRequest === latest.current) setLoading(false);
+      });
+  }
+
+  // When the page opens: fill the dropdown, and show the newest notes.
+  useEffect(() => {
+    fetchBodyParts()
+      .then(setBodyParts)
+      .catch(() => setBodyPartsError('Could not load the body parts, so the dropdown only has "Any".'));
+    void load("", {});
+  }, []);
+
+  function handleSubmit(event: FormEvent) {
+    event.preventDefault();
+    // Only send the filters that are set.
+    const filters: JournalFilters = {};
+    if (bodyPart) filters.body_part = bodyPart;
+    if (minSeverity > 0) filters.min_severity = minSeverity;
+    if (dateFrom) filters.date_from = dateFrom;
+    if (dateTo) filters.date_to = dateTo;
+    setLoading(true);
+    setNotesError("");
+    void load(query.trim(), filters);
+  }
+
+  return (
+    <main>
+      <h1>Journal</h1>
+      <p className="subtitle">
+        Your notes, newest first. Filters are exact; type something to rank the notes by meaning.
+      </p>
+
+      <form onSubmit={handleSubmit}>
+        <div className="search-row">
+          <input
+            type="search"
+            placeholder="optional, e.g. pain after running"
+            value={query}
+            maxLength={1000}
+            onChange={(event) => setQuery(event.target.value)}
+          />
+          <button type="submit" disabled={loading}>
+            {loading ? "Loading…" : "Show notes"}
+          </button>
+        </div>
+
+        <div className="filters">
+          <label>
+            Body part
+            <select value={bodyPart} onChange={(event) => setBodyPart(event.target.value)}>
+              <option value="">Any</option>
+              {bodyParts.map((part) => (
+                <option key={part} value={part}>
+                  {part}
+                </option>
+              ))}
+            </select>
+          </label>
+
+          <label>
+            Min severity: {minSeverity === 0 ? "any" : minSeverity}
+            <input
+              type="range"
+              min={0}
+              max={10}
+              value={minSeverity}
+              onChange={(event) => setMinSeverity(Number(event.target.value))}
+            />
+          </label>
+
+          <label>
+            From
+            <input type="date" value={dateFrom} onChange={(event) => setDateFrom(event.target.value)} />
+          </label>
+
+          <label>
+            To
+            <input type="date" value={dateTo} onChange={(event) => setDateTo(event.target.value)} />
+          </label>
+        </div>
+      </form>
+
+      {bodyPartsError && <p className="error">{bodyPartsError}</p>}
+      {notesError && <p className="error">{notesError}</p>}
+
+      {notes !== null && notes.length === 0 && <p className="empty">No notes match these filters.</p>}
+
+      <ul className="results">
+        {notes?.map((note) => (
+          <li key={note.id}>
+            <div className="result-top">
+              <p className="note-text">{note.text}</p>
+              {note.score !== null && <span className="score">{note.score.toFixed(2)}</span>}
+            </div>
+            <dl className="fields">
+              <Field label="Date" value={note.note_date} />
+              <Field label="Body part" value={note.body_part} />
+              <Field label="Severity" value={note.severity} />
+            </dl>
+          </li>
+        ))}
+      </ul>
+    </main>
+  );
+}
+
+function Field({ label, value }: { label: string; value: string | number | null }) {
+  return (
+    <div>
+      <dt>{label}</dt>
+      <dd>{value ?? "—"}</dd>
+    </div>
+  );
+}

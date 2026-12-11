@@ -1,5 +1,7 @@
 # FastAPI endpoints
 
+> **Removed in Project 4.1:** `/search`, `/body-parts` and the Search page. The [Journal](../journal/README.md) replaced them. The code is in the [p1-semantic-search tag](https://github.com/sabrahermassi/injury-journal-ai-agent/tree/p1-semantic-search).
+
 |                    |                                                                         |
 | ------------------ | ----------------------------------------------------------------------- |
 | **Tool**           | FastAPI (Python web framework), run with `fastapi dev`                  |

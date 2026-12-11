@@ -52,7 +52,7 @@
     "title": "ConfirmRequest",
     "type": "object"
   },
-  "SearchRequest": {
+  "JournalRequest": {
     "$defs": {
       "SearchFilters": {
         "additionalProperties": false,
@@ -128,31 +128,21 @@
         ],
         "default": null
       },
-      "min_score": {
-        "default": 0.54,
-        "maximum": 1,
-        "minimum": -1,
-        "title": "Min Score",
-        "type": "number"
-      },
       "query": {
-        "maxLength": 1000,
-        "minLength": 1,
-        "title": "Query",
-        "type": "string"
-      },
-      "top_k": {
-        "default": 5,
-        "maximum": 50,
-        "minimum": 1,
-        "title": "Top K",
-        "type": "integer"
+        "anyOf": [
+          {
+            "maxLength": 1000,
+            "type": "string"
+          },
+          {
+            "type": "null"
+          }
+        ],
+        "default": null,
+        "title": "Query"
       }
     },
-    "required": [
-      "query"
-    ],
-    "title": "SearchRequest",
+    "title": "JournalRequest",
     "type": "object"
   }
 }

@@ -2,9 +2,6 @@ import request from "supertest";
 import { describe, expect, it } from "vitest";
 import { createApp } from "../src/app.js";
 import { readEvents, type AskNotesClient } from "../src/ask-notes/python-client.js";
-import type { SemanticSearchClient } from "../src/semantic-search/python-client.js";
-
-const search: SemanticSearchClient = { search: async () => [], bodyParts: async () => [] };
 
 const NOTE = { id: 5, text: "Saw Dr. Lambert.", body_part: "ankle", severity: 4, note_date: "2026-04-06" };
 
@@ -17,7 +14,7 @@ function fakePython(): AskNotesClient {
 }
 
 function app(python: AskNotesClient) {
-  return createApp({ semanticSearch: search, askNotes: python });
+  return createApp({ askNotes: python });
 }
 
 describe("Notes API", () => {

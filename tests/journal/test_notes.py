@@ -1,0 +1,111 @@
+"""The Journal's queries on a real Postgres: exact filters, newest first, ranking by meaning, one user only."""
+
+import os
+import uuid
+from collections.abc import Iterator
+from datetime import date
+
+import pytest
+
+from app.ask_notes.setup_db import setup_db
+from app.core.db import connect
+from app.journal.notes import body_parts, journal_notes
+from app.semantic_search.search import SearchFilters
+
+# These tests need a real Postgres (docker compose up -d). Without DATABASE_URL they are skipped.
+pytestmark = pytest.mark.skipif(not os.environ.get("DATABASE_URL"), reason="needs DATABASE_URL (docker compose up -d)")
+
+MODEL = "nomic-embed-text"
+
+
+def vector(x: float, y: float) -> list[float]:
+    """A 768-number vector pointing in direction (x, y): close directions = close meaning."""
+    return [x, y] + [0.0] * 766
+
+
+# Each test note: (text, its chunks' vectors, body part, severity, date). Fake notes, safe to print.
+NOTES = [
+    ("knee pain after running", [vector(1.0, 0.0)], "Right knee", 4, date(2026, 3, 3)),
+    ("knee swollen after the hike", [vector(0.9, 0.1)], "knee", 7, date(2026, 7, 5)),
+    ("lower back hurts when bending", [vector(0.5, 0.5)], "lower back", 5, date(2026, 3, 9)),
+    ("cut finger chopping onions, then the knee", [vector(0.0, 1.0), vector(0.95, 0.05)], "finger", 3, date(2026, 3, 14)),
+    ("ankle sprain, no date", [vector(0.8, 0.2)], "left ankle", 8, None),
+]
+
+
+@pytest.fixture
+def user(monkeypatch: pytest.MonkeyPatch) -> Iterator[str]:
+    """A unique user with the test notes saved, and the typed text's embedding faked to point at 'knee'."""
+    monkeypatch.setattr("app.journal.notes.embed_query", lambda text, model: vector(1.0, 0.0))
+    setup_db()
+    user_id = f"test-{uuid.uuid4()}"
+    with connect() as conn:
+        for text, vectors, body_part, severity, note_date in NOTES:
+            row = conn.execute(
+                "INSERT INTO notes (user_id, content_hash, text, body_part, severity, note_date)"
+                " VALUES (%s, %s, %s, %s, %s, %s) RETURNING id",
+                (user_id, str(uuid.uuid4()), text, body_part, severity, note_date),
+            ).fetchone()
+            assert row is not None
+            for position, vec in enumerate(vectors):
+                conn.execute(
+                    "INSERT INTO chunks (note_id, position, start_offset, end_offset, text, embedding, embed_model)"
+                    " VALUES (%s, %s, 0, %s, %s, %s::vector, %s)",
+                    (row[0], position, len(text), text, str(vec), MODEL),
+                )
+    yield user_id
+    with connect() as conn:
+        conn.execute("DELETE FROM notes WHERE user_id = %s", (user_id,))
+
+
+def texts(user: str, filters: SearchFilters | None = None, query: str | None = None) -> list[str]:
+    return [n.text for n in journal_notes(filters, query, MODEL if query else None, user_id=user)]
+
+
+def test_without_text_the_newest_come_first_and_undated_last(user: str) -> None:
+    assert texts(user) == [
+        "knee swollen after the hike", "cut finger chopping onions, then the knee",
+        "lower back hurts when bending", "knee pain after running", "ankle sprain, no date",
+    ]
+    assert all(n.score is None for n in journal_notes(user_id=user))
+
+
+def test_filters_are_exact(user: str) -> None:
+    assert texts(user, SearchFilters(body_part="knee")) == ["knee swollen after the hike", "knee pain after running"]
+    assert texts(user, SearchFilters(min_severity=7)) == ["knee swollen after the hike", "ankle sprain, no date"]
+    march = SearchFilters(date_from=date(2026, 3, 1), date_to=date(2026, 3, 31))
+    assert texts(user, march) == [
+        "cut finger chopping onions, then the knee", "lower back hurts when bending", "knee pain after running"]
+    assert texts(user, SearchFilters(body_part="knee", min_severity=5, date_to=date(2026, 6, 1))) == []
+
+
+def test_with_text_notes_rank_by_their_closest_chunk(user: str) -> None:
+    ranked = journal_notes(None, "knee", MODEL, user_id=user)
+    assert [n.text for n in ranked][:3] == [
+        "knee pain after running", "cut finger chopping onions, then the knee", "knee swollen after the hike"]
+    assert len(ranked) == 5  # no cutoff: a low score still shows
+    assert ranked[0].score == pytest.approx(1.0)
+
+
+def test_text_and_filters_together(user: str) -> None:
+    assert texts(user, SearchFilters(date_from=date(2026, 3, 10)), query="knee") == [
+        "cut finger chopping onions, then the knee", "knee swollen after the hike"]
+
+
+def test_percent_sign_in_a_filter_is_not_a_wildcard(user: str) -> None:
+    assert texts(user, SearchFilters(body_part="%")) == []
+
+
+def test_only_this_users_notes(user: str) -> None:
+    other = f"test-{uuid.uuid4()}"
+    assert journal_notes(user_id=other) == []
+    assert body_parts(other) == []
+
+
+def test_body_parts_are_lower_case_and_listed_once(user: str) -> None:
+    assert body_parts(user) == ["finger", "knee", "left ankle", "lower back", "right knee"]
+
+
+def test_text_needs_an_embed_model() -> None:
+    with pytest.raises(ValueError):
+        journal_notes(None, "knee", None)

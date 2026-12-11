@@ -22,7 +22,7 @@ client = TestClient(app)
                                 "decision": "confirm", "force": True}),
         ("/extract", {"note": "knee sore", "model": "other"}),
         ("/index", {"notes": ["knee sore"], "replace": True}),
-        ("/search", {"query": "knee", "filters": {"severity": 5}}),
+        ("/journal", {"query": "knee", "filters": {"severity": 5}}),
     ],
 )
 def test_unknown_fields_are_rejected(path: str, body: dict[str, object]) -> None:
@@ -37,8 +37,6 @@ def test_unknown_fields_are_rejected(path: str, body: dict[str, object]) -> None
         ("/extract", {"note": "x" * 20_001}),
         ("/index", {"notes": ["knee"] * 101}),
         ("/index", {"notes": ["x" * 20_001]}),
-        ("/search", {"query": "x" * 1_001}),
-        ("/search", {"query": "knee", "filters": {"body_part": "x" * 101}}),
     ],
 )
 def test_project_1_endpoints_have_length_limits(path: str, body: dict[str, object]) -> None:

@@ -99,9 +99,10 @@ button:disabled {
   gap: 12px;
 }
 
-.note {
+.note-text {
   margin: 0;
   font-weight: 500;
+  white-space: pre-wrap; /* keep the note's paragraphs */
 }
 
 .score {
