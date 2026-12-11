@@ -9,7 +9,7 @@ import pytest
 
 from app.ask_notes.setup_db import setup_db
 from app.core.db import connect
-from app.journal.notes import body_parts, journal_notes
+from app.journal.notes import TimelinePoint, body_parts, journal_notes, timeline
 from app.semantic_search.search import SearchFilters
 
 # These tests need a real Postgres (docker compose up -d). Without DATABASE_URL they are skipped.
@@ -100,6 +100,7 @@ def test_only_this_users_notes(user: str) -> None:
     other = f"test-{uuid.uuid4()}"
     assert journal_notes(user_id=other) == []
     assert body_parts(other) == []
+    assert timeline(other) == []
 
 
 def test_body_parts_are_lower_case_and_listed_once(user: str) -> None:
@@ -109,3 +110,33 @@ def test_body_parts_are_lower_case_and_listed_once(user: str) -> None:
 def test_text_needs_an_embed_model() -> None:
     with pytest.raises(ValueError):
         journal_notes(None, "knee", None)
+
+
+def ids(user: str) -> dict[str, int]:
+    with connect() as conn:
+        return dict(conn.execute("SELECT text, id FROM notes WHERE user_id = %s", (user,)).fetchall())
+
+
+def test_timeline_is_oldest_first_and_skips_notes_without_a_date(user: str) -> None:
+    by_text = ids(user)
+    assert timeline(user) == [
+        TimelinePoint(note_id=by_text["knee pain after running"], note_date=date(2026, 3, 3),
+                      body_part="right knee", severity=4),
+        TimelinePoint(note_id=by_text["lower back hurts when bending"], note_date=date(2026, 3, 9),
+                      body_part="lower back", severity=5),
+        TimelinePoint(note_id=by_text["cut finger chopping onions, then the knee"], note_date=date(2026, 3, 14),
+                      body_part="finger", severity=3),
+        TimelinePoint(note_id=by_text["knee swollen after the hike"], note_date=date(2026, 7, 5),
+                      body_part="knee", severity=7),
+    ]  # the ankle note has no date: it can't go on a chart
+
+
+def test_timeline_skips_notes_without_a_severity_or_body_part(user: str) -> None:
+    with connect() as conn:
+        conn.execute("UPDATE notes SET severity = NULL WHERE user_id = %s AND body_part = 'finger'", (user,))
+        conn.execute("UPDATE notes SET body_part = '' WHERE user_id = %s AND body_part = 'lower back'", (user,))
+    assert [p.body_part for p in timeline(user)] == ["right knee", "knee"]
+
+
+def test_timeline_has_a_cap(user: str) -> None:
+    assert len(timeline(user, limit=2)) == 2

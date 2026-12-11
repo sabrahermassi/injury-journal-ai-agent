@@ -4,8 +4,13 @@ No language model: the filters are plain SQL, so "knee, severity 6+, in March" r
 Without text, the newest notes come first. With text, notes are ranked by meaning: the embedding model
 turns the text into a vector, and each note scores by its closest chunk. There is no score cutoff, so a
 filtered note is never hidden for scoring low.
+
+The timeline is the same saved fields over time: severity by date, per body part. Plain SQL again.
 """
 
+from datetime import date
+
+from pydantic import BaseModel
 
 from app.ask_notes.ingest import Note
 from app.ask_notes.retrieve import like_pattern
@@ -52,6 +57,17 @@ WHERE user_id = %s AND body_part IS NOT NULL AND body_part <> ''
 ORDER BY 1
 """
 
+MAX_POINTS = 1_000  # the timeline's cap: years of daily notes
+
+# Only notes with all three fields can go on the chart. Body parts in lower case, like the dropdown.
+TIMELINE = """
+SELECT id, note_date, lower(body_part), severity FROM notes
+WHERE user_id = %s AND note_date IS NOT NULL AND severity IS NOT NULL
+  AND body_part IS NOT NULL AND body_part <> ''
+ORDER BY note_date, id
+LIMIT %s
+"""
+
 
 class JournalNote(Note):
     score: float | None  # closeness to the text typed, 1 = same meaning; None when nothing was typed
@@ -94,3 +110,18 @@ def body_parts(user_id: str = "demo") -> list[str]:
     """Every body part in this user's notes, lower case, once each: the Journal's dropdown."""
     with connect(read_limits=True) as conn:
         return [row[0] for row in conn.execute(BODY_PARTS, (user_id,)).fetchall()]
+
+
+class TimelinePoint(BaseModel):
+    """One note on the injury timeline. IDs and fields only: no note text."""
+    note_id: int
+    note_date: date
+    body_part: str
+    severity: int
+
+
+def timeline(user_id: str = "demo", limit: int = MAX_POINTS) -> list[TimelinePoint]:
+    """Severity over time, oldest first, for every note with a date, a severity and a body part."""
+    with connect(read_limits=True) as conn:
+        rows = conn.execute(TIMELINE, (user_id, limit)).fetchall()
+    return [TimelinePoint(note_id=r[0], note_date=r[1], body_part=r[2], severity=r[3]) for r in rows]

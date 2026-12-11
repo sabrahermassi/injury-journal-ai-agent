@@ -8,10 +8,10 @@ assistant uses.
 
 | File                            | Job                                                                         |
 | ------------------------------- | --------------------------------------------------------------------------- |
-| `app/journal/notes.py`          | The two SQL queries (newest first, or by meaning) and the body part list    |
-| `app/journal/router.py`         | Endpoints `POST /journal` and `GET /journal/body-parts`                     |
-| `api/src/journal/`              | TS API: `POST /api/journal`, `GET /api/journal/body-parts`, Zod schemas     |
-| `web/src/journal/`              | The Journal page; `AddNote.tsx` adds a note and confirms its fields         |
+| `app/journal/notes.py`          | The SQL queries: notes (newest first, or by meaning), body parts, timeline  |
+| `app/journal/router.py`         | `POST /journal`, `GET /journal/body-parts`, `GET /journal/timeline`         |
+| `api/src/journal/`              | TS API: the same three under `/api/journal`, Zod schemas                    |
+| `web/src/journal/`              | The Journal page; `AddNote.tsx` adds a note, `Timeline.tsx` draws the chart |
 | `tests/journal/`                | Its tests (`test_notes.py` needs Postgres running)                          |
 
 ## How it works
@@ -39,6 +39,16 @@ assistant uses.
   a real date; all three keys sent, no others. A note that isn't yours is a 404. The fix is an `UPDATE` with
   parameters, on `id` and `user_id`, and the log keeps the note id only.
 - After saving or fixing, the list and the body part dropdown reload.
+
+## Injury timeline
+
+- A line chart of severity (0–10) by date for one body part; the dropdown picks it, the one with the most
+  notes first. Hover or tab to a point for its date and severity; "Show as a table" lists them.
+- One SQL query on the saved fields (`GET /journal/timeline`): no language model. It sends note ids and
+  fields only, never note text. Body parts are in lower case, like the dropdown.
+- A note without a date, a severity or a body part can't be placed, so it isn't on the chart. Fixing its
+  fields puts it there. Up to 1,000 points.
+- Drawn in plain SVG: no chart library, so no new dependency. It reloads after a note is added or fixed.
 
 ## Decisions
 

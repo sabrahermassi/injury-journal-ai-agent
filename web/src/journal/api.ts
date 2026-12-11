@@ -64,3 +64,17 @@ export async function fixFields(id: number, fields: NoteFields): Promise<void> {
   });
   if (!response.ok) throw new Error("Saving the fixes failed");
 }
+
+// One note on the injury timeline: IDs and fields only.
+export type TimelinePoint = {
+  note_id: number;
+  note_date: string;
+  body_part: string;
+  severity: number;
+};
+
+export async function fetchTimeline(): Promise<TimelinePoint[]> {
+  const response = await fetch("/api/journal/timeline");
+  if (!response.ok) throw new Error("Could not load the timeline");
+  return response.json();
+}

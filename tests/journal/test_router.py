@@ -7,7 +7,7 @@ import pytest
 from fastapi.testclient import TestClient
 
 from app.api import app
-from app.journal.notes import JournalNote
+from app.journal.notes import JournalNote, TimelinePoint
 from app.semantic_search.search import SearchFilters
 
 client = TestClient(app)
@@ -70,3 +70,10 @@ def test_body_parts(monkeypatch: pytest.MonkeyPatch) -> None:
 @pytest.mark.parametrize("method, path", [("POST", "/search"), ("GET", "/body-parts")])
 def test_project_1_search_endpoints_are_gone(method: str, path: str) -> None:
     assert client.request(method, path, json={"query": "knee"}).status_code == 404
+
+
+def test_timeline(monkeypatch: pytest.MonkeyPatch) -> None:
+    point = TimelinePoint(note_id=5, note_date=date(2026, 3, 3), body_part="knee", severity=4)
+    monkeypatch.setattr("app.journal.router.timeline", lambda: [point])
+    assert client.get("/journal/timeline").json() == [
+        {"note_id": 5, "note_date": "2026-03-03", "body_part": "knee", "severity": 4}]

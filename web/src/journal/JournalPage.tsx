@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState, type FormEvent } from "react";
 import AddNote from "./AddNote";
+import Timeline from "./Timeline";
 import {
   fetchBodyParts,
   fetchNotes,
@@ -23,6 +24,7 @@ export default function JournalPage() {
   // Two separate errors: a failed dropdown load must not hide or replace the notes.
   const [bodyPartsError, setBodyPartsError] = useState("");
   const [notesError, setNotesError] = useState("");
+  const [version, setVersion] = useState(0); // goes up when a note is added or fixed: the timeline reloads
   const latest = useRef(0); // number of the latest request: an older answer arriving late is ignored
 
   // Ask for the notes; only the latest request may change the page.
@@ -81,6 +83,7 @@ export default function JournalPage() {
 
   // A note was added or its fields fixed: a new body part can appear, and the list changes.
   function handleChanged() {
+    setVersion((v) => v + 1);
     loadBodyParts();
     showNotes();
   }
@@ -94,6 +97,7 @@ export default function JournalPage() {
       </p>
 
       <AddNote onChanged={handleChanged} />
+      <Timeline version={version} />
 
       <form onSubmit={handleSubmit}>
         <div className="search-row">

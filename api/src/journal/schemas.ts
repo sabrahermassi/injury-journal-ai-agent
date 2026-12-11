@@ -12,7 +12,12 @@ export const JournalRequest = z.object({
   query: z.string().max(1000).refine(noNul, "must not contain NUL").optional(),
   filters: z
     .object({
-      body_part: z.string().min(1).max(100).refine(noNul, "must not contain NUL").optional(),
+      body_part: z
+        .string()
+        .min(1)
+        .max(100)
+        .refine(noNul, "must not contain NUL")
+        .optional(),
       min_severity: z.number().int().min(1).max(10).optional(),
       date_from: isoDate.optional(),
       date_to: isoDate.optional(),
@@ -34,3 +39,13 @@ export type JournalNote = z.infer<typeof JournalNote>;
 
 export const JournalNotes = z.array(JournalNote);
 export const BodyParts = z.array(z.string());
+
+// One note on the injury timeline, as Python sends it: IDs and fields only, no note text.
+export const TimelinePoint = z.object({
+  note_id: z.number().int(),
+  note_date: isoDate,
+  body_part: z.string(),
+  severity: z.number().int().min(1).max(10),
+});
+export type TimelinePoint = z.infer<typeof TimelinePoint>;
+export const Timeline = z.array(TimelinePoint);
