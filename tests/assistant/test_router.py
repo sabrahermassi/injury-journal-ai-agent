@@ -1,6 +1,7 @@
 """Step 8: the agent's web endpoints. Fake agent and fake writes: no model, no database."""
 
 import json
+import threading
 import uuid
 from collections.abc import Mapping, Sequence
 from typing import Any
@@ -492,3 +493,33 @@ def test_each_question_has_its_own_citations(checked_quotes: None, monkeypatch: 
 
 def test_ask_notes_outside_a_run_still_works(checked_quotes: None) -> None:
     assert tools.ask_notes(tools.AskNotesArgs(question="X-ray?")).startswith("Answer: No X-ray.")
+
+
+@pytest.mark.parametrize("ending", ["timed_out", "error"])
+def test_a_tool_call_that_was_not_accepted_adds_no_citations(ending: str, checked_quotes: None) -> None:
+    """A timed-out call keeps running in its thread: its late quotes must not become the answer's sources."""
+    release, finished = threading.Event(), threading.Event()
+
+    def tool() -> str:
+        if ending == "timed_out":
+            release.wait(5)
+        try:
+            tools.ask_notes(tools.AskNotesArgs(question="X-ray?"))  # finds KNEE and SHIN
+        finally:
+            finished.set()
+        if ending == "error":
+            raise RuntimeError("database down")
+        return "late"
+
+    with tools.collecting_citations() as found:
+        with pytest.raises((TimeoutError, RuntimeError)):
+            run_with_timeout(tool, 0.05 if ending == "timed_out" else 5)
+        release.set()
+        assert finished.wait(5)  # the thread has now added its quotes, too late
+    assert found == []
+
+
+def test_an_accepted_tool_call_adds_its_citations(checked_quotes: None) -> None:
+    with tools.collecting_citations() as found:
+        run_with_timeout(lambda: tools.ask_notes(tools.AskNotesArgs(question="X-ray?")), 5)
+    assert found == [KNEE, SHIN]

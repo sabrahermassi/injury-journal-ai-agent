@@ -58,7 +58,7 @@ from ollama import Message
 from pydantic import ValidationError
 
 from app.ask_notes.answer import Citation
-from app.assistant.tools import ToolRegistry, UnknownToolError, default_registry
+from app.assistant.tools import ToolRegistry, UnknownToolError, collecting_citations, default_registry, keep_citations
 from app.core import llm
 
 logger = logging.getLogger(__name__)
@@ -392,12 +392,21 @@ def run_with_timeout(run: Callable[[], str], seconds: float) -> str:
     result is thrown away. Real tools (database, HTTP) should also set their own timeouts.
     The tool runs in a copy of the caller's context, so it adds to the same query log row (askNotes
     sets scope, chunks and the quote check; every model call adds its tokens).
+    Its quotes (citations) go to a list of its own, kept only once the result comes back in time:
+    a late thread must not add sources the agent never saw.
     """
+
+    def call() -> tuple[str, list[Citation]]:
+        with collecting_citations() as found:  # this call's own list, not the run's
+            return run(), found
+
     pool = ThreadPoolExecutor(max_workers=1)
     try:
-        return pool.submit(contextvars.copy_context().run, run).result(timeout=seconds)
+        content, found = pool.submit(contextvars.copy_context().run, call).result(timeout=seconds)
     finally:
         pool.shutdown(wait=False, cancel_futures=True)
+    keep_citations(found)  # the result is accepted: its quotes count
+    return content
 
 
 def error_result(name: str, error: Exception) -> str:

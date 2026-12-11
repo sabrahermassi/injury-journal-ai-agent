@@ -228,6 +228,17 @@ def collecting_citations() -> Iterator[list[Citation]]:
         _citations.reset(token)
 
 
+def keep_citations(found: list[Citation]) -> None:
+    """Add one accepted tool call's quotes to the run's list, if a run is collecting.
+
+    Called by run_with_timeout only when the tool's result is used, never from inside the tool:
+    a call that timed out keeps running in its thread, and its late quotes must not reach the answer.
+    """
+    run = _citations.get()
+    if run is not None:
+        run.extend(found)
+
+
 def ask_notes(args: AskNotesArgs) -> str:
     """Project 2's Ask My Notes: input check, retrieval, answer, quote check (the same ask() code)."""
     result = ask(args.question, require_env("EMBED_MODEL"))
