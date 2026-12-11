@@ -321,3 +321,11 @@ def test_a_direct_search_shows_note_text_as_written() -> None:
     routed = run_hybrid("show knee notes", router_for({"show knee notes": 5}), tools, fake_agent([]))
     assert routed.result.as_shown
     assert routed.result.answer.endswith("repeat note 3 exercises (fact 2)")
+
+
+def test_a_code_reply_still_shows_its_route() -> None:
+    """Review: under ASSISTANT_ROUTER=hybrid a code reply had no router row on the page and no log line."""
+    events: list[dict[str, Any]] = []
+    run_hybrid("I had a stroke of luck, no fracture", router_for({}), registry([]), fake_agent([]),
+               on_event=events.append)
+    assert events == [{"type": "route", "route": "code", "reason": "answered by code", "seconds": 0.0}]

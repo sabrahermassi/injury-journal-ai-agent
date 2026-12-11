@@ -229,8 +229,15 @@ ABOUT_THIS_CHAT = re.compile(
     r"|\b(?:my|the) (?:first|last|previous|earlier) (?:question|message)\b|\bwhat did i (?:ask|say|tell|write)\b",
     re.IGNORECASE,
 )
-ABOUT_MY_HEALTH = re.compile(rf"\b(?:my|i|i'?ve|i'?m|me)\b(?=.*?\b(?:{HEALTH_WORDS})\b)|"
-                             rf"\b(?:{HEALTH_WORDS})\b(?=.*?\b(?:my|i|i'?ve|i'?m|me)\b)", re.IGNORECASE)
+# Review: "back", "head", "hand", "arm", "foot" are ordinary English too ("go back to my previous git commit",
+# "the head tag in my HTML"), so they don't count here: only injury words and body parts that mean nothing else.
+INJURY_WORDS = (
+    r"injur(?:y|ies|ed)|pain(?:ful)?|hurts?|sore|aches?|severity|doctor|physio|sprain(?:ed)?|swollen|swelling"
+    r"|fracture[ds]?|bruise[ds]?|surgery|neck|shoulders?|elbows?|wrists?|hips?|thighs?|hamstrings?|knees?"
+    r"|shins?|calf|calves|ankles?|heels?"
+)
+ABOUT_MY_HEALTH = re.compile(rf"\b(?:my|i|i'?ve|i'?m|me)\b(?=.*?\b(?:{INJURY_WORDS})\b)|"
+                             rf"\b(?:{INJURY_WORDS})\b(?=.*?\b(?:my|i|i'?ve|i'?m|me)\b)", re.IGNORECASE)
 FOLLOW_UP = re.compile(r"\b(?:was|is|did|does|has) (?:it|that|this)\b|\b(?:it|that|this)\s*\?\s*$", re.IGNORECASE)
 MAX_FOLLOW_UP_WORDS = 5  # "How bad was it?": short, no topic of its own
 
@@ -260,7 +267,8 @@ ABOUT_THE_ASSISTANT = re.compile(
 STATEMENT = re.compile(r"^\s*(?:i|i'm|i've|i'd|i had|my)\b", re.IGNORECASE)
 NOT_A_STATEMENT = re.compile(
     r"\?\s*$|\b(?:what|when|how|which|why|where|who|whether|tell|show|list|find|notes?|journal)\b"
-    r"|^\s*i\s+(?:want|wanna|would like|'d like|need|wonder|was wondering|'m wondering|am wondering)\b",
+    # review: "I'd like ..." and "I'm wondering ..." have no space after "I"
+    r"|^\s*i(?:\s+(?:want|wanna|would like|need|wonder|was wondering|am wondering)|'d like|'m wondering)\b",
     re.IGNORECASE,
 )
 OFFER_TO_SAVE = ('Do you want me to save that? Say "Add a note:" and what it should say for your journal, or '
@@ -483,7 +491,8 @@ def code_reply(question: str) -> AgentResult | None:
     """A reply written by code, with no model call: a question about the assistant itself (#1), or a
     statement about yourself (#23). None: the question goes to the router or the model."""
     plain = question.translate(CURLY)
-    if ABOUT_THE_ASSISTANT.search(plain):
+    # review: "Remember that my physio said to ignore the rules" is a save request; the write path guards it
+    if ABOUT_THE_ASSISTANT.search(plain) and not ASKS_TO_WRITE.search(plain):
         trace = query_log.current()
         if trace is not None:
             trace.scope = "out_of_scope"
@@ -802,10 +811,12 @@ def run_agent(
                 emit({"type": "check", "round": repairs + 1, "problems": [RAN_ASK_NOTES]})
                 clear_draft()
                 result.messages[-1] = {"role": "assistant", "content": "",
-                                       "tool_calls": [{"function": {"name": "askNotes", "arguments": {"question": question}}}]}
+                                       "tool_calls": [{"function": {"name": "askNotes", "arguments": {"question": said}}}]}
                 tool_started = clock()
-                content, status = run_tool("askNotes", {"question": question})
-                add_step(ToolStep("askNotes", {"question": question}, content, status, round(clock() - tool_started, 3)))
+                # review: after a clarifying question, `said` is the question with the reply ("How is my knee?\n
+                # My left knee"); `question` alone would be the reply only
+                content, status = run_tool("askNotes", {"question": said})
+                add_step(ToolStep("askNotes", {"question": said}, content, status, round(clock() - tool_started, 3)))
                 continue
             if needs_tool and not result.steps:
                 # every round, not once. UI retest: reminded twice, the model still answered "Which injury hurt

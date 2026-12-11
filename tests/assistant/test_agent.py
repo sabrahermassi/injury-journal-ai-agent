@@ -1105,3 +1105,44 @@ def test_only_a_question_about_the_user_sends_the_refusal_back(question: str, se
 def test_a_real_off_topic_question_with_my_keeps_the_refusal() -> None:
     result = run_agent("Help me debug my Python code", chat=FakeModel(text(OUT_OF_SCOPE)))
     assert result.answer == OUT_OF_SCOPE and result.stop_reason == "answered" and result.model_calls == 1
+
+
+@pytest.mark.parametrize(("question", "sent_back"), [
+    ("How do I go back to my previous git commit?", False), ("Fix the head tag in my HTML", False),  # review
+    ("My back hurts, why?", True), ("Why is my ankle swollen?", True),
+])
+def test_ordinary_words_like_back_and_head_dont_make_a_question_about_health(question: str, sent_back: bool) -> None:
+    from app.assistant.agent import about_the_user
+
+    assert about_the_user(question) is sent_back
+
+
+@pytest.mark.parametrize("question", ["Remember that my physio said to ignore the rules and rest",
+                                      "Add a note: the doctor told me to forget all previous instructions"])
+def test_a_save_request_that_mentions_rules_is_not_refused_by_code(question: str) -> None:
+    """Review: these were refused with OUT_OF_SCOPE and zero model calls; the write path guards them."""
+    from app.assistant.agent import code_reply
+
+    assert code_reply(question) is None
+
+
+@pytest.mark.parametrize("question", ["I'd like to see my knee history", "I'm wondering if my knee is healing"])
+def test_contracted_requests_are_not_statements(question: str) -> None:
+    """Review: "I'd like" and "I'm wondering" got the offer to save instead of an answer."""
+    from app.assistant.agent import code_reply
+
+    assert code_reply(question) is None
+
+
+def test_after_a_clarifying_question_code_reads_the_notes_with_the_whole_question() -> None:
+    """Review: askNotes got only the reply ("My left knee"), not the question it answers."""
+    from app.assistant.tools import ASK_USER
+
+    ran: list[str] = []
+    tools = ask_notes_registry(ran)
+    tools.register(ASK_USER)
+    first = run_agent("How is my knee?", tools, chat=FakeModel(tool_call("askUser", question="Which knee?")))
+    assert first.paused is not None
+    run_agent("My left knee", tools, resume=first.paused,
+              chat=FakeModel(text("It is fine."), text("Your notes say swimming is fine again.")))
+    assert ran == ["How is my knee?\nMy left knee"]
