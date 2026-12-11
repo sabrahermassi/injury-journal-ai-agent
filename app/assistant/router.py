@@ -4,6 +4,9 @@ POST /assistant/stream   ask a question. Server-Sent Events, one per step as it 
                          model_call, tool, then done (or error).
 POST /assistant/confirm  Confirm or Cancel a write the agent proposed, by its idempotency key.
 
+Each question gets one query log row (feature "agent", ids and numbers only). Its id goes back in the
+X-Request-ID header, so a bad answer can be traced to its row.
+
 The proposed write stays on the server (conversations.py). Confirm sends only the key, so what gets
 saved is exactly what the page showed. A double click or a retry sends the same key: confirm_write
 runs it once (step 7). Tool results can hold note text: they go to the user's own page, never to logs.
@@ -30,6 +33,7 @@ from app.assistant.conversations import Conversation, Conversations, Proposal
 from app.assistant.hybrid import run_hybrid
 from app.assistant.memory import CANCELLED, for_memory
 from app.assistant.writes import confirm_write
+from app.core import query_log
 from app.core.model_call import ModelUnavailableError
 from app.core.request_limits import StrictRequest
 
@@ -40,6 +44,17 @@ conversations = Conversations()
 
 MAX_TRACE_CHARS = 2000  # a tool result longer than this is cut in the trace (the model still gets all of it)
 FAILED = "The assistant failed. Try again."
+
+# How a run ended, for the query log. A run that stopped to ask the user (a save to confirm, a clarifying
+# question) has no outcome yet: it is left empty. askNotes sets scope, chunks and the quote check on the
+# same row; if it runs twice in one question, the last call's values are kept.
+OUTCOMES: dict[str, query_log.Outcome] = {
+    "answered": "answered",
+    "failed_check": "refused",
+    "time_budget": "timeout",
+    "max_steps": "error",
+    "empty_reply": "error",
+}
 
 
 class AssistantRequest(StrictRequest):
@@ -137,16 +152,24 @@ async def assistant_stream(request: AssistantRequest) -> StreamingResponse:
     def emit(event: Event) -> None:  # called from the worker thread
         loop.call_soon_threadsafe(events.put_nowait, for_trace(event))
 
+    trace = query_log.start("agent")  # the task and the worker threads below see this trace
+
     async def work() -> None:
         started = time.monotonic()
         try:
             result = await run_in_threadpool(answer, request.question, conversation, emit)
+            trace.outcome = OUTCOMES.get(result.stop_reason)  # replaces what askNotes set: the run decides
             last = done_event(result, time.monotonic() - started)
         except ModelUnavailableError as error:
+            trace.outcome = query_log.failure_outcome(error)
             last = {"type": "error", "message": str(error)}
         except Exception as error:
-            logger.warning("assistant run failed (%s)", type(error).__name__)
+            trace.outcome = query_log.failure_outcome(error)
+            logger.warning("assistant run failed (%s), request %s", type(error).__name__, trace.request_id)
             last = {"type": "error", "message": FAILED}
+        # Saved before the last event, so the row exists once the page has its answer. A database write:
+        # kept off the event loop. Never raises.
+        await run_in_threadpool(query_log.finish, trace)
         await events.put(last)
 
     task = asyncio.create_task(work())
@@ -159,7 +182,8 @@ async def assistant_stream(request: AssistantRequest) -> StreamingResponse:
                 break
         await task
 
-    return StreamingResponse(body(), media_type="text/event-stream")
+    headers = {"X-Request-ID": str(trace.request_id)}
+    return StreamingResponse(body(), media_type="text/event-stream", headers=headers)
 
 
 @router.post("/assistant/confirm")

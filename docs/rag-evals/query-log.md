@@ -89,6 +89,10 @@ FROM query_log WHERE run_id = '...' GROUP BY search_mode;
 
 Project 5's tracing extends this table instead of starting from zero.
 
+## Assistant questions
+
+Since Project 4.1, each assistant question writes one row with `feature = 'agent'`, and its id comes back in `X-Request-ID`. askNotes fills `scope`, `chunk_ids`, `scores` and `quote_check` on that row (if it runs twice in one question, the last call wins), and every model call adds its tokens. The `outcome` comes from how the run stopped: `answered`, `refused` (failed the answer check), `timeout`, `error`. It stays empty when the run stopped to ask the user (a save to confirm, a clarifying question). Clicking Confirm writes no row.
+
 ## Not covered yet
 
 - Project 1's `/search` doesn't write rows yet (`search` is already an allowed feature value).

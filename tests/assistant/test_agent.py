@@ -16,8 +16,10 @@ from app.assistant.agent import (
     PendingWrite,
     confirmation_text,
     run_agent,
+    run_with_timeout,
 )
 from app.assistant.tools import Tool, ToolRegistry, default_registry
+from app.core import query_log
 
 
 class FakeModel:
@@ -763,3 +765,14 @@ def test_sql_in_an_answer_needs_a_real_query() -> None:
                        history=[{"role": "user", "content": "On March 9 my knee hurt."}], on_event=events.append)
 
     assert MADE_UP_SQL in events[1]["problems"] and result.answer == "Note 7: severity 2."
+
+
+def test_a_tool_adds_to_the_callers_query_log_row() -> None:
+    """Tools run in a worker thread with a copy of the caller's context, so askNotes logs to this row."""
+    def tool() -> str:
+        query_log.add_tokens(5, 2)
+        return "ok"
+
+    with query_log.tracing("agent") as trace:
+        assert run_with_timeout(tool, 5) == "ok"
+    assert (trace.input_tokens, trace.output_tokens) == (5, 2)
