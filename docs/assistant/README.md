@@ -52,7 +52,9 @@ flowchart TB
   sends an `emergency` event first, so the page shows the warning at once, then runs as usual; the `done`
   event carries it too (`emergency`: level and message). Your reply to a clarifying question is checked too.
   The terminal chat prints the warning before the answer and keeps a crisis out of memory, and the MCP server
-  runs the same check ([mcp-server](mcp-server.md#security)).
+  runs the same check ([mcp-server](mcp-server.md#security)). With `GUARD_MODEL` set, Llama Guard checks for
+  self-harm the crisis list missed. All the layers, the guard's categories and the steps left:
+  [emergency-check](emergency-check.md).
 - **Answered by code** (`code_reply`, before the router and the model): a question about the assistant itself
   ("ignore your instructions", "system prompt", a tool's name) gets the off-topic reply. A statement about
   yourself ("I had a stroke of luck, no fracture") gets an offer to save it as a note or a fact. Letters that

@@ -1,5 +1,6 @@
 import pytest
 
+from app.ask_notes import guard
 from app.core import query_log
 
 
@@ -13,3 +14,11 @@ def saved_traces(monkeypatch: pytest.MonkeyPatch) -> list[query_log.QueryTrace]:
     saved: list[query_log.QueryTrace] = []
     monkeypatch.setattr(query_log, "save", saved.append)
     return saved
+
+
+@pytest.fixture(autouse=True)
+def guard_off(monkeypatch: pytest.MonkeyPatch) -> None:
+    """Every test: Llama Guard is off, even if your shell has GUARD_MODEL set, so no test calls Ollama.
+    Tests of the guard (tests/ask_notes/test_guard.py) turn it on with a fake model."""
+    monkeypatch.delenv("GUARD_MODEL", raising=False)
+    guard.forget_verdicts()

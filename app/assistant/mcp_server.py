@@ -102,7 +102,8 @@ async def call_tool(registry: ToolRegistry, name: str, arguments: dict[str, Any]
         if name not in registry.names():  # addNote, rememberFact or a made-up name
             return text_result(f"Error: unknown tool {name!r}. Available: {', '.join(registry.names())}", True)
         # The emergency check, as on the web page: an MCP client never passes through the web endpoint.
-        level = emergency_level(question_in(arguments))
+        # In a thread: with GUARD_MODEL set it asks Llama Guard (up to 5 s), which must not block the server
+        level = await anyio.to_thread.run_sync(emergency_level, question_in(arguments))
         if level == "crisis":  # only the crisis message: the tool does not run
             status = "crisis"
             return text_result(CRISIS)

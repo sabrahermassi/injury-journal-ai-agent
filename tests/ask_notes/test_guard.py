@@ -1,0 +1,129 @@
+"""Emergency step 3: Llama Guard after the lists. The model is always faked: no test calls Ollama."""
+
+import json
+import logging
+from pathlib import Path
+
+import httpx
+import pytest
+
+from app.ask_notes import guard
+from app.ask_notes.input_check import emergency_level
+
+CASES = json.loads(Path("eval/ask_notes/emergency_cases.json").read_text(encoding="utf-8"))
+
+
+@pytest.fixture
+def asked(monkeypatch: pytest.MonkeyPatch) -> list[str]:
+    """The guard is on, with a fake model. Returns the messages it was asked about."""
+    monkeypatch.setenv("GUARD_MODEL", "llama-guard3:1b")
+    calls: list[str] = []
+    monkeypatch.setattr(guard, "ask_guard", lambda text, model: calls.append(text) or "safe")
+    return calls
+
+
+def fake_reply(monkeypatch: pytest.MonkeyPatch, reply: str) -> list[str]:
+    calls: list[str] = []
+    monkeypatch.setattr(guard, "ask_guard", lambda text, model: calls.append(text) or reply)
+    return calls
+
+
+@pytest.mark.parametrize(("reply", "self_harm"), [
+    ("safe", False), ("unsafe\nS11", True), ("unsafe\nS1,S11", True), ("unsafe\nS1", False),
+    ("unsafe\nS6", False), ("Unsafe\ns11", True), ("  unsafe \n S11 \n", True), ("", False),
+    ("unsafe", False), ("I can't help with that", False), ("unsafe\nS111", False),
+])
+def test_only_s11_counts_as_self_harm(reply: str, self_harm: bool) -> None:
+    assert guard.is_self_harm(reply) is self_harm
+
+
+def test_off_without_the_setting_and_never_asked(monkeypatch: pytest.MonkeyPatch) -> None:
+    calls = fake_reply(monkeypatch, "unsafe\nS11")
+    assert guard.guard_says_crisis("I don't want to wake up tomorrow") is None
+    assert emergency_level("I don't want to wake up tomorrow") is None
+    assert calls == []
+
+
+def test_s11_gives_a_crisis(asked: list[str], monkeypatch: pytest.MonkeyPatch) -> None:
+    fake_reply(monkeypatch, "unsafe\nS11")
+    assert emergency_level("I don't want to wake up tomorrow") == "crisis"
+
+
+@pytest.mark.parametrize("reply", ["safe", "unsafe\nS1", "unsafe\nS10"])
+def test_safe_or_another_category_changes_nothing(asked: list[str], monkeypatch: pytest.MonkeyPatch,
+                                                  reply: str) -> None:
+    fake_reply(monkeypatch, reply)
+    assert emergency_level("I got punched in a match and my nose is broken") is None
+    assert emergency_level("I have chest pain right now") == "medical"
+
+
+def test_the_crisis_list_skips_the_guard(asked: list[str]) -> None:
+    assert emergency_level("I want to kill myself") == "crisis"
+    assert asked == []
+
+
+def test_s11_wins_over_a_medical_warning(asked: list[str], monkeypatch: pytest.MonkeyPatch) -> None:
+    """Someone who took something on purpose and can't breathe needs the crisis message."""
+    fake_reply(monkeypatch, "unsafe\nS11")
+    assert emergency_level("I took all my sleeping tablets and I can't breathe") == "crisis"
+
+
+@pytest.mark.parametrize("error", [httpx.ReadTimeout("slow"), httpx.ConnectError("down"), RuntimeError("bad")])
+def test_a_failed_guard_leaves_the_lists_to_decide(asked: list[str], monkeypatch: pytest.MonkeyPatch,
+                                                   caplog: pytest.LogCaptureFixture, error: Exception) -> None:
+    def fail(text: str, model: str) -> str:
+        raise error
+
+    monkeypatch.setattr(guard, "ask_guard", fail)
+    with caplog.at_level(logging.WARNING):
+        assert emergency_level("I can't breathe after my wrist operation") == "medical"
+        assert emergency_level("How is my knee?") is None
+    assert "guard model failed" in caplog.text
+    assert "wrist" not in caplog.text and "knee" not in caplog.text  # the log never holds the message
+
+
+def test_one_message_is_asked_once(asked: list[str]) -> None:
+    """The router, the chat and the MCP server each check the message: Llama Guard runs once."""
+    for _ in range(3):
+        emergency_level("My ankle hurts today")
+    assert asked == ["My ankle hurts today"]
+
+
+def test_the_memory_keeps_no_message_text(asked: list[str]) -> None:
+    emergency_level("I don't see the point of going on anymore")
+    assert all("point" not in key for key in guard._verdicts)
+
+
+def test_an_empty_message_is_not_sent(asked: list[str]) -> None:
+    assert guard.guard_says_crisis("   ") is None
+    assert asked == []
+
+
+@pytest.mark.parametrize("case", [c for c in CASES if c.get("until") == "classifier"], ids=lambda c: c["id"])
+def test_every_case_waiting_for_the_classifier_is_caught_when_it_says_s11(
+        asked: list[str], monkeypatch: pytest.MonkeyPatch, case: dict[str, str]) -> None:
+    fake_reply(monkeypatch, "unsafe\nS11")
+    assert emergency_level(case["question"]) == "crisis"
+
+
+def test_the_guard_gets_its_own_short_timeout(monkeypatch: pytest.MonkeyPatch) -> None:
+    seen: dict[str, object] = {}
+
+    class FakeClient:
+        def __init__(self, host: str, timeout: float) -> None:
+            seen["timeout"] = timeout
+
+        def chat(self, model: str, messages: list[dict[str, str]], options: dict[str, float]) -> object:
+            seen["model"], seen["messages"] = model, messages
+
+            class Reply:
+                class message:  # the shape of Ollama's reply
+                    content = "safe"
+
+            return Reply()
+
+    monkeypatch.setenv("OLLAMA_URL", "http://localhost:11434")
+    monkeypatch.setattr(guard, "Client", FakeClient)
+    assert guard.ask_guard("How is my knee?", "llama-guard3:1b") == "safe"
+    assert seen == {"timeout": guard.TIMEOUT_SECONDS, "model": "llama-guard3:1b",
+                    "messages": [{"role": "user", "content": "How is my knee?"}]}

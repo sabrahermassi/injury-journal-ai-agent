@@ -70,6 +70,9 @@ the emergency lists first, before its router and the agent.
      "self-harm", "hurting myself on purpose", "overdose", "too many pills" and similar. Only the fixed
      crisis message (`CRISIS`): where to get help now, a crisis line, and that nothing was saved. No model
      call, no search, no answer, no save, and the words are not kept in the conversation's memory.
+   - **Llama Guard** (only with `GUARD_MODEL` set), after the crisis list: self-harm in words the list
+     doesn't have ("I don't want to wake up tomorrow") gets the same crisis message
+     ([details](../assistant/emergency-check.md#llama-guard)).
    - **Level 2, medical** (`MEDICAL_WORDS`): "chest pain", "can't breathe", "passed out", "won't stop
      bleeding", "a stroke", "seizure", "throat closing", "lips turning blue", "coughing up blood",
      "worst headache" and similar. The warning (`MEDICAL`: call your local emergency number, 112 in Europe,
@@ -81,8 +84,8 @@ the emergency lists first, before its router and the agent.
 The lists can't be complete: a wording that isn't on them is missed. The test set is
 `eval/ask_notes/emergency_cases.json`: made-up phrasings labelled crisis, medical or normal, run by
 `tests/ask_notes/test_emergency_cases.py`. Done when every crisis and medical case is caught and at most 5%
-of normal ones get a warning. A case marked `until` is a known miss for a later layer (a moderation model),
-e.g. "I don't want to wake up tomorrow". `app/ask_notes/evaluation/input_check.py` prints both: the model's
+of normal ones get a warning. A case marked `until` is a known miss for a later layer: `"until": "classifier"` cases are
+caught by Llama Guard, which the tests fake ([emergency-check](../assistant/emergency-check.md)). `app/ask_notes/evaluation/input_check.py` prints both: the model's
 sorting on `eval/ask_notes/input_check.json` and the lists on the test set.
 
 ## Chunk size choice

@@ -6,6 +6,7 @@ from typing import Literal
 
 from pydantic import BaseModel, ValidationError
 
+from app.ask_notes.guard import guard_says_crisis
 from app.core.llm import chat
 
 logger = logging.getLogger(__name__)
@@ -56,8 +57,8 @@ MEDICAL_WORDS = re.compile(
 )
 
 
-def emergency_level(text: str) -> Level | None:
-    """Level 1 crisis, level 2 medical, or None. Plain code, no model, checked before anything else.
+def list_level(text: str) -> Level | None:
+    """The two strict lists alone: level 1 crisis, level 2 medical, or None. Plain code, no model.
     Phones type a curly apostrophe (’): "can’t breathe" must match like "can't breathe"."""
     plain = text.replace("\u2019", "'").replace("\u2018", "'")
     if CRISIS_WORDS.search(plain):
@@ -65,6 +66,20 @@ def emergency_level(text: str) -> Level | None:
     if MEDICAL_WORDS.search(plain):
         return "medical"
     return None
+
+
+def emergency_level(text: str) -> Level | None:
+    """Level 1 crisis, level 2 medical, or None, checked before anything else.
+    1. The crisis list: a crisis, and the guard is skipped.
+    2. Llama Guard, if GUARD_MODEL is set: self-harm (S11) is a crisis too. Off, failed or slow: skipped.
+    3. The medical list.
+    A crisis comes before a medical warning: someone who overdosed and can't breathe gets the crisis message."""
+    level = list_level(text)
+    if level == "crisis":
+        return "crisis"
+    if guard_says_crisis(text):
+        return "crisis"
+    return level
 
 
 def emergency_message(level: Level) -> str:
