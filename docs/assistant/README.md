@@ -84,12 +84,15 @@ flowchart TB
   rewritten at most twice, then you get a fixed answer, never the unchecked one. A direct route skips
   the check: the tool's own output is the answer (a searchNotes list shows note previews as they are,
   links included; askNotes has its own quote check).
-  More code checks on the answer: the off-topic reply to a question about you or this chat ("How bad was it?",
-  "What was my first question?") is sent back, so the model answers, uses a tool or asks. A count that no
+  More code checks on the answer: the off-topic reply to a question about this chat ("What was my first
+  question?"), your health ("my knee"), or a short follow-up with no topic ("How bad was it?") is sent back,
+  so the model answers, uses a tool or asks. "my" alone doesn't count: "Help me debug my Python code" keeps
+  the off-topic reply. A count that no
   askDatabase run gave is told to call askDatabase. A question about your notes answered with no tool gets
   askNotes run by code with your question, then the model answers from it (a counting question gets the
-  askDatabase reminder instead: code can't write the query). A recalled fact that shares a word with the
-  question ("Which hand do I use?" and "I am left-handed") answers it without a notes tool.
+  askDatabase reminder instead: code can't write the query). A recalled fact that has every content word of
+  the question ("Which hand do I use?" and "I am left-handed") answers it without a notes tool; a count, a
+  ranking or a question about how something went ("How has my knee been this month?") always needs the notes.
 - **Streaming**: on the web page the answer appears as the model writes it (`text` events). It is shown
   as not checked yet; if the answer check fails, or the model calls a tool after all, a `reset` event clears it and the repaired answer, or the fixed
   one, replaces it.
@@ -167,9 +170,11 @@ number found anywhere in the grounding passes, even when attached to the wrong t
   Events: `route`, `model_call`, `tool`, `text`, `reset`, `check`, `emergency`, `done` and `error`, each with a `type`.
 - The answer shows first, with clickable sources that open the note (`GET /api/notes/:id`, the quoted words
   highlighted): the quotes askNotes checked, and the notes searchNotes listed. The trace is behind **Show steps**.
-- **No ids on the page.** Code takes "(note 7422, dated 2026-04-02)" and "(fact 220)" out of the answer
-  (`without_ids`); memory keeps them, so a follow-up can still find the note. A direct route shows the answer,
-  not the tool's raw text (`shown_answer`): askNotes' answer alone, searchNotes' list without note ids.
+- **No ids on the page.** Code takes "(note 7422, dated 2026-04-02)", "(fact 220)" and "Notes 7 and 9" out of
+  the answer (`without_ids`), also while it streams (text that may be the start of an id waits for the next
+  piece); memory keeps them, so a follow-up can still find the note. A direct route shows the answer, not the
+  tool's raw text (`shown_answer`): askNotes' answer alone, searchNotes' list without its "note N" labels. The
+  notes' own text is shown as written: the id filter only touches text the model wrote.
 - **Memory and pending writes stay on the server** (`conversations.py`), keyed by conversation id, so
   the browser can't plant fake history. The newest 50 conversations are kept; a restart forgets them.
 - **The confirm card** is written by code (`confirm_card`): its title, the exact text, hidden characters
@@ -177,7 +182,8 @@ number found anywhere in the grounding passes, even when attached to the wrong t
   server saves exactly what it showed. A failed save keeps the key, so Confirm again retries it. After
   you decide, the steps summary says how it ended (done after your OK, cancelled, failed).
 - **A query you ran** shows a plain sentence written by code from the rows ("4 notes about knee.", "No notes
-  about seizure."), with the SQL and the rows under **Show the query and rows**.
+  about seizure."), with the SQL and the rows under **Show the query and rows**. Memory keeps the sentence
+  with the SQL and the rows, so a follow-up knows which column was which.
 - A failed run has **Try again**; a run that stopped without an answer has **Ask again**.
 
 ## Safety

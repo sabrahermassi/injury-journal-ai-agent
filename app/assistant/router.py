@@ -209,7 +209,8 @@ def done_event(result: AgentResult, seconds: float) -> Event:
     answered = result.stop_reason == "answered"
     return {
         "type": "done",
-        "answer": without_ids(result.answer),  # memory keeps the ids; the page never shows them (#6)
+        # memory keeps the ids; the page never shows them (#6). A direct route's note text is shown as written.
+        "answer": result.answer if result.as_shown else without_ids(result.answer),
         "stop_reason": result.stop_reason,
         "model_calls": result.model_calls,
         "seconds": round(seconds, 3),
@@ -299,5 +300,7 @@ def finish(conversation: Conversation, key: str, proposal: Proposal, message: st
     """The user decided: forget the proposal and remember the real outcome, like the terminal chat."""
     if conversation.proposals.pop(key, None) is not None:  # a double click only remembers it once
         with conversation.lock:
-            conversation.memory.add(proposal.question, CANCELLED if outcome == "cancelled" else message)
+            # memory keeps the SQL and the columns too (review): "3 · 8" alone loses which average is which
+            kept = CANCELLED if outcome == "cancelled" else f"{message}\n{details}" if details else message
+            conversation.memory.add(proposal.question, kept)
     return ConfirmResult(message=message, outcome=outcome, details=details)

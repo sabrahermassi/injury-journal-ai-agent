@@ -395,10 +395,15 @@ const EMPTY_LABELS = {
 
 function TraceRow({ step }: { step: Step }) {
   if (step.type === "route") {
-    const to = step.route === "agent" ? "sent to the agent" : `ran ${step.route} directly, no LLM call`;
+    const to =
+      step.route === "agent"
+        ? `sent to the agent (${step.reason})`
+        : step.route === "code"
+          ? "answered by code, no LLM call"
+          : `ran ${step.route} directly, no LLM call (${step.reason})`;
     return (
       <li className="step route">
-        <span className="kind">router</span> {to} ({step.reason})
+        <span className="kind">router</span> {to}
         <span className="time">{step.seconds.toFixed(2)} s</span>
       </li>
     );

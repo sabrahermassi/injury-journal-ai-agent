@@ -739,3 +739,31 @@ def test_the_outcome_labels_match_the_database_check_rule() -> None:
     sql = Path("app/core/query_log.sql").read_text(encoding="utf-8")
     rule = sql[sql.index("ADD CONSTRAINT query_log_outcome_check"):]
     assert all(f"'{label}'" in rule for label in get_args(query_log.Outcome))
+
+
+def test_a_direct_answer_reaches_the_page_as_written(monkeypatch: pytest.MonkeyPatch) -> None:
+    """Review: done_event ran the id filter over the note text a direct searchNotes showed."""
+    def agent(question: str, *, history: Sequence[Mapping[str, Any]], on_event: EventFn,
+              resume: PausedRun | None = None, stream: Any = None) -> AgentResult:
+        return AgentResult("1. 2026-04-06 · knee: repeat note 3 exercises", "answered", 0, as_shown=True)
+
+    monkeypatch.setattr(assistant_router, "run_agent", agent)
+    events = ask("knee", str(uuid.uuid4()))
+    assert events[-1]["answer"] == "1. 2026-04-06 · knee: repeat note 3 exercises"
+
+
+def test_memory_keeps_the_sql_and_columns_of_a_run_query(monkeypatch: pytest.MonkeyPatch) -> None:
+    """Review: memory kept only "1 result: 3 · 8", so a follow-up couldn't tell which average was which."""
+    class QueryAgent(FakeAgent):
+        def __call__(self, question: str, *, history: Sequence[Mapping[str, Any]], on_event: EventFn,
+                     resume: PausedRun | None = None, stream: Any = None) -> AgentResult:
+            pending = PendingWrite("askDatabase", {"sql": "SELECT 1", "confidence": "low"}, str(uuid.uuid4()), writes=False)
+            return AgentResult("I'm not sure.", "needs_confirmation", 1, pending=pending)
+
+    details = "SQL: SELECT ...\n1 row:\nknee_average | ankle_average\n3 | 8"
+    use(monkeypatch, QueryAgent(), FakeConfirm(WriteResult("1 result:\n- 3 · 8", "ran", details)))
+    conversation_id = str(uuid.uuid4())
+    key = ask("Average knee and ankle?", conversation_id)[-1]["pending"]["key"]
+    decide(conversation_id, key)
+    memory = assistant_router.conversations.get(conversation_id).memory
+    assert memory.recent[-1]["content"] == f"1 result:\n- 3 · 8\n{details}"

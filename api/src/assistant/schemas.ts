@@ -63,7 +63,7 @@ export const AssistantEvent = z.discriminatedUnion("type", [
   // Step 14: the hybrid router's choice, before anything else runs.
   z.object({
     type: z.literal("route"),
-    route: z.enum(["searchNotes", "askNotes", "agent"]),
+    route: z.enum(["searchNotes", "askNotes", "agent", "code"]), // code: answered by code, before the router
     reason: z.string(),
     seconds,
   }),

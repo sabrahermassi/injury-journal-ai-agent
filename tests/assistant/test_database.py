@@ -213,6 +213,10 @@ def test_empty_values_sort_last(sql: str, expected: str) -> None:
     (QueryResult("SELECT count(*) FROM journal WHERE body_part ILIKE '%knee%'", ["count"], [(4,)], False),
      "4 notes about knee."),
     (QueryResult("SELECT count(*) FROM journal", ["count"], [(1,)], False), "1 note."),
+    # UI test: run_query returns every cell as text, and this showed "Count: 3"
+    (QueryResult("SELECT COUNT(*) FROM journal WHERE body_part ILIKE '%ankle%'", ["count"], [("3",)], False),
+     "3 notes about ankle."),
+    (QueryResult("SELECT count(*) FROM journal", ["count"], [("1",)], False), "1 note."),
     (QueryResult("SELECT note_date FROM journal WHERE injury ILIKE '%seizure%' LIMIT 1", ["note_date"], [], False),
      "No notes about seizure."),
     (QueryResult("SELECT note_date FROM journal WHERE severity > 9", ["note_date"], [], False),
@@ -231,3 +235,19 @@ def test_the_user_never_sees_the_body_part_hint(monkeypatch: pytest.MonkeyPatch)
     monkeypatch.setattr(database, "known_body_parts", lambda: pytest.fail("the hint was looked up"))
     text = format_result(QueryResult("SELECT count(*) FROM journal", ["count"], [], False), hint=False)
     assert text == "SQL: SELECT count(*) FROM journal\nNo rows."
+
+
+@pytest.mark.parametrize(("sql", "rows", "expected"), [
+    # review: a NOT or another condition means the query didn't simply look for the word
+    ("SELECT note_date FROM journal WHERE body_part NOT ILIKE '%knee%' LIMIT 1", [], "Nothing in your journal matches."),
+    ("SELECT note_date FROM journal WHERE body_part ILIKE '%knee%' AND severity > 8", [], "Nothing in your journal matches."),
+    ("SELECT count(*) FROM journal WHERE body_part ILIKE '%knee%' AND severity > 5", [("2",)], "2 notes match."),
+    ("SELECT note_date FROM journal WHERE injury ILIKE '%seizure%' OR cause ILIKE '%seizure%'", [],
+     "No notes about seizure."),
+    ("SELECT count(*) FROM journal WHERE (body_part ILIKE '%ankle%') OR (body_part ILIKE '%foot%')", [("5",)],
+     "5 notes about ankle or foot."),
+    ("SELECT count(*) FROM journal WHERE id IN (SELECT id FROM journal WHERE body_part ILIKE '%knee%')", [("1",)],
+     "1 note matches."),
+])
+def test_a_topic_is_named_only_when_the_query_just_looks_for_it(sql: str, rows: list[tuple[str]], expected: str) -> None:
+    assert plain_answer(QueryResult(sql, ["x"], rows, False)) == expected

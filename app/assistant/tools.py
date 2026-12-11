@@ -271,8 +271,15 @@ def ask_notes(args: AskNotesArgs) -> str:
     found = _citations.get()
     if found is not None:
         found.extend(result.citations)
-    quotes = "\n".join(f'- "{citation.quote}" (note {citation.note_id}, {dated(citation)})' for citation in result.citations)
-    return f"Answer: {result.answer}\nQuotes from the notes:\n{quotes}"
+    return f"Answer: {result.answer}{QUOTES_HEADER}{quote_lines(result.citations)}"
+
+
+QUOTES_HEADER = "\nQuotes from the notes:\n"
+
+
+def quote_lines(citations: list[Citation]) -> str:
+    """askNotes' quotes as the model reads them, one per line."""
+    return "\n".join(f'- "{citation.quote}" (note {citation.note_id}, {dated(citation)})' for citation in citations)
 
 
 ASK_NOTES = Tool(
