@@ -13,7 +13,7 @@ Ask questions about your own long injury notes, and get answers that quote the e
 | `tests/ask_notes/`                                | Its tests (the database tests need Postgres running)                                              |
 | `app/ask_notes/chunker.py`                        | Splits a note into overlapping sentence chunks with offsets                                       |
 | `app/ask_notes/ingest.py`                         | Saves a note: fields, chunks and vectors in one transaction; same note twice = no change          |
-| `app/ask_notes/router.py`                         | Endpoint `POST /notes`                                                                            |
+| `app/ask_notes/router.py`                         | Endpoints `POST /notes` and `GET /notes/{id}`                                                     |
 | `app/core/model_call.py`                          | Every Ollama call: 60 s timeout, one retry after 1 s, then a clear 503 (shared)                   |
 | `app/ask_notes/retrieve.py`                       | Question in, top-k closest chunks out: pgvector cosine plus field filters, one SQL query          |
 | `app/ask_notes/best_search.py`                    | The search answers use since Project 4.1: Project 3's BM25 + vector, then MiniLM keeps the best 5 |
@@ -21,9 +21,7 @@ Ask questions about your own long injury notes, and get answers that quote the e
 | `eval/ask_notes/questions.json`                   | 16 test questions, each with the note that answers it                                             |
 | `app/ask_notes/evaluation/not_found.py`           | Checks unanswerable questions are refused and answerable ones answered; picks the threshold       |
 | `eval/ask_notes/unanswerable.json`                | 8 questions the test notes can't answer                                                           |
-| `app/ask_notes/stream.py`                         | Streams the answer as events: status, answer text, reset, done                                    |
-| `api/src/ask-notes/`                              | TS API: `POST /api/ask/stream` (passes events through, checked with Zod) and `GET /api/notes/:id` |
-| `web/src/ask-notes/AskPage.tsx`                   | The Ask page: streamed answer, clickable citations, Stop and Retry                                |
+| `api/src/ask-notes/`                              | TS API: `GET /api/notes/:id` (one full note, for a citation)                                      |
 | `app/ask_notes/input_check.py`                    | Sorts each question first: in scope, out of scope or urgent (word list, then the model)           |
 | `app/ask_notes/evaluation/input_check.py`         | Measures the sorting on 20 labelled questions                                                     |
 
@@ -123,6 +121,8 @@ uv run --env-file .env python -m app.ask_notes.evaluation.answers
 
 **Since Project 4.1:** answers come from Project 3's search (weighted 0.7 + MiniLM, [best_search.py](../../app/ask_notes/best_search.py)) with no 0.65 cutoff: MiniLM's scores aren't cosine, and on 80 synthetic notes it got 47 of 66 answers right against 41 with the cutoff ([benchmark](../redesign/benchmark.md)). "Not in the notes" now comes from the model's `found: false` and the quote check. The 0.65 cosine check stays for overruling "out of scope", and for the agent's searchNotes list.
 
+**Ask tab removed in Project 4.1:** questions go through the assistant, whose askNotes tool runs the same `ask()`: input check, search, answer, quote check. The Ask page, `/retrieve`, `/ask`, `/ask/stream` and the streaming code are gone; they stay in the [p2-ask-notes tag](https://github.com/sabrahermassi/injury-journal-ai-agent/tree/p2-ask-notes).
+
 ## Run locally
 
 Set up the whole app first (root README): it starts Postgres and creates the tables. Look inside the database:
@@ -141,7 +141,7 @@ docker compose exec db psql -U injury -d injury_ai -c "\dt" -c "\d chunks"
 ## Docs
 
 - [Postgres and pgvector](postgres-pgvector.md): the tables, keys, indexes, how HNSW search works, and the trade-offs.
-- [Streaming with a check at the end](streaming.md): why answers stream before their quotes are checked (a deliberate design).
+- [Streaming with a check at the end](streaming.md): why answers streamed before their quotes were checked (removed in Project 4.1).
 
 ## Status
 

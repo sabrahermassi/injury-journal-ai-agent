@@ -2,39 +2,30 @@ import pytest
 from fastapi.testclient import TestClient
 
 from app.api import app
-from app.ask_notes.retrieve import RetrievedChunk
 
 client = TestClient(app)
 
 
 @pytest.fixture
-def retrieve_calls(monkeypatch: pytest.MonkeyPatch) -> list[str]:
-    """A fake retrieve that records each question, so tests can check it was (or wasn't) called."""
-    calls: list[str] = []
+def saved(monkeypatch: pytest.MonkeyPatch) -> list[str]:
+    """A fake ingest_note that records each note, so tests can check it was (or wasn't) called."""
+    notes: list[str] = []
 
-    def fake_retrieve(question: str, model: str, filters: object, top_k: int) -> list[RetrievedChunk]:
-        calls.append(question)
-        return []
+    def fake_ingest(text: str, model: str) -> dict[str, object]:
+        notes.append(text)
+        return {"note_id": 1, "created": True, "chunks": 1}
 
-    monkeypatch.setattr("app.ask_notes.router.retrieve", fake_retrieve)
+    monkeypatch.setattr("app.ask_notes.router.ingest_note", fake_ingest)
     monkeypatch.setenv("EMBED_MODEL", "nomic-embed-text")
-    return calls
+    return notes
 
 
-@pytest.mark.parametrize(
-    "body",
-    [
-        {"question": "knee", "filters": {"body_part": "knee\x00"}},
-        {"question": "knee\x00pain"},
-    ],
-)
-def test_nul_character_is_rejected_before_retrieval(body: dict[str, object], retrieve_calls: list[str]) -> None:
-    assert client.post("/retrieve", json=body).status_code == 422
-    assert retrieve_calls == []
+def test_nul_character_is_rejected_before_saving(saved: list[str]) -> None:
+    assert client.post("/notes", json={"text": "knee\x00pain"}).status_code == 422
+    assert saved == []
 
 
-@pytest.mark.parametrize("body_part", ["knee", "50%_x"])
-def test_normal_text_and_wildcard_characters_are_allowed(body_part: str, retrieve_calls: list[str]) -> None:
-    response = client.post("/retrieve", json={"question": "knee", "filters": {"body_part": body_part}})
-    assert response.status_code == 200
-    assert retrieve_calls == ["knee"]
+def test_removed_question_endpoints_are_gone() -> None:
+    """Since Project 4.1 every question goes through /assistant/stream."""
+    for path in ("/retrieve", "/ask", "/ask/stream"):
+        assert client.post(path, json={"question": "knee"}).status_code == 404

@@ -1,5 +1,7 @@
 # Streaming with a check at the end
 
+> **Removed in Project 4.1.** The Ask tab and `/ask/stream` are gone: questions go through the assistant. The code is in the [p2-ask-notes tag](https://github.com/sabrahermassi/injury-journal-ai-agent/tree/p2-ask-notes).
+
 |                  |                                                                                  |
 | ---------------- | -------------------------------------------------------------------------------- |
 | **Code**         | `app/ask_notes/stream.py`, endpoint `POST /ask/stream`                           |

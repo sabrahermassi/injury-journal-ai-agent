@@ -39,6 +39,7 @@ become the tool's result, so the model can read the error and try again. MAX_STE
 how often it can try.
 """
 
+import contextvars
 import json
 import logging
 import re
@@ -387,10 +388,12 @@ def run_with_timeout(run: Callable[[], str], seconds: float) -> str:
 
     Python cannot kill a thread, so a timed-out tool keeps running in the background and its
     result is thrown away. Real tools (database, HTTP) should also set their own timeouts.
+    The tool runs in a copy of the caller's context, so it adds to the same query log row (askNotes
+    sets scope, chunks and the quote check; every model call adds its tokens).
     """
     pool = ThreadPoolExecutor(max_workers=1)
     try:
-        return pool.submit(run).result(timeout=seconds)
+        return pool.submit(contextvars.copy_context().run, run).result(timeout=seconds)
     finally:
         pool.shutdown(wait=False, cancel_futures=True)
 

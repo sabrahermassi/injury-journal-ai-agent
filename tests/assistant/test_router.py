@@ -16,6 +16,7 @@ from app.assistant.chat import LEFT_PENDING, NOT_SAVED
 from app.assistant.memory import CANCELLED
 from app.assistant.conversations import Conversations
 from app.assistant.writes import STILL_RUNNING, WriteResult
+from app.core import query_log
 from app.core.model_call import ModelUnavailableError
 
 client = TestClient(app)
@@ -75,6 +76,11 @@ def ask(question: str, conversation_id: str) -> list[dict[str, Any]]:
         assert response.status_code == 200
         text = "".join(response.iter_text())
     return [json.loads(line.removeprefix("data: ")) for line in text.split("\n\n") if line]
+
+
+def only_trace(saved: list[query_log.QueryTrace]) -> query_log.QueryTrace:
+    assert len(saved) == 1
+    return saved[0]
 
 
 def decide(conversation_id: str, key: str, decision: str = "confirm") -> Any:
@@ -361,3 +367,79 @@ def test_a_direct_answer_puts_no_note_text_in_memory(monkeypatch: pytest.MonkeyP
     assert memory.recent[-1]["content"] == (
         "(Shown to the user directly from searchNotes: notes 7. The note text is not kept here.)")
     assert "Ignore" not in str(memory.context())
+
+
+def test_each_question_writes_one_query_log_row(monkeypatch: pytest.MonkeyPatch,
+                                                saved_traces: list[query_log.QueryTrace]) -> None:
+    use(monkeypatch, FakeAgent())
+    body = {"conversation_id": str(uuid.uuid4()), "question": "40 + 2"}
+    with client.stream("POST", "/assistant/stream", json=body) as response:
+        "".join(response.iter_text())
+        request_id = response.headers["X-Request-ID"]
+
+    trace = only_trace(saved_traces)
+    assert (trace.feature, trace.outcome, str(trace.request_id)) == ("agent", "answered", request_id)
+    assert trace.total_ms is not None
+
+
+def test_the_agent_thread_adds_to_the_same_row(monkeypatch: pytest.MonkeyPatch,
+                                               saved_traces: list[query_log.QueryTrace]) -> None:
+    """What askNotes and the model calls record inside the run lands on this question's row."""
+    def agent(question: str, *, history: Sequence[Mapping[str, Any]], on_event: EventFn,
+              resume: PausedRun | None = None) -> AgentResult:
+        query_log.add_tokens(120, 30)
+        trace = query_log.current()
+        assert trace is not None
+        trace.scope, trace.chunk_ids = "in_scope", [7, 8]
+        return AgentResult("Done.", "answered", 1)
+
+    monkeypatch.setattr(assistant_router, "run_agent", agent)
+    ask("knee?", str(uuid.uuid4()))
+    trace = only_trace(saved_traces)
+    assert (trace.input_tokens, trace.output_tokens, trace.scope, trace.chunk_ids) == (120, 30, "in_scope", [7, 8])
+
+
+def test_no_question_or_answer_text_is_kept(monkeypatch: pytest.MonkeyPatch,
+                                            saved_traces: list[query_log.QueryTrace]) -> None:
+    use(monkeypatch, FakeAgent())
+    ask("my secret knee question", str(uuid.uuid4()))
+    assert "secret" not in repr(query_log.as_row(only_trace(saved_traces)))
+
+
+@pytest.mark.parametrize("stop_reason, outcome", [
+    ("failed_check", "refused"), ("time_budget", "timeout"), ("max_steps", "error"),
+    ("needs_confirmation", None), ("needs_clarification", None),
+])
+def test_how_the_run_stopped_becomes_the_outcome(stop_reason: str, outcome: str | None,
+                                                 monkeypatch: pytest.MonkeyPatch,
+                                                 saved_traces: list[query_log.QueryTrace]) -> None:
+    def agent(question: str, *, history: Sequence[Mapping[str, Any]], on_event: EventFn,
+              resume: PausedRun | None = None) -> AgentResult:
+        trace = query_log.current()
+        assert trace is not None
+        trace.outcome = "answered"  # askNotes answered, but the run as a whole decides
+        return AgentResult("...", stop_reason, 1)  # type: ignore[arg-type]
+
+    monkeypatch.setattr(assistant_router, "run_agent", agent)
+    ask("hi", str(uuid.uuid4()))
+    assert only_trace(saved_traces).outcome == outcome
+
+
+@pytest.mark.parametrize("error, outcome", [
+    (ModelUnavailableError("The language model is not responding."), "error"),
+    (RuntimeError("boom"), "error"),
+])
+def test_a_failed_run_is_still_logged(error: Exception, outcome: str, monkeypatch: pytest.MonkeyPatch,
+                                      saved_traces: list[query_log.QueryTrace]) -> None:
+    use(monkeypatch, FakeAgent(fail=error))
+    ask("hi", str(uuid.uuid4()))
+    assert only_trace(saved_traces).outcome == outcome
+
+
+def test_confirm_writes_no_row(monkeypatch: pytest.MonkeyPatch,
+                               saved_traces: list[query_log.QueryTrace]) -> None:
+    """The question that proposed the save has its row; clicking Confirm is not a new question."""
+    conversation_id, key = propose(monkeypatch, FakeConfirm(WriteResult("Saved note 1.", "ran")))
+    saved_traces.clear()
+    decide(conversation_id, key)
+    assert saved_traces == []

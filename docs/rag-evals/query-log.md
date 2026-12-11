@@ -48,7 +48,7 @@ flowchart LR
     Q --> S
 ```
 
-- **Start trace**: `/ask` and `/ask/stream` start a trace. It lives in a context variable, so deeper code can add to it without passing it through every function.
+- **Start trace**: `/assistant/stream` starts a trace (before Project 4.1, `/ask` and `/ask/stream` did). It lives in a context variable, so deeper code can add to it without passing it through every function.
 - **Retrieve**: adds the chunk ids, scores, the number the threshold dropped, and the retrieval time.
 - **Model calls**: every Ollama call adds its token counts; answer calls add their time.
 - **Quote check**: adds `passed`, `retried` or `failed`, and the outcome.
@@ -88,6 +88,10 @@ FROM query_log WHERE run_id = '...' GROUP BY search_mode;
 ```
 
 Project 5's tracing extends this table instead of starting from zero.
+
+## Assistant questions
+
+Since Project 4.1, each assistant question writes one row with `feature = 'agent'`, and its id comes back in `X-Request-ID`. askNotes fills `scope`, `chunk_ids`, `scores` and `quote_check` on that row (if it runs twice in one question, the last call wins), and every model call adds its tokens. The `outcome` comes from how the run stopped: `answered`, `refused` (failed the answer check), `timeout`, `error`. It stays empty when the run stopped to ask the user (a save to confirm, a clarifying question). Clicking Confirm writes no row.
 
 ## Not covered yet
 
