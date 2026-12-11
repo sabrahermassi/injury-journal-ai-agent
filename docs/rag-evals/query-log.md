@@ -12,7 +12,7 @@
 | Column                       | Example                     | Meaning                                                          |
 | ---------------------------- | --------------------------- | ---------------------------------------------------------------- |
 | `request_id`                 | `3f2c…`                     | Unique id, also sent back in the `X-Request-ID` header           |
-| `feature`                    | `ask_notes`                 | Which AI feature: `search` (P1), `ask_notes` (P2), `agent` (P4), `eval` |
+| `feature`                    | `agent`                     | Which AI feature: `agent` (P4, every assistant question), `eval` (the harness). `search` (P1) and `ask_notes` (P2) rows came from `/search` and `/ask`, removed in Project 4.1 |
 | `scope`                      | `in_scope`                  | The input check's label: `in_scope`, `out_of_scope`, `urgent`    |
 | `chunk_ids`, `scores`        | `{12,7,31}`, `{0.81,0.7,…}` | Retrieved chunks, best first, and their scores                   |
 | `dropped_by_threshold`       | `2`                         | How many chunks the 0.65 cutoff removed; 0 since Project 4.1 (no cutoff) |
@@ -24,6 +24,7 @@
 | `faithful`, `answer_relevant` | `true`, `false` | The judge's verdict on a generated answer (from step 10). Eval rows only |
 
 With a local model, tokens and time are the cost. With a cloud model, cost = tokens × the price per token.
+The row doesn't count model calls: the agent's model calls per question are in the trace's `done` event, not in the log.
 
 ## Never logged
 

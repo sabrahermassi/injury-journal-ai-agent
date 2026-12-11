@@ -1,8 +1,9 @@
 # Journal (Project 4.1)
 
-The second tab of the web app: your notes from Postgres, with exact filters. It replaces Project 1's
-Search page, which read the old JSON file (`data/semantic_search/notes.json`) instead of the notes the
-assistant uses.
+Two of the web app's three pages (AI Assistant, New entry, Journal), both reading your notes from
+Postgres. **New entry** is where you write a note and check its fields; the **Journal** shows the pain
+timeline and searches your notes with exact filters. They replace Project 1's Search page, which read the
+old JSON file (`data/semantic_search/notes.json`) instead of the notes the assistant uses.
 
 ## Files
 
@@ -11,7 +12,7 @@ assistant uses.
 | `app/journal/notes.py`          | The SQL queries: notes (newest first, or by meaning), body parts, timeline  |
 | `app/journal/router.py`         | `POST /journal`, `GET /journal/body-parts`, `GET /journal/timeline`         |
 | `api/src/journal/`              | TS API: the same three under `/api/journal`, Zod schemas                    |
-| `web/src/journal/`              | The Journal page; `AddNote.tsx` adds a note, `Timeline.tsx` draws the chart |
+| `web/src/journal/`              | `NewEntryPage.tsx` with `AddNote.tsx` (write a note, fix its fields); `JournalPage.tsx` with `Timeline.tsx` (the chart) and the search; `NoteList.tsx` lists notes a few rows at a time |
 | `tests/journal/`                | Its tests (`test_notes.py` needs Postgres running)                          |
 
 ## How it works
@@ -19,17 +20,19 @@ assistant uses.
 - **Filters are exact SQL**: body part (contains, any case), minimum severity, From and To dates. No
   language model guesses them, unlike the assistant's searchNotes, which has no date filter and reads the
   filters from your words. A note without a date never matches a date filter.
+- **Nothing shows until you search.** The page opens with the chart and the filters; press Search.
 - **No text**: the newest notes first, notes without a date last.
 - **Text**: the same notes, ranked by meaning. The embedding model (nomic-embed-text) turns the text into a
   vector, and each note scores by its closest chunk. There is no cutoff: a filtered note always shows, a low
   score just puts it lower.
 - **One user**: every query filters on `user_id`, like the rest of the app.
-- **Limits**: 50 notes per page; text up to 1,000 characters; Zod checks every request before Python.
+- **Limits**: 50 notes per search ("(the first 50)" when there are more); 10 rows show at first, **Show
+  more** adds 10; text up to 1,000 characters; Zod checks every request before Python.
 - Note text goes to the user's own page only, never to the logs.
 
-## Adding a note
+## Adding a note (New entry page)
 
-- **Save**: the box on top sends the text to `POST /api/notes` → Python `POST /notes`, the same ingest as
+- **Save**: the box on the New entry page sends the text to `POST /api/notes` → Python `POST /notes`, the same ingest as
   before. The language model reads the body part, severity and date. Saving the same text twice keeps one
   note, and the page says "already saved".
 - **Confirm or fix**: the page then shows the fields it read. "Looks right" closes them; "Save fixes" sends
@@ -38,7 +41,8 @@ assistant uses.
 - **Checks** (Zod, then Python again): body part up to 100 characters, no NUL; severity a whole number 1–10;
   a real date; all three keys sent, no others. A note that isn't yours is a 404. The fix is an `UPDATE` with
   parameters, on `id` and `user_id`, and the log keeps the note id only.
-- After saving or fixing, the list and the body part dropdown reload.
+- Below the box, **Latest notes** lists your newest notes, 5 rows at first. After saving or fixing, it
+  reloads. The Journal's chart and body part dropdown reload each time you open the Journal.
 
 ## Injury timeline
 
@@ -52,12 +56,14 @@ assistant uses.
 
 ## Loading and errors
 
-- While something loads, the page says so ("Loading your notes…", "Loading the timeline…"), and the
+- While something loads, the page says so ("Searching your notes…", "Loading the timeline…", "Loading your latest notes…"), and the
   button that started it is disabled, so a double click sends nothing twice.
 - A failed load says what probably went wrong and has a **Try again** button that sends the same request.
   Notes, body parts and the timeline fail separately: one failing never hides the others.
-- Empty is not an error: "No notes yet. Add your first one above." when nothing is filtered, "No notes
-  match these filters." when something is.
+- Empty is not an error: "No notes match this search." on the Journal, and "No notes yet. Write your
+  first one above." on New entry.
+- If the body part list fails to refresh after it loaded once, the old list stays and the page says it may
+  be out of date; only a failed first load leaves the dropdown with just "Any".
 
 ## Decisions
 

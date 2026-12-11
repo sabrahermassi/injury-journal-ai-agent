@@ -1,7 +1,8 @@
 # Injury AI assistant
 
 An AI assistant over personal injury notes, built one project at a time: semantic search (P1),
-RAG over long notes (P2), retrieval evals (P3), an agent with tools (P4), production pipeline (P5).
+RAG over long notes (P2), retrieval evals (P3), an agent with tools (P4), re-architecture and the new UI
+(P4.1), production RAG with medical PDFs (P4.2), real-world testing on the live app (P4.3).
 
 ## Critical rules
 
@@ -13,7 +14,8 @@ RAG over long notes (P2), retrieval evals (P3), an agent with tools (P4), produc
 
 ## Layout
 
-- `app/`: Python AI service (FastAPI, port 8000). `app/core/` is shared; one folder per project (`semantic_search`, `ask_notes`). Later projects may reuse earlier projects' code (Ask Notes imports Project 1's extraction and filters); an earlier project never imports a later one.- `api/src/`: TypeScript API (Express + Zod, port 3000), one folder per project. React only calls `/api/...`.
+- `app/`: Python AI service (FastAPI, port 8000). `app/core/` is shared; one folder per project (`semantic_search`, `ask_notes`, `rag_evals`, `assistant`, `redesign`, `journal`). Later projects may reuse earlier projects' code (Ask Notes imports Project 1's extraction and filters); an earlier project never imports a later one. One exception since Project 4.1: `app/ask_notes/best_search.py` imports Project 3's retrievers, because Project 3's search won and askNotes uses it.
+- `api/src/`: TypeScript API (Express + Zod, port 3000), one folder per project. React only calls `/api/...`.
 - `web/src/`: React + Vite (port 5173), one folder per project.
 - `tests/`, `eval/`, `data/`, `docs/`: same per-project folder names. Python folders `snake_case`, TS and docs `kebab-case`.
 

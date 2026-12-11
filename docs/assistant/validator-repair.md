@@ -18,6 +18,10 @@ The model writes the answer. Plain code checks it (`check_answer` in `app/assist
 | Numbers | A number in the answer is not in the user's messages, the memory, or a tool result of this run (before a clarifying question too). "8", "8.0" and "08" are the same number, so are "1,000" and "1000", and "1e-07" and "0.0000001". "-8" and "8" are not. "1." starting a list line is ignored. |
 | No save claims | "I saved / I've added / has been logged / Saved your note" and similar, with a straight or curly apostrophe. |
 | Not a raw tool call | The answer starts with `{"name": ...` (also inside a json code block) or holds `<tool_call>`. |
+| No passed-on links | A link, image or email address the user didn't type in this run (step 12, [prompt injection](prompt-injection.md)). |
+| No SQL that changes data | The answer shows an `INSERT`, `UPDATE`, `DELETE` or similar: nothing ran, and saves go through addNote or rememberFact. |
+| A tool was used | The question is about your notes ("How is my knee?") and no tool ran this turn: the model must call searchNotes, askNotes or askDatabase, because memory may be out of date. A counting or ranking question is told to use askDatabase (`NO_TOOL`, `NO_TOOL_SQL`). |
+| No made-up SQL | The answer shows SQL and rows, but askDatabase didn't run this turn (`MADE_UP_SQL`). |
 
 ## The loop
 

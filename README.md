@@ -9,12 +9,21 @@ flowchart TB
     UI["React UI"]
     API["TS API"]
 
-    subgraph P1["P1 Search"]
-        P1A["Extract fields"]
-        P1B["Embed notes"]
-        P1C["Hybrid search"]
-        P1A --> P1C
-        P1B --> P1C
+    subgraph P4["P4 Assistant"]
+        P4U["Urgent check"]
+        P4R["Router"]
+        P4A["Tool loop"]
+        P4B["Memory"]
+        P4C["Text-to-SQL"]
+        P4D["Confirm writes"]
+        P4E["Answer check"]
+        P4M["MCP server"]
+        P4U --> P4R
+        P4R -->|unsure| P4A
+        P4A --> P4B
+        P4A --> P4C
+        P4A --> P4D
+        P4A --> P4E
     end
 
     subgraph P2["P2 Ask Notes"]
@@ -24,7 +33,6 @@ flowchart TB
         P2D["Cited answer"]
         P2A --> P2B
         P2B --> P2C
-        P2C --> P2D
     end
 
     subgraph P3["P3 RAG Evals"]
@@ -36,45 +44,42 @@ flowchart TB
         P3B --> P3D
     end
 
-    subgraph P4["P4 Assistant"]
-        P4R["Router"]
-        P4A["Tool loop"]
-        P4B["Memory"]
-        P4C["Text-to-SQL"]
-        P4D["Confirm writes"]
-        P4E["Answer check"]
-        P4M["MCP server"]
-        P4R --> P4A
-        P4A --> P4B
-        P4A --> P4C
-        P4A --> P4D
-        P4A --> P4E
+    subgraph P1["P1 Fields"]
+        P1A["Extract fields"]
+        P1F["Filters"]
     end
 
+    J["Journal"]
     OL["Ollama"]
     DB["Postgres"]
     CD["Claude Desktop"]
 
     UI --> API
-    API --> P4
+    API --> P4U
+    API --> J
     CD --> P4M
-    P4 -->|tools| P1
-    P4 -->|tools| P2
-    P1 -->|filters| P2
-    P3 -->|measures| P2
-    P1 --> OL
+    P4R -->|clear| P2
+    P4A -->|tools| P2
+    P3B -->|askNotes| P2D
+    P2C -->|searchNotes| P4A
+    P1A --> P2A
+    P1F --> P2C
+    P4 -->|one row| P3L
+    J --> DB
     P2 --> OL
     P2 --> DB
     P4 --> DB
 ```
 
-- **React UI → TS API**: the only public entry. The TS API checks every request and calls the Python AI service.
-- **P4 Assistant** is what you talk to: a router sends clear questions straight to search or ask; the tool loop handles the rest. Its tools are P1 search, P2 ask, read-only SQL, a calculator, and saves that need your Confirm. Every answer the model writes is checked in code; a direct route returns the tool's output as is.
+- **React UI → TS API**: the only public entry. The TS API checks every request and calls the Python AI service. The web app has three pages: **AI Assistant** for questions, **New entry** to write a note and check its fields, and the **Journal** to see the pain chart and search your notes.
+- **Urgent check** runs first on every assistant question, before the router and the agent: plain code, no model. A possible emergency ("chest pain", "can't breathe", "suicidal") gets a fixed message telling you to call your local emergency number, and nothing else runs ([how it decides](docs/ask-notes/README.md#the-input-check)).
+- **P4 Assistant** is what you talk to. With `ASSISTANT_ROUTER=hybrid`, a router sends clear search or ask questions straight to searchNotes or askNotes (no model call to choose); the tool loop handles everything else. Its tools are searchNotes, askNotes, read-only SQL, a calculator, a clarifying question, and saves that need your Confirm. Every answer the model writes is checked in code; a direct route returns the tool's output as is. The answer streams as it is written and is cleared if the check fails.
 - **MCP server**: Claude Desktop can use the three read tools on your Mac. It can't save anything. Its results, note quotes included, go to Anthropic's model; the web app stays local.
-- **P2 Ask Notes** answers questions from your notes with citations, using P1's filters. Since Project 4.1 it runs only behind the assistant's askNotes tool (the Ask tab, `/ask` and `/ask/stream` are gone). Every assistant question is written to P3's query log (`feature = 'agent'`, ids and numbers only), and a failed log write drops the row, never the answer.
-- **P3 RAG Evals** measures P2's retrieval on 80 golden questions. Its best pipeline (weighted fusion + MiniLM rerank: 99% hit rate vs 90% for vector) is the search behind the assistant's askNotes tool since Project 4.1 ([best_search.py](app/ask_notes/best_search.py)).
-- **Journal** (Project 4.1) is the second tab: your Postgres notes with exact filters by body part, severity and dates, newest first or ranked by meaning ([docs/journal](docs/journal/README.md)). It replaced Project 1's Search page.
-- **Ollama** runs the models locally; **Postgres + pgvector** stores notes, chunks and vectors.
+- **P2 Ask Notes** stores notes as chunks with vectors in Postgres. askNotes answers with quotes checked word for word, from **P3's search** (weighted fusion of BM25 and vector, then a MiniLM reranker, [best_search.py](app/ask_notes/best_search.py)). searchNotes lists notes from P2's vector search with a 0.65 cutoff. The Ask tab, `/ask` and `/ask/stream` are gone since Project 4.1.
+- **P1 Fields**: the language model extracts body part, severity, cause and date when a note is saved, and P1's filters narrow every search. P1's own search page and JSON notes file are no longer used by the app.
+- **P3 RAG Evals** measured P2's retrieval on 80 golden questions and chose the search askNotes uses (99% hit rate vs 90% for vector). Every assistant question writes one row to P3's query log (`feature = 'agent'`, ids and numbers only); a failed log write drops the row, never the answer.
+- **Journal** (Project 4.1): your Postgres notes with exact filters by body part, severity and dates, newest first or ranked by meaning, plus a pain timeline per body part ([docs/journal](docs/journal/README.md)). It replaced Project 1's Search page.
+- **Ollama** runs the models locally; **Postgres + pgvector** stores notes, chunks, vectors, the query log, saved facts and confirmed writes.
 
 ## The projects
 
@@ -84,8 +89,9 @@ flowchart TB
 | 2. Ask my notes    | Chunk long notes in Postgres + pgvector, answer questions with checked citations | ✅ done ([tag](https://github.com/sabrahermassi/injury-journal-ai-agent/tree/p2-ask-notes))       | [docs/ask-notes](docs/ask-notes/README.md)             |
 | 3. RAG evals       | Keyword + vector search, fusion, reranking, measured with hit rate and MRR       | ✅ done ([tag](https://github.com/sabrahermassi/injury-journal-ai-agent/tree/p3-rag-evals))       | [docs/rag-evals](docs/rag-evals/README.md)             |
 | 4. Assistant       | Tool loop with memory, confirmed writes, read-only text-to-SQL, answer checks, injection defenses, MCP server, hybrid router | ✅ done ([tag](https://github.com/sabrahermassi/injury-journal-ai-agent/tree/p4-assistant)) | [docs/assistant](docs/assistant/README.md)             |
-| 4.1 Re-architecture | Measure RAG against CAG, SQL and summaries on one person's journal, move the agent to the winner, new UI, live demo on fake notes | in progress: RAG with P3's search won and is connected | [docs/redesign](docs/redesign/benchmark.md) |
-| 4.2 Real-world testing | Load test, simulated users, red team and chaos tests on the live app | planned |  |
+| 4.1 Re-architecture | Measure RAG against CAG, SQL and summaries on one person's journal, move the agent to the winner, new UI (Assistant, New entry, Journal), then system design and SLOs | in progress: RAG with P3's search won and is connected; new UI built | [docs/redesign](docs/redesign/benchmark.md), [docs/journal](docs/journal/README.md) |
+| 4.2 Production RAG | Add medical PDFs, then make the app production-ready and live | planned |  |
+| 4.3 Real-world testing | Load test, simulated users, red team and chaos tests on the live app | planned |  |
 
 Each project's README explains how it works, its files, and its own commands.
 
@@ -104,7 +110,7 @@ Each project's README explains how it works, its files, and its own commands.
 
 Hit rate@5 and MRR: 80 golden questions over 20 test notes, top 5. Faithfulness and answer relevance: the first 20 questions, judged by qwen2.5:3b.
 
-**Chosen pipeline: weighted 0.7 + MiniLM** (weighted fusion of BM25 and vector, then a MiniLM cross-encoder reranks the top 20 down to 5). It finds the right note for 99% of questions against 91% for hybrid, and broke none. Better search did not clearly give better answers on the judged sample: the 3B answer model is now the limit. Every step's numbers: [results.md](docs/rag-evals/results.md). It was measured but not connected to the app until Project 4.1, which made it the search behind `/ask` and the agent's askNotes tool ([best_search.py](app/ask_notes/best_search.py)).
+**Chosen pipeline: weighted 0.7 + MiniLM** (weighted fusion of BM25 and vector, then a MiniLM cross-encoder reranks the top 20 down to 5). It finds the right note for 99% of questions against 91% for hybrid, and broke none. Better search did not clearly give better answers on the judged sample: the 3B answer model is now the limit. Every step's numbers: [results.md](docs/rag-evals/results.md). It was measured but not connected to the app until Project 4.1, which made it the search behind the agent's askNotes tool ([best_search.py](app/ask_notes/best_search.py)).
 
 **Run it:**
 
@@ -147,7 +153,7 @@ web/src/    React app (Vite, port 5173): one folder per project
 tests/  eval/  data/  docs/   one folder per project, same names
 ```
 
-Rule: shared code lives in `app/core/`. A later project may reuse an earlier project's code (Project 3 measures Project 2's retrieval); an earlier project never imports a later one.
+Rule: shared code lives in `app/core/`. A later project may reuse an earlier project's code (Project 3 measures Project 2's retrieval); an earlier project never imports a later one. One exception since Project 4.1: `app/ask_notes/best_search.py` imports Project 3's retrievers, because Project 3's search won and askNotes uses it.
 
 ## Run the whole app
 
@@ -193,4 +199,4 @@ Project-specific commands (benchmarks, indexing, experiments) are in each projec
 
 ## Tech stack
 
-Python (FastAPI, Pydantic, uv, pytest, mypy, Streamlit, pandas, matplotlib) · TypeScript (Express, Zod, React, Vite, Vitest) · Postgres 17 + pgvector (psycopg 3) · Ollama (`qwen2.5:3b`, `nomic-embed-text`) · MCP Python SDK (`mcp`) · Docker Compose · GitHub Actions
+Python (FastAPI, Pydantic, uv, pytest, mypy, Streamlit, pandas, matplotlib) · TypeScript (Express, Zod, React, Vite, Vitest) · Postgres 17 + pgvector (psycopg 3) · Ollama (`qwen2.5:3b`, `nomic-embed-text`) · sentence-transformers + PyTorch (MiniLM reranker) · MCP Python SDK (`mcp`) · Docker Compose · GitHub Actions

@@ -19,6 +19,10 @@
 | ------------ | ------------------------------------------------------------------------------------------------ |
 | `model_call` | `{"n": 1, "seconds": 3.46, "tools": ["calculator"]}`: LLM call 1 took 3.46 s and picked calculator |
 | `tool`       | `{"tool": "calculator", "arguments": {"a": 17, "b": 4}, "result": "Error: … op: Field required", "status": "error"}` |
+| `route`      | `{"route": "searchNotes", "reason": "searchNotes 0.82", "seconds": 0.09}`: the hybrid router's choice, first (only with `ASSISTANT_ROUTER=hybrid`) |
+| `text`       | `{"text": "Your knee"}`: a piece of the answer as the model writes it, not checked yet (Project 4.1) |
+| `reset`      | `{}`: the text sent so far was not the answer (the check failed, or the model called a tool); the page clears it |
+| `check`      | `{"round": 1, "problems": []}`: the answer check's verdict; no problems = passed (step 11) |
 | `done`       | `{"answer": "…", "stop_reason": "answered", "model_calls": 2, "seconds": 4.25, "pending": null, "citations": […]}` |
 | `error`      | `{"message": "The language model is not responding. Is Ollama running?"}`                        |
 
