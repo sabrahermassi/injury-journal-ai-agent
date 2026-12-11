@@ -44,7 +44,14 @@ const Emergency = z.object({ level: z.enum(["crisis", "medical"]), message: z.st
 
 // One event of the agent's trace. Anything else from Python is rejected.
 export const AssistantEvent = z.discriminatedUnion("type", [
-  z.object({ type: z.literal("model_call"), n: z.number().int().min(1), seconds, tools: z.array(z.string()) }),
+  z.object({
+    type: z.literal("model_call"),
+    n: z.number().int().min(1),
+    seconds,
+    tools: z.array(z.string()),
+    // an empty reply: what the loop did next (fix list #11)
+    empty: z.enum(["asked_again", "ran_notes", "stopped"]).optional(),
+  }),
   z.object({
     type: z.literal("tool"),
     tool: z.string(),

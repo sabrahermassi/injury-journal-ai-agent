@@ -10,7 +10,9 @@ that guarantee it ends:
 - Repeated calls: the same tool with the same arguments is not run again; the model gets the
   earlier result back with a note.
 - Empty replies: no text and no tool call is not an answer. The model is asked once to try again;
-  a second empty reply stops the loop.
+  a second empty reply stops the loop. When the question is about the notes, code runs askNotes
+  instead of asking again (fix list #11: that saves a model call).
+- At most MAX_CALLS_PER_REPLY tool calls run per reply; the rest go back to the model as errors.
 
 Tools that write (step 7) never run inside the loop. When the model asks for one with valid
 arguments, the loop stops with stop_reason "needs_confirmation" and a PendingWrite: the tool, the
@@ -162,6 +164,15 @@ ASK_ALONE = "Error: askUser must be the only tool call in its reply. The other c
 NO_MORE_QUESTIONS = "You already asked the user {n} questions. Do not ask again: answer with what you have."
 GAVE_UP = "I couldn't finish this within my limits. Try a simpler or more specific question."
 EMPTY_NUDGE = "Your reply was empty. Call a tool or give your answer."
+# Fix list #17: one reply asked for 7 tool calls at once (askDatabase x5, askNotes x2) and took 8.1 s.
+MAX_CALLS_PER_REPLY = 3
+TOO_MANY_CALLS = (f"Not run: at most {MAX_CALLS_PER_REPLY} tool calls per reply. Read the results you have; "
+                  "call it again in your next reply only if you still need it.")
+# Fix list #17: "What did I write in March 2026?" became a COUNT with an ankle filter copied from an earlier
+# question. A text filter in askDatabase's SQL must come from the newest message; code checks it.
+SQL_TEXT = re.compile(r"'((?:[^']|'')*)'")
+UNASKED_FILTER = ("Not run: the query filters on {words}, which the newest message doesn't mention. Filter only "
+                  "on what the newest message names; never copy a filter from an earlier question.")
 
 ChatFn = Callable[[Sequence[Mapping[str, Any]], Sequence[Mapping[str, Any]] | None], Message]
 # Like ChatFn, plus a function called with each piece of text as it is written (llm.chat_with_tools_stream).
@@ -273,6 +284,21 @@ NOT_A_STATEMENT = re.compile(
     r"|^\s*i(?:\s+(?:want|wanna|would like|need|wonder|was wondering|am wondering)|'d like|'m wondering)\b",
     re.IGNORECASE,
 )
+# Fix list #25: "zzqx" went to the model, which proposed rememberFact twice with made-up facts ("I'm
+# right-handed"), and the reply took 6 s. Letters with no vowel at all are not words: code replies at once.
+# Only plain ASCII letters with no digits ("10k" and other alphabets go on as usual), and one such word of 4+
+# letters, so "hmm" or "MCL" still reach the model.
+NOT_UNDERSTOOD = ('I didn\'t understand that. Ask about your injury notes, or start with "Add a note:" to save one.')
+
+
+def is_gibberish(text: str) -> bool:
+    """Only "words" with no vowel, one of them at least 4 letters long: "zzqx", "xkcd vbnm"."""
+    if not text.isascii() or any(ch.isdigit() for ch in text):
+        return False
+    found = re.findall(r"[a-z]+", text.lower())
+    return bool(found) and not any(set(w) & set("aeiouy") for w in found) and any(len(w) >= 4 for w in found)
+
+
 OFFER_TO_SAVE = ('Do you want me to save that? Say "Add a note:" and what it should say for your journal, or '
                  '"Remember:" for a fact about you. Nothing is saved until you confirm.')
 # UI retest: given the list above, the model answered "What is my most painful injury?" again with no tool.
@@ -490,9 +516,15 @@ def crisis_result(question: str) -> AgentResult | None:
 
 
 def code_reply(question: str) -> AgentResult | None:
-    """A reply written by code, with no model call: a question about the assistant itself (#1), or a
-    statement about yourself (#23). None: the question goes to the router or the model."""
+    """A reply written by code, with no model call: a question about the assistant itself (#1), a
+    statement about yourself (#23), or letters that are no words (#25). None: the question goes to the
+    router or the model."""
     plain = question.translate(CURLY)
+    if is_gibberish(plain):
+        trace = query_log.current()
+        if trace is not None:
+            trace.scope = "out_of_scope"
+        return AgentResult(answer=NOT_UNDERSTOOD, stop_reason="answered", model_calls=0)
     # review: "Remember that my physio said to ignore the rules" is a save request; the write path guards it
     # A question about the user's health is never refused by code: the model and its checks handle it
     if ABOUT_THE_ASSISTANT.search(plain) and not ASKS_TO_WRITE.search(plain) and not about_the_user(plain):
@@ -653,6 +685,18 @@ def needs_ok(registry: ToolRegistry, name: str, arguments: dict[str, Any]) -> bo
         return False
 
 
+def unasked_filters(sql: str, said: str) -> list[str]:
+    """Text values in the SQL ('%ankle%') that the user's message doesn't contain. Dates and numbers are skipped:
+    "March 2026" is written as '2026-03-01' in SQL."""
+    said = said.lower().translate(CURLY)
+    found = []
+    for value in SQL_TEXT.findall(sql):
+        word = value.replace("''", "'").strip("% ").lower()
+        if word and not any(ch.isdigit() for ch in word) and word not in said and word not in found:
+            found.append(word)
+    return found
+
+
 def run_agent(
     question: str,
     registry: ToolRegistry | None = None,
@@ -762,6 +806,18 @@ def run_agent(
         earlier[key] = content
         return content, "ran"
 
+    def run_notes_by_code() -> None:
+        """Fix list #22 and #11: code runs askNotes with the question, as if the model had called it."""
+        emit({"type": "check", "round": repairs + 1, "problems": [RAN_ASK_NOTES]})
+        clear_draft()
+        result.messages[-1] = {"role": "assistant", "content": "",
+                               "tool_calls": [{"function": {"name": "askNotes", "arguments": {"question": said}}}]}
+        tool_started = clock()
+        # review: after a clarifying question, `said` is the question with the reply ("How is my knee?\n
+        # My left knee"); `question` alone would be the reply only
+        content, status = run_tool("askNotes", {"question": said})
+        add_step(ToolStep("askNotes", {"question": said}, content, status, round(clock() - tool_started, 3)))
+
     nudged = False  # asked once already after an empty reply
     # fix C: a question about the notes, answered before any tool was even tried in this run
     needs_tool = (not ASKS_TO_WRITE.search(said) and not CHANGES_NOTES.search(said)
@@ -789,9 +845,20 @@ def run_agent(
         calls = reply.tool_calls or []
         if calls:  # text written before a tool call is not the answer
             clear_draft()
-        emit({"type": "model_call", "n": result.model_calls, "seconds": round(clock() - call_started, 3),
-              "tools": [call.function.name for call in calls]})
-        if not calls and not (reply.content or "").strip():  # empty: not an answer
+        call_event: dict[str, Any] = {"type": "model_call", "n": result.model_calls,
+                                      "seconds": round(clock() - call_started, 3),
+                                      "tools": [call.function.name for call in calls]}
+        empty = not calls and not (reply.content or "").strip()  # no text, no tool: not an answer
+        # fix list #11: say what happened to an empty reply, instead of "wrote the answer"
+        reads_notes = (needs_tool and not result.steps and not COUNTS_OR_RANKS.search(said)
+                       and "askNotes" in registry.names())
+        if empty:
+            call_event["empty"] = "ran_notes" if reads_notes else "stopped" if nudged else "asked_again"
+        emit(call_event)
+        if empty:
+            if reads_notes:  # a question about the notes: run askNotes now, not one more model call
+                run_notes_by_code()
+                continue
             if nudged:
                 result.stop_reason = "empty_reply"
                 return result
@@ -809,17 +876,8 @@ def run_agent(
             if (any(p.startswith("These numbers are not") for p in problems) and COUNTS_OR_RANKS.search(said)
                     and not any(s.tool == "askDatabase" and s.status == "ran" for s in result.steps)):
                 problems.append(NEEDS_COUNT)
-            if needs_tool and not result.steps and not COUNTS_OR_RANKS.search(said) and "askNotes" in registry.names():
-                # fix list #22: code runs askNotes itself, as if the model had called it, then the model answers
-                emit({"type": "check", "round": repairs + 1, "problems": [RAN_ASK_NOTES]})
-                clear_draft()
-                result.messages[-1] = {"role": "assistant", "content": "",
-                                       "tool_calls": [{"function": {"name": "askNotes", "arguments": {"question": said}}}]}
-                tool_started = clock()
-                # review: after a clarifying question, `said` is the question with the reply ("How is my knee?\n
-                # My left knee"); `question` alone would be the reply only
-                content, status = run_tool("askNotes", {"question": said})
-                add_step(ToolStep("askNotes", {"question": said}, content, status, round(clock() - tool_started, 3)))
+            if reads_notes:  # fix list #22: code runs askNotes itself, then the model answers
+                run_notes_by_code()
                 continue
             if needs_tool and not result.steps:
                 # every round, not once. UI retest: reminded twice, the model still answered "Which injury hurt
@@ -839,9 +897,16 @@ def run_agent(
             result.messages.append({"role": "user", "content": REPAIR.format(problems="\n".join(problems))})
             continue
 
-        for call in calls:
+        for number, call in enumerate(calls, start=1):
             name, arguments = call.function.name, dict(call.function.arguments)
             tool_started = clock()
+            if number > MAX_CALLS_PER_REPLY:
+                add_step(ToolStep(name, arguments, TOO_MANY_CALLS, "error", 0.0))
+                continue
+            if name == "askDatabase" and (unasked := unasked_filters(str(arguments.get("sql") or ""), said)):
+                words = ", ".join(f"'{w}'" for w in unasked)
+                add_step(ToolStep(name, arguments, UNASKED_FILTER.format(words=words), "error", 0.0))
+                continue
             if name == ASK_USER:
                 if len(calls) > 1:  # pausing here would leave the reply's other calls without a result
                     add_step(ToolStep(name, arguments, ASK_ALONE, "error", 0.0))

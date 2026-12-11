@@ -1028,6 +1028,97 @@ def test_a_question_about_your_injury_gets_ask_notes_from_code_when_the_model_sk
     assert events[1] == {"type": "check", "round": 1, "problems": [RAN_ASK_NOTES]}
 
 
+def test_an_empty_reply_to_a_notes_question_runs_ask_notes_instead_of_asking_again() -> None:
+    """Fix list #11: the first call often came back empty; asking again cost about 3 s. Code reads the notes."""
+    ran: list[str] = []
+    events: list[dict[str, Any]] = []
+    model = FakeModel(text(""), text("Your notes say swimming is fine again."))
+    question = "How is my backstroke after the shoulder injury?"
+    result = run_agent(question, ask_notes_registry(ran), chat=model, on_event=events.append)
+    assert ran == [question] and result.model_calls == 2 and result.stop_reason == "answered"
+    assert {"role": "user", "content": EMPTY_NUDGE} not in result.messages
+    assert events[0]["type"] == "model_call" and events[0]["empty"] == "ran_notes"
+
+
+def test_an_empty_reply_says_so_in_the_steps() -> None:
+    """Fix list #11: the steps said "wrote the answer" for an empty reply."""
+    events: list[dict[str, Any]] = []
+    run_agent("What is 12 + 30?", chat=FakeModel(text(""), text("")), on_event=events.append)
+    assert [e.get("empty") for e in events if e["type"] == "model_call"] == ["asked_again", "stopped"]
+    events.clear()
+    run_agent("Hi", chat=FakeModel(text("Hello! How can I help?")), on_event=events.append)
+    assert "empty" not in events[0]
+
+
+def test_at_most_three_tool_calls_run_per_reply() -> None:
+    """Fix list #17: one reply asked for 7 tool calls at once and took 8.1 s."""
+    from app.assistant.agent import MAX_CALLS_PER_REPLY, TOO_MANY_CALLS
+
+    calls = [Message.ToolCall(function=Message.ToolCall.Function(name="calculator", arguments={"a": n, "op": "+", "b": 1}))
+             for n in range(5)]
+    model = FakeModel(Message(role="assistant", content="", tool_calls=calls), text("Done."))
+    result = run_agent("What is 0 + 1?", chat=model)
+    assert [s.status for s in result.steps] == ["ran"] * MAX_CALLS_PER_REPLY + ["error", "error"]
+    assert result.steps[-1].result == TOO_MANY_CALLS
+
+
+def test_a_filter_copied_from_an_earlier_question_is_refused() -> None:
+    """Fix list #17: "What did I write in March 2026?" became a count with an ankle filter from earlier in the chat."""
+    ran: list[str] = []
+    copied = "SELECT count(*) FROM journal WHERE body_part ILIKE '%ankle%'"
+    listed = ("SELECT note_date, body_part, severity, text FROM journal "
+              "WHERE note_date >= '2026-03-01' AND note_date < '2026-04-01' ORDER BY note_date")
+    model = FakeModel(tool_call("askDatabase", sql=copied, confidence="high"),
+                      tool_call("askDatabase", sql=listed, confidence="high"), text("Here are your March notes."))
+    history = [{"role": "user", "content": "How many ankle notes do I have?"}, {"role": "assistant", "content": "4."}]
+    result = run_agent("What did I write in March 2026?", database_registry(ran), chat=model, history=history)
+    assert ran == [listed]
+    assert result.steps[0].status == "error" and "'ankle'" in result.steps[0].result
+
+
+@pytest.mark.parametrize(("sql", "said", "unasked"), [
+    ("SELECT * FROM journal WHERE body_part ILIKE '%ankle%'", "How many ankle notes?", []),
+    ("SELECT * FROM journal WHERE body_part ILIKE '%ankle%'", "How many ankles?", []),
+    ("SELECT * FROM journal WHERE body_part ILIKE '%ankle%'", "What did I write in March?", ["ankle"]),
+    ("SELECT * FROM journal WHERE note_date >= '2026-03-01'", "What did I write in March 2026?", []),
+    ("SELECT * FROM journal WHERE body_part = 'right knee' AND cause ILIKE '%run%'", "My right knee?", ["run"]),
+    ("SELECT count(*) FROM journal", "How many notes?", []),
+])
+def test_unasked_filters(sql: str, said: str, unasked: list[str]) -> None:
+    from app.assistant.agent import unasked_filters
+
+    assert unasked_filters(sql, said) == unasked
+
+
+def test_the_calculator_description_shows_all_three_arguments() -> None:
+    """Fix list #19: the first calculator call often left out "op"."""
+    from app.assistant.tools import CALCULATOR
+
+    assert '{"a": 12, "op": "+", "b": 30}' in CALCULATOR.description
+
+
+def test_an_empty_reply_is_logged_with_its_token_count_only(caplog: pytest.LogCaptureFixture) -> None:
+    with caplog.at_level("WARNING", logger="app.core.llm"):
+        llm.log_if_empty("", None, 17)
+        llm.log_if_empty("An answer.", None, 3)
+    assert [r.getMessage() for r in caplog.records] == ["empty reply from the model after 17 tokens"]
+
+
+@pytest.mark.parametrize(("question", "gibberish"), [
+    ("zzqx", True), ("zzqx?", True), ("xkcd vbnm", True),
+    ("XYZ", False), ("hmm", False), ("MCL?", False), ("10k", False), ("knee", False), ("痛い", False),
+])
+def test_letters_that_are_no_words_get_a_reply_from_code(question: str, gibberish: bool) -> None:
+    """Fix list #25: "zzqx" made the model propose rememberFact twice with made-up facts, in 6 s."""
+    from app.assistant.agent import NOT_UNDERSTOOD, is_gibberish
+
+    assert is_gibberish(question) is gibberish
+    if gibberish:
+        model = FakeModel()
+        result = run_agent(question, chat=model)
+        assert result.answer == NOT_UNDERSTOOD and model.calls == [] and result.model_calls == 0
+
+
 @pytest.mark.parametrize("pieces", [
     ["Severity 8 (note 7422, dated 2026-04-02). In note 12 you wrote it."],
     ["Severity 8 (no", "te 7422, dated 2026-", "04-02). In no", "te 1", "2 you wrote it."],

@@ -1,7 +1,14 @@
 // Project 4 step 8: the shapes the TS API sends back, and the two calls the Assistant page makes.
 // Project 4.1: the answer comes with the quotes it rests on (citations).
 
-export type ModelCallEvent = { type: "model_call"; n: number; seconds: number; tools: string[] };
+// empty: the reply had no text and no tool call, and what happened next (fix list #11)
+export type ModelCallEvent = {
+  type: "model_call";
+  n: number;
+  seconds: number;
+  tools: string[];
+  empty?: "asked_again" | "ran_notes" | "stopped";
+};
 
 export type ToolEvent = {
   type: "tool";

@@ -386,6 +386,13 @@ function ConfirmCardView({ card, turn, onDecide }: { card: ConfirmCard; turn: Tu
   );
 }
 
+// An LLM call that sent back nothing (fix list #11): say so, and what happened next.
+const EMPTY_LABELS = {
+  asked_again: "empty reply, asked again",
+  ran_notes: "empty reply, ran askNotes",
+  stopped: "empty reply again, stopped",
+} as const;
+
 function TraceRow({ step }: { step: Step }) {
   if (step.type === "route") {
     const to =
@@ -402,7 +409,11 @@ function TraceRow({ step }: { step: Step }) {
     );
   }
   if (step.type === "model_call") {
-    const chose = step.tools.length ? `chose ${step.tools.join(", ")}` : "wrote the answer";
+    const chose = step.empty
+      ? EMPTY_LABELS[step.empty]
+      : step.tools.length
+        ? `chose ${step.tools.join(", ")}`
+        : "wrote the answer";
     return (
       <li className="step model">
         <span className="kind">LLM call {step.n}</span> {chose}
@@ -434,7 +445,8 @@ function TraceRow({ step }: { step: Step }) {
         <span className="label">args</span>
         <code>{JSON.stringify(step.arguments)}</code>
       </div>
-      <details className="io">
+      {/* a failed tool's reason is shown open (fix list #25: closed, it looked empty) */}
+      <details className="io" open={step.status !== "ran"}>
         <summary>result</summary>
         <pre>{step.result}</pre>
       </details>

@@ -1,6 +1,10 @@
+from collections.abc import AsyncIterator
+from contextlib import asynccontextmanager
+
 from fastapi import FastAPI, Request
 from fastapi.responses import JSONResponse
 
+from app.ask_notes.best_search import warm_up
 from app.ask_notes.router import router as ask_notes_router
 from app.assistant.router import router as assistant_router
 from app.core.model_call import ModelUnavailableError
@@ -8,8 +12,17 @@ from app.core.request_limits import BodySizeLimit
 from app.journal.router import router as journal_router
 from app.semantic_search.router import router as semantic_search_router
 
+
+@asynccontextmanager
+async def lifespan(app: FastAPI) -> AsyncIterator[None]:
+    """Runs once when FastAPI starts. Fix list #7: MiniLM loads here, so the first question doesn't wait for it.
+    Tests use TestClient(app) without `with`, so this doesn't run in tests."""
+    warm_up()
+    yield
+
+
 # One Python service for every project: each project adds its own router here.
-app = FastAPI(title="Injury AI service")
+app = FastAPI(title="Injury AI service", lifespan=lifespan)
 app.add_middleware(BodySizeLimit)  # refuse huge bodies before they are read
 app.include_router(semantic_search_router)
 app.include_router(ask_notes_router)
