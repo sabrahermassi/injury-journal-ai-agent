@@ -39,10 +39,27 @@ from collections.abc import Callable, Sequence
 from dataclasses import dataclass, field
 from typing import Any, Literal
 
-from app.assistant.agent import ASKS_TO_WRITE, TOOL_TIMEOUT_SECONDS, AgentResult, EventFn, ToolStep, run_agent, run_with_timeout
+from app.ask_notes.answer import Citation
+from app.assistant.agent import (
+    ASKS_TO_WRITE,
+    TOOL_TIMEOUT_SECONDS,
+    AgentResult,
+    EventFn,
+    ToolStep,
+    run_agent,
+    run_with_timeout,
+    without_ids,
+)
 from app.assistant.database import known_body_parts
 from app.assistant.memory import for_memory
-from app.assistant.tools import ToolRegistry, default_registry
+from app.assistant.tools import (
+    QUOTES_HEADER,
+    ToolRegistry,
+    collecting_citations,
+    default_registry,
+    keep_citations,
+    quote_lines,
+)
 from app.core.embed import embed_query
 from app.core.env import require_env
 from app.core.similarity import cosine_similarity
@@ -250,9 +267,38 @@ class HybridResult:
         included: memory gets which tool ran and which notes it showed, never the text."""
         if not self.direct:
             return for_memory(self.result.answer, self.result.stop_reason)
-        ids = sorted(set(NOTE_ID.findall(self.result.answer)), key=int)
+        raw = self.result.steps[0].result if self.result.steps else self.result.answer  # the tool's text, ids in it
+        ids = sorted(set(NOTE_ID.findall(raw)), key=int)
         shown = f"notes {', '.join(ids)}" if ids else "no notes"
         return f"(Shown to the user directly from {self.decision.route}: {shown}. The note text is not kept here.)"
+
+
+# Fix list #15: a direct route showed the tool's raw text ("Answer: ... Quotes from the notes: ...",
+# "No checked answer: ...", "1. note 7422, date ..."). The page shows the answer; the quotes are under Sources.
+ANSWER_PREFIX = "Answer: "
+NOT_ANSWERED = "No checked answer: "
+FOUND_LINE = re.compile(r"^(\d+)\. note \d+, date (\S+), body part (.+?), severity (\S+): ", re.MULTILINE)
+
+
+def shown_answer(tool: str, text: str, citations: list[Citation] | None = None) -> str:
+    """What the user sees when the router runs a tool directly. The trace keeps the raw text.
+    askNotes: the answer only. Its quotes block is rebuilt from the call's citations and cut from the end,
+    so an answer that itself says "Quotes from the notes:" is never cut short (review). The answer was
+    written by the model, so its note ids go; searchNotes shows note text as written, ids untouched."""
+    if tool == "askNotes":
+        if text.startswith(NOT_ANSWERED):
+            return without_ids(text.removeprefix(NOT_ANSWERED))
+        if not text.startswith(ANSWER_PREFIX):
+            return without_ids(text)
+        quotes = QUOTES_HEADER + quote_lines(citations or [])
+        if citations and text.endswith(quotes):
+            answer = text[len(ANSWER_PREFIX):-len(quotes)]
+        else:  # no citations to rebuild it from: the last header starts the quotes
+            answer = text[len(ANSWER_PREFIX):].rpartition(QUOTES_HEADER)[0] or text[len(ANSWER_PREFIX):]
+        return without_ids(answer.strip())
+    if tool == "searchNotes":
+        return FOUND_LINE.sub(lambda m: f"{m.group(1)}. {m.group(2)} · {m.group(3)} · severity {m.group(4)}: ", text)
+    return text
 
 
 def run_hybrid(
@@ -283,7 +329,9 @@ def run_hybrid(
         arguments = search_arguments(question) if name == "searchNotes" else {"question": question}
         tool_started = time.monotonic()
         try:
-            text = run_with_timeout(lambda: registry.run(name, arguments), tool_timeout)
+            with collecting_citations() as found:  # this call's quotes, to cut its quotes block exactly
+                text = run_with_timeout(lambda: registry.run(name, arguments), tool_timeout)
+            keep_citations(found)  # and the run's list (the router's Sources) still gets them
         except Exception as error:  # timeout, database down, bad arguments: the agent tries instead
             logger.warning("direct %s failed (%s), sending to the agent", name, type(error).__name__)
             fallback = agent(question, registry, on_event=on_event, tool_timeout=tool_timeout, **agent_options)
@@ -292,7 +340,8 @@ def run_hybrid(
                         seconds=round(time.monotonic() - tool_started, 3))
         emit({"type": "tool", "tool": name, "arguments": arguments, "result": text, "status": "ran",
               "seconds": step.seconds})
-        return HybridResult(AgentResult(answer=text, stop_reason="answered", model_calls=0, steps=[step]),
+        return HybridResult(AgentResult(answer=shown_answer(name, text, found), stop_reason="answered",
+                                        model_calls=0, steps=[step], as_shown=True),
                             decision, route_seconds)
 
     result = agent(question, registry, on_event=on_event, tool_timeout=tool_timeout, **agent_options)

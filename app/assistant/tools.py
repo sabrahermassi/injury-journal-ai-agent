@@ -20,9 +20,9 @@ from pydantic import BaseModel, ConfigDict, Field, field_validator
 
 from app.ask_notes.answer import MIN_SCORE, Citation, ask
 from app.ask_notes.ingest import ingest_note
-from app.assistant.database import SCHEMA, format_result, run_query
+from app.assistant.database import SCHEMA, format_result, plain_answer, run_query
 from app.assistant.facts import MAX_FACT_CHARS, save_fact
-from app.ask_notes.retrieve import retrieve
+from app.ask_notes.retrieve import RetrievedChunk, retrieve
 from app.core.env import require_env
 from app.semantic_search.search import SearchFilters
 
@@ -44,6 +44,9 @@ class Tool:
     writes: bool = False  # True for tools that change data: they run only after the user confirms (step 7)
     # A read that sometimes needs the user's OK first (step 9): given the checked arguments, True = ask.
     confirm_if: Callable[[Any], bool] | None = None
+    # After the user's OK: what the page shows instead of the raw result, as (plain sentence, details).
+    # askDatabase: "4 notes about knee." with the SQL and rows folded under it (fix list #2).
+    confirmed: Callable[[Any], tuple[str, str]] | None = None
     # Step 12: the result holds text someone else wrote (note text, rows from the journal). Anyone who
     # can get text into a note can hide instructions in it, so the agent labels these results as data.
     untrusted: bool = False
@@ -182,6 +185,9 @@ def search_notes(args: SearchNotesArgs) -> str:
     notes = list(best_per_note.values())[:MAX_NOTES]
     if not notes:
         return "No matching notes."
+    found = _citations.get()
+    if found is not None:  # the notes it listed become the answer's Sources, like askNotes quotes (#14)
+        found.extend(source(chunk) for chunk in notes)
     lines = [f"Found {len(notes)} notes, best first:"]
     for number, chunk in enumerate(notes, start=1):
         severity = chunk.severity if chunk.severity is not None else "unknown"
@@ -239,9 +245,20 @@ def keep_citations(found: list[Citation]) -> None:
         run.extend(found)
 
 
+SOURCE_CHARS = 160  # a found note's quote in Sources: its first words, the click opens the whole note
+
+
+def source(chunk: RetrievedChunk) -> Citation:
+    """A note searchNotes found, as a source the page can show and open (its whole best chunk is highlighted)."""
+    quote = chunk.text[:SOURCE_CHARS].rstrip() + ("…" if len(chunk.text) > SOURCE_CHARS else "")
+    return Citation(note_id=chunk.note_id, chunk_id=chunk.chunk_id, start=chunk.start, end=chunk.end, quote=quote,
+                    note_date=chunk.note_date)
+
+
 def dated(citation: Citation) -> str:
-    """The quote's note date as the model reads it: a follow-up "When was that?" needs it."""
-    return f"date {citation.note_date.isoformat()}" if citation.note_date else "date unknown"
+    """The quote's note date as the model reads it: a follow-up "When was that?" needs it.
+    "dated 2026-03-22", not "date 2026-03-22": the model copied "on date 2026-03-22" (#5)."""
+    return f"dated {citation.note_date.isoformat()}" if citation.note_date else "no date"
 
 
 def ask_notes(args: AskNotesArgs) -> str:
@@ -252,8 +269,15 @@ def ask_notes(args: AskNotesArgs) -> str:
     found = _citations.get()
     if found is not None:
         found.extend(result.citations)
-    quotes = "\n".join(f'- "{citation.quote}" (note {citation.note_id}, {dated(citation)})' for citation in result.citations)
-    return f"Answer: {result.answer}\nQuotes from the notes:\n{quotes}"
+    return f"Answer: {result.answer}{QUOTES_HEADER}{quote_lines(result.citations)}"
+
+
+QUOTES_HEADER = "\nQuotes from the notes:\n"
+
+
+def quote_lines(citations: list[Citation]) -> str:
+    """askNotes' quotes as the model reads them, one per line."""
+    return "\n".join(f'- "{citation.quote}" (note {citation.note_id}, {dated(citation)})' for citation in citations)
 
 
 ASK_NOTES = Tool(
@@ -291,9 +315,8 @@ class AddNoteArgs(BaseModel):
 def add_note(args: AddNoteArgs) -> str:
     """Save the note with Project 2's ingest: fields, chunks, vectors. The same text saves once."""
     result = ingest_note(args.text, require_env("EMBED_MODEL"))
-    if not result.created:
-        return f"This note was already saved as note {result.note_id}."
-    return f"Saved as note {result.note_id} ({result.chunks} chunk{'' if result.chunks == 1 else 's'})."
+    # No note id: the user never needs it (#6). The Journal shows the note.
+    return "Saved your note." if result.created else "This note was already saved."
 
 
 ADD_NOTE = Tool(
@@ -329,8 +352,9 @@ class RememberFactArgs(BaseModel):
 
 
 def remember_fact(args: RememberFactArgs) -> str:
-    fact_id, created = save_fact(args.fact, require_env("EMBED_MODEL"))
-    return f"Remembered as fact {fact_id}." if created else f"I already remember this (fact {fact_id})."
+    _, created = save_fact(args.fact, require_env("EMBED_MODEL"))
+    # No fact id: the user never needs it (#6). /facts in the terminal chat lists the ids.
+    return "Remembered." if created else "I already remember this."
 
 
 REMEMBER_FACT = Tool(
@@ -365,6 +389,12 @@ def ask_database(args: AskDatabaseArgs) -> str:
     return format_result(run_query(args.sql))
 
 
+def ask_database_confirmed(args: AskDatabaseArgs) -> tuple[str, str]:
+    """After Run: a plain sentence for the user, and the SQL with the rows (no hint) folded under it."""
+    result = run_query(args.sql)
+    return plain_answer(result), format_result(result, hint=False)
+
+
 ASK_DATABASE = Tool(
     name="askDatabase",
     description=(
@@ -382,6 +412,7 @@ ASK_DATABASE = Tool(
     run=ask_database,
     untrusted=True,
     confirm_if=lambda args: args.confidence == "low",  # unsure: show the SQL and let the user decide
+    confirmed=ask_database_confirmed,
 )
 
 

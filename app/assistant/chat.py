@@ -15,7 +15,7 @@ from collections.abc import Callable
 
 from app.assistant import facts
 from app.ask_notes.input_check import MEDICAL, emergency_level
-from app.assistant.agent import AgentResult, PausedRun, PendingWrite, run_agent, still_waiting
+from app.assistant.agent import AgentResult, PausedRun, PendingWrite, run_agent, still_waiting, without_ids
 from app.assistant.memory import CANCELLED, Memory, for_memory
 from app.assistant.writes import WriteResult, confirm_write
 from app.core.env import require_env
@@ -84,7 +84,7 @@ def decide(pending: PendingWrite, read: Read, confirm: Confirm) -> str:
             print(f"Saving failed ({type(error).__name__}). Type y to try again, n to cancel.")
             continue
         if result.outcome != "still_running":
-            return result.message
+            return f"{result.message}\n{result.details}" if result.details else result.message
         waiting = True
         print(f"{result.message} Type y to check again.")  # keep the key: checking again can't save twice
     return LEFT_PENDING if waiting else NOT_SAVED if pending.writes else NOT_RUN
@@ -109,6 +109,8 @@ def chat_once(question: str, memory: Memory, ask_fn: Ask = ask, read: Read = inp
         print(f"Assistant: {answer}")
         answer = decide(result.pending, read, confirm)
         kept = CANCELLED if answer in (NOT_SAVED, NOT_RUN) else answer
+        # Written by code, from the rows: notes' text as written, so the id filter must not touch it (review)
+        result.as_shown = True
     memory.add(question, kept)
     return result, answer
 
@@ -158,7 +160,7 @@ def chat_loop(read: Read, ask_fn: Ask, confirm: Confirm, resume_fn: Resume = res
         if result.pending is not None:
             used.append(f"{result.pending.tool} (proposed)")
         tools = ", ".join(used) or "none"
-        print(f"Assistant: {answer}")
+        print(f"Assistant: {answer if result.as_shown else without_ids(answer)}")
         print(f"[{result.stop_reason}, tools: {tools}, {time.monotonic() - started:.1f}s | {describe(memory)}]")
 
 

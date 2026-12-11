@@ -39,6 +39,7 @@ from app.assistant.agent import (
     crisis_result,
     run_agent,
     still_waiting,
+    without_ids,
 )
 from app.assistant.chat import LEFT_PENDING, NOT_RUN, NOT_SAVED, recall
 from app.assistant.conversations import Conversation, Conversations, Proposal
@@ -89,6 +90,7 @@ class ConfirmRequest(StrictRequest):
 class ConfirmResult(BaseModel):
     message: str
     outcome: Literal["ran", "replayed", "still_running", "cancelled", "left_pending", "refused"]
+    details: str | None = None  # a confirmed query: the SQL and the rows, folded under the message
 
 
 def for_trace(event: Event) -> Event:
@@ -193,7 +195,8 @@ def done_event(result: AgentResult, seconds: float) -> Event:
     answered = result.stop_reason == "answered"
     return {
         "type": "done",
-        "answer": result.answer,
+        # memory keeps the ids; the page never shows them (#6). A direct route's note text is shown as written.
+        "answer": result.answer if result.as_shown else without_ids(result.answer),
         "stop_reason": result.stop_reason,
         "model_calls": result.model_calls,
         "seconds": round(seconds, 3),
@@ -253,7 +256,7 @@ async def assistant_stream(request: AssistantRequest) -> StreamingResponse:
     return StreamingResponse(body(), media_type="text/event-stream", headers=headers)
 
 
-@router.post("/assistant/confirm")
+@router.post("/assistant/confirm", response_model_exclude_none=True)  # details only for a query
 def confirm_endpoint(request: ConfirmRequest) -> ConfirmResult:
     """Confirm or Cancel one proposed write. Runs in a worker thread (a plain def), like the save itself."""
     key = str(request.key)
@@ -274,13 +277,16 @@ def confirm_endpoint(request: ConfirmRequest) -> ConfirmResult:
     if result.outcome == "still_running":  # keep the proposal and its key: Confirm again checks on it
         proposal.waiting = True
         return ConfirmResult(message=result.message, outcome="still_running")
-    return finish(conversation, key, proposal, result.message, result.outcome)
+    return finish(conversation, key, proposal, result.message, result.outcome, result.details)
 
 
 def finish(conversation: Conversation, key: str, proposal: Proposal, message: str,
-           outcome: Literal["ran", "replayed", "cancelled", "left_pending", "refused"]) -> ConfirmResult:
+           outcome: Literal["ran", "replayed", "cancelled", "left_pending", "refused"],
+           details: str | None = None) -> ConfirmResult:
     """The user decided: forget the proposal and remember the real outcome, like the terminal chat."""
     if conversation.proposals.pop(key, None) is not None:  # a double click only remembers it once
         with conversation.lock:
-            conversation.memory.add(proposal.question, CANCELLED if outcome == "cancelled" else message)
-    return ConfirmResult(message=message, outcome=outcome)
+            # memory keeps the SQL and the columns too (review): "3 · 8" alone loses which average is which
+            kept = CANCELLED if outcome == "cancelled" else f"{message}\n{details}" if details else message
+            conversation.memory.add(proposal.question, kept)
+    return ConfirmResult(message=message, outcome=outcome, details=details)

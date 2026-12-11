@@ -187,11 +187,13 @@ def cell(value: Any) -> str:
     return text[:MAX_CELL_CHARS] + ("..." if len(text) > MAX_CELL_CHARS else "")
 
 
-def format_result(result: QueryResult) -> str:
+def format_result(result: QueryResult, hint: bool = True) -> str:
+    """The SQL and the rows, as the model reads them. hint: when nothing is found, list the body parts the
+    notes use, so the model can fix a guess like 'knees'. The user never sees the hint (#24)."""
     lines = [f"SQL: {result.sql}"]
     if not result.rows:
         lines.append("No rows.")
-        parts = known_body_parts()
+        parts = known_body_parts() if hint else []
         if parts:
             lines.append(f"The body_part values in the notes are: {', '.join(parts)}.")
         return "\n".join(lines)
@@ -200,3 +202,54 @@ def format_result(result: QueryResult) -> str:
     lines.append(" | ".join(result.columns))
     lines.extend(" | ".join(cell(value) for value in row) for row in result.rows)
     return "\n".join(lines)
+
+
+# What the page shows after you press Run: a plain sentence written by code, never by the model.
+# The SQL and the rows are folded under it (fix list #2). UI test: "No rows." then a list of body parts.
+SEARCHED_WORDS = re.compile(r"ILIKE\s+'%([^%']+)%'", re.IGNORECASE)
+COUNT_ALL = re.compile(r"^SELECT\s+count\(\*\)", re.IGNORECASE)
+
+
+# Review: "WHERE body_part NOT ILIKE '%knee%'" found no rows and the page said "No notes about knee."
+# A topic is named only when the whole WHERE is "column ILIKE '%word%'" checks joined by OR.
+WHERE = re.compile(r"\bWHERE\b(.*?)(?:\bGROUP\s+BY\b|\bORDER\s+BY\b|\bHAVING\b|\bLIMIT\b|;|$)",
+                   re.IGNORECASE | re.DOTALL)
+ONE_ILIKE = re.compile(r"\s*\(?\s*\w+\s+ILIKE\s+'%[^%']+%'\s*\)?\s*", re.IGNORECASE)
+
+
+def searched_for(sql: str) -> str:
+    """The words a query looked for ("body_part ILIKE '%knee%'" -> "knee"), or "" if its WHERE does more than
+    look for words (NOT, AND, another condition, a subquery): then no topic can be named."""
+    if len(re.findall(r"\bWHERE\b", sql, re.IGNORECASE)) != 1:
+        return ""
+    where = WHERE.search(sql)
+    if where is None or not all(ONE_ILIKE.fullmatch(part) for part in re.split(r"\bOR\b", where.group(1),
+                                                                                flags=re.IGNORECASE)):
+        return ""
+    words = list(dict.fromkeys(word.strip() for word in SEARCHED_WORDS.findall(where.group(1)) if word.strip()))
+    return " or ".join(words)
+
+
+def plain_answer(result: QueryResult) -> str:
+    """One plain sentence for the user, from the rows only, with no guessing.
+    No rows: "No notes about seizure." One number from count(*): "4 notes about knee."
+    One value: "Note date: 2026-04-02". Several rows: one line each."""
+    topic = searched_for(result.sql)
+    if not result.rows:
+        return f"No notes about {topic}." if topic else "Nothing in your journal matches."
+    if len(result.rows) == 1 and len(result.columns) == 1:
+        value = result.rows[0][0]
+        # every cell comes back as text (bounded() cuts long cells), so the count is "3", not 3
+        if COUNT_ALL.match(result.sql) and str(value).isdigit():
+            notes = f"{value} note{'' if int(str(value)) == 1 else 's'}"
+            if topic:
+                return f"{notes} about {topic}."
+            if re.search(r"\bWHERE\b", result.sql, re.IGNORECASE):
+                return f"{notes} {'matches' if int(str(value)) == 1 else 'match'}."
+            return f"{notes}."
+        name = result.columns[0].replace("_", " ").capitalize()
+        return f"{name}: {'unknown' if value is None else cell(value)}"
+    found = f"{len(result.rows)} result{'' if len(result.rows) == 1 else 's'}"
+    header = f"{found} (the first {ROW_LIMIT}):" if result.more else f"{found}:"
+    rows = [" · ".join("unknown" if value is None else cell(value) for value in row) for row in result.rows]
+    return "\n".join([header, *(f"- {row}" for row in rows)])

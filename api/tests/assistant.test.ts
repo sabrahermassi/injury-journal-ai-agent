@@ -215,13 +215,22 @@ describe("Assistant API", () => {
   });
 
   it("confirms with the key only: extra fields never reach Python", async () => {
-    const python = fakePython([], { status: 200, body: { message: "Saved as note 7 (1 chunk).", outcome: "ran" } });
+    const python = fakePython([], { status: 200, body: { message: "Saved your note.", outcome: "ran" } });
     const response = await request(app(python))
       .post("/api/assistant/confirm")
       .send({ conversation_id: CONVERSATION, key: KEY, decision: "confirm", arguments: { text: "evil" } });
     expect(response.status).toBe(200);
-    expect(response.body).toEqual({ message: "Saved as note 7 (1 chunk).", outcome: "ran" });
+    expect(response.body).toEqual({ message: "Saved your note.", outcome: "ran" });
     expect(python.confirmed).toEqual([{ conversation_id: CONVERSATION, key: KEY, decision: "confirm" }]);
+  });
+
+  it("passes a run query's plain answer and its details through", async () => {
+    const body = { message: "4 notes about knee.", outcome: "ran", details: "SQL: SELECT count(*) FROM journal\n1 row:" };
+    const response = await request(app(fakePython([], { status: 200, body })))
+      .post("/api/assistant/confirm")
+      .send({ conversation_id: CONVERSATION, key: KEY, decision: "confirm" });
+    expect(response.status).toBe(200);
+    expect(response.body).toEqual(body);
   });
 
   it("passes Python's 404 and 503 on with their message", async () => {

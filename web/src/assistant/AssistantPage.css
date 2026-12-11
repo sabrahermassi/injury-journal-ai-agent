@@ -191,6 +191,24 @@ mark {
 
 .decision {
   margin: 12px 0 0;
+  white-space: pre-wrap;
+}
+
+.decision-details {
+  margin-top: 8px;
+  color: var(--muted);
+  font-size: 13px;
+}
+
+.decision-details pre {
+  margin: 6px 0 0;
+  padding: 8px 10px;
+  overflow-x: auto;
+  background: var(--raised);
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  font-family: var(--mono);
+  white-space: pre-wrap;
 }
 
 /* Show steps: a developer view, kept quiet. */

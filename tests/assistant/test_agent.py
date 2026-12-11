@@ -20,6 +20,7 @@ from app.assistant.agent import (
     confirmation_text,
     run_agent,
     run_with_timeout,
+    without_ids,
 )
 from app.assistant.tools import Tool, ToolRegistry, default_registry
 from app.core import llm, query_log
@@ -906,3 +907,42 @@ def test_a_stream_past_the_budget_stops_with_time_budget_and_clears_its_text() -
     result = run_agent("Hi", stream=FakeStream(too_slow=True), on_event=events.append)
     assert result.stop_reason == "time_budget"
     assert [event["type"] for event in events if event["type"] in ("text", "reset")] == ["text", "reset"]
+
+
+@pytest.mark.parametrize(("answer", "shown"), [
+    ("Severity 8 (note 7422, dated 2026-04-02).", "Severity 8 (2026-04-02)."),
+    ("She said no X-ray (note 70, date 2026-03-05) and rest.", "She said no X-ray (2026-03-05) and rest."),
+    ("Knee pain (notes 7 and 9).", "Knee pain."),
+    ("No date (note 70, no date).", "No date."),
+    ("I already remember this (fact 220).", "I already remember this."),
+    ("In note 7422 you wrote it.", "In the note you wrote it."),
+    ("Severity (8) after 10 (km).", "Severity (8) after 10 (km)."),
+    # review: plural references kept their ids
+    ("Notes 7 and 9 describe pain.", "The notes describe pain."),
+    ("See notes 3, 4 and 5.", "See the notes."),
+    ("Note 7 and 9 km later it hurt.", "The notes km later it hurt."),
+])
+def test_the_user_never_sees_note_or_fact_ids(answer: str, shown: str) -> None:
+    """Fix list #6: answers copied "(note 7422, date 2026-04-06)" from the tool results."""
+    assert without_ids(answer) == shown
+
+
+@pytest.mark.parametrize("pieces", [
+    ["Severity 8 (note 7422, dated 2026-04-02). In note 12 you wrote it."],
+    ["Severity 8 (no", "te 7422, dated 2026-", "04-02). In no", "te 1", "2 you wrote it."],
+    ["Severity 8 (", "note 7422", ", dated 2026-04-02", "). In ", "note", " 12 you wrote it."],
+])
+def test_the_streamed_draft_never_shows_a_note_id(pieces: list[str]) -> None:
+    """Review: only the done event was filtered, so "(note 7422, ...)" showed in the draft until it came."""
+    answer = "".join(pieces)
+
+    def stream(messages: Any, tools: Any, on_text: Any, *, time_left: float | None = None) -> Message:
+        for piece in pieces:
+            on_text(piece)
+        return text(answer)
+
+    events: list[dict[str, Any]] = []
+    run_agent("Hi", stream=stream, on_event=events.append)
+    first_draft = events[:next((i for i, e in enumerate(events) if e["type"] == "reset"), len(events))]
+    drafted = "".join(event["text"] for event in first_draft if event["type"] == "text")
+    assert drafted == "Severity 8 (2026-04-02). In the note you wrote it."

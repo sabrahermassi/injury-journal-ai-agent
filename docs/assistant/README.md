@@ -144,14 +144,23 @@ number found anywhere in the grounding passes, even when attached to the wrong t
 
 - The page sends `{conversation_id, question}` to `POST /api/assistant/stream`. Python runs the agent in a
   worker thread and sends each step as a Server-Sent Event; the TS API checks every event with Zod.
-  Events: `route`, `model_call`, `tool`, `text`, `reset`, `check`, `done` and `error`, each with a `type`.
-- The answer shows first, with clickable quotes that open the note (`GET /api/notes/:id`, the quoted words
-  highlighted). The trace is behind **Show steps**.
+  Events: `route`, `model_call`, `tool`, `text`, `reset`, `check`, `emergency`, `done` and `error`, each with a `type`.
+- The answer shows first, with clickable sources that open the note (`GET /api/notes/:id`, the quoted words
+  highlighted): the quotes askNotes checked, and the notes searchNotes listed. The trace is behind **Show steps**.
+- **No ids on the page.** Code takes "(note 7422, dated 2026-04-02)", "(fact 220)" and "Notes 7 and 9" out of
+  the answer (`without_ids`), also while it streams (text that may be the start of an id waits for the next
+  piece); memory keeps them, so a follow-up can still find the note. A direct route shows the answer, not the
+  tool's raw text (`shown_answer`): askNotes' answer alone, searchNotes' list without its "note N" labels. The
+  notes' own text is shown as written: the id filter only touches text the model wrote.
 - **Memory and pending writes stay on the server** (`conversations.py`), keyed by conversation id, so
   the browser can't plant fake history. The newest 50 conversations are kept; a restart forgets them.
 - **The confirm card** is written by code (`confirm_card`): its title, the exact text, hidden characters
   shown as codes, and the button label. Confirm sends only the key, is disabled after one click, and the
-  server saves exactly what it showed. A failed save keeps the key, so Confirm again retries it.
+  server saves exactly what it showed. A failed save keeps the key, so Confirm again retries it. After
+  you decide, the steps summary says how it ended (done after your OK, cancelled, failed).
+- **A query you ran** shows a plain sentence written by code from the rows ("4 notes about knee.", "No notes
+  about seizure."), with the SQL and the rows under **Show the query and rows**. Memory keeps the sentence
+  with the SQL and the rows, so a follow-up knows which column was which.
 - A failed run has **Try again**; a run that stopped without an answer has **Ask again**.
 
 ## Safety

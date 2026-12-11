@@ -247,7 +247,7 @@ class FakeConfirm:
         self.keys.append(pending.key)
         if len(self.keys) <= self.failures:
             raise ConnectionError("database down")
-        return WriteResult("Saved as note 42 (3 chunks).", "ran")
+        return WriteResult("Saved your note.", "ran")
 
 
 @pytest.mark.parametrize("reply", ["n", "", "no", "maybe"])
@@ -264,7 +264,7 @@ def test_yes_saves_and_memory_keeps_the_real_outcome() -> None:
     confirm, memory = FakeConfirm(), Memory(summarize=FakeSummarizer())
     _, answer = chat.chat_once("save it", memory, propose, read=lambda prompt: "y", confirm=confirm)
 
-    assert answer == "Saved as note 42 (3 chunks)." and confirm.keys == [PENDING.key]
+    assert answer == "Saved your note." and confirm.keys == [PENDING.key]
     assert memory.recent[-1]["content"] == answer
 
 
@@ -272,7 +272,7 @@ def test_a_failed_save_retries_with_the_same_key(capsys: pytest.CaptureFixture[s
     replies, confirm = iter(["y", "y"]), FakeConfirm(failures=1)
     _, answer = chat.chat_once("save it", Memory(), propose, read=lambda prompt: next(replies), confirm=confirm)
 
-    assert answer == "Saved as note 42 (3 chunks)."
+    assert answer == "Saved your note."
     assert confirm.keys == [PENDING.key, PENDING.key]  # the retry reuses the key: it can't save twice
     assert "Saving failed (ConnectionError)" in capsys.readouterr().out
 
@@ -288,14 +288,14 @@ class StillRunning:
         self.keys.append(pending.key)
         if len(self.keys) <= self.times:
             return WriteResult(STILL_RUNNING, "still_running")
-        return WriteResult("Saved as note 42 (3 chunks).", "replayed")
+        return WriteResult("Saved your note.", "replayed")
 
 
 def test_still_running_keeps_the_key_and_checks_again(capsys: pytest.CaptureFixture[str]) -> None:
     replies, confirm = iter(["y", "y"]), StillRunning(times=1)
     _, answer = chat.chat_once("save it", Memory(), propose, read=lambda prompt: next(replies), confirm=confirm)
 
-    assert answer == "Saved as note 42 (3 chunks)."
+    assert answer == "Saved your note."
     assert confirm.keys == [PENDING.key, PENDING.key]
     assert "Type y to check again." in capsys.readouterr().out
 
@@ -313,7 +313,7 @@ def test_main_shows_the_proposed_write(capsys: pytest.CaptureFixture[str]) -> No
 
     out = capsys.readouterr().out
     assert "Assistant: I can save this note." in out
-    assert "Assistant: Saved as note 42 (3 chunks)." in out
+    assert "Assistant: Saved your note." in out
     assert "[needs_confirmation, tools: addNote (proposed)," in out
 
 
@@ -451,3 +451,28 @@ def test_a_run_with_no_answer_is_remembered_as_done(stop_reason: StopReason) -> 
 
     assert answer == "I couldn't give an answer."  # the user still sees it
     assert memory.recent[-1] == {"role": "assistant", "content": NOT_ANSWERED}
+
+
+def test_a_run_query_prints_the_rows_as_written(capsys: pytest.CaptureFixture[str]) -> None:
+    """Review: after Run, the id filter rewrote a row's note text ("repeat note 3 exercises", "(fact 2)")."""
+    query = PendingWrite("askDatabase", {"sql": "SELECT text FROM journal", "confidence": "low"}, PENDING.key,
+                         writes=False)
+
+    def propose_query(question: str, memory: Memory) -> AgentResult:
+        return AgentResult("I'm not sure.", "needs_confirmation", 1, pending=query)
+
+    def run(pending: PendingWrite) -> WriteResult:
+        return WriteResult("1 result:\n- repeat note 3 exercises (fact 2)", "ran", "SQL: SELECT text FROM journal")
+
+    lines = iter(["notes?", "y", ""])
+    chat.main(read=lambda prompt: next(lines), ask_fn=propose_query, confirm=run)
+    assert "- repeat note 3 exercises (fact 2)\nSQL: SELECT text FROM journal" in capsys.readouterr().out
+
+
+def test_a_model_answer_still_loses_its_ids(capsys: pytest.CaptureFixture[str]) -> None:
+    def answer(question: str, memory: Memory) -> AgentResult:
+        return AgentResult("Severity 8 (note 7422, dated 2026-04-02).", "answered", 1)
+
+    lines = iter(["how bad?", ""])
+    chat.main(read=lambda prompt: next(lines), ask_fn=answer)
+    assert "Assistant: Severity 8 (2026-04-02)." in capsys.readouterr().out

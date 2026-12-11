@@ -341,6 +341,42 @@ class PausedRun:
     history: str = ""  # the memory the run started with: numbers from it are not made up (step 11)
 
 
+# Fix list #6: the model copies "(note 7422, dated 2026-04-06)" and "(fact 220)" from tool results into
+# its answer. The user never needs an id: code takes them out of what the page and the terminal show.
+# Memory keeps the answer as written, ids included, so a follow-up can still find the note.
+NOTE_TAG = re.compile(r"\s*\(notes?\s+\d+(?:\s*(?:,|and)\s*(?:note\s+)?\d+)*"
+                      r"(?:,\s*(?:(?:dated|date)\s+(\d{4}-\d{2}-\d{2}|unknown)|no date))?\)", re.IGNORECASE)
+FACT_TAG = re.compile(r"\s*\(fact \d+\)", re.IGNORECASE)
+# "note 7", "Notes 7 and 9", "notes 3, 4 and 5" (review: plural references kept their ids)
+NOTE_NUMBER = re.compile(r"\b([Nn])ote(s?)\s+(\d+(?:(?:\s*,\s*|\s+and\s+)\d+)*)\b")
+# Streaming (review): text that may be the start of a note id is held back until it can be filtered.
+# An open "(" not closed yet (a tag is short: up to 80 characters), "note 12" or "Notes 7 and" at the end,
+# or a last word that could become "note" ("no", "Not").
+MAYBE_TAG = re.compile(
+    r"\s*\([^)]{0,80}$|\b[Nn]otes?(?:\s+\d+(?:(?:\s*,\s*|\s+and\s+)\d*)*)?\s*,?\s*(?:and\s*)?$|\b(?:[Nn]|[Nn]o|[Nn]ot)$"
+)
+
+
+def without_ids(answer: str) -> str:
+    """"Severity 8 (note 7422, dated 2026-04-02)." -> "Severity 8 (2026-04-02).", "in note 7422" -> "in the note"."""
+    def tag(match: re.Match[str]) -> str:
+        date = match.group(1)
+        return f" ({date})" if date and date[0].isdigit() else ""
+
+    def number(match: re.Match[str]) -> str:
+        several = bool(match.group(2)) or len(re.findall(r"\d+", match.group(3))) > 1
+        return ("The" if match.group(1) == "N" else "the") + (" notes" if several else " note")
+
+    answer = FACT_TAG.sub("", NOTE_TAG.sub(tag, answer))
+    return NOTE_NUMBER.sub(number, answer)
+
+
+def ready_to_show(text: str) -> int:
+    """How much of the streamed text can go to the page now: all of it, unless its end may be a note id."""
+    held = MAYBE_TAG.search(text)
+    return held.start() if held else len(text)
+
+
 def same_text(a: str, b: str) -> bool:
     """True if two texts have the same words, ignoring case and punctuation."""
     return re.findall(r"\w+", a.lower()) == re.findall(r"\w+", b.lower())
@@ -370,6 +406,8 @@ class AgentResult:
     paused: PausedRun | None = None  # set when stop_reason is "needs_clarification"
     citations: list[Citation] = field(default_factory=list)  # checked quotes askNotes found (set by the router)
     emergency: Level | None = None  # crisis: the answer is the crisis message; medical: a warning on top (router)
+    # A direct route's answer is the tool's own output (note text as written): the id filter must not touch it
+    as_shown: bool = False
 
 
 def crisis_result(question: str) -> AgentResult | None:
@@ -543,15 +581,23 @@ def run_agent(
     earlier: dict[str, str] = {}  # call key -> result, to catch repeated calls
     emit = on_event or (lambda event: None)
     drafted = False  # text of the current model call was sent to the page, not yet checked
+    held = ""  # streamed text not sent yet: its end may be the start of a note id
 
     def send_text(piece: str) -> None:
-        nonlocal drafted
-        drafted = True
-        emit({"type": "text", "text": piece})
+        """The draft gets the same id filter as the answer (review: "(note 7422, ...)" showed until done)."""
+        nonlocal drafted, held
+        held += piece
+        cut = ready_to_show(held)
+        ready, held = held[:cut], held[cut:]
+        shown_now = without_ids(ready)
+        if shown_now:
+            drafted = True
+            emit({"type": "text", "text": shown_now})
 
     def clear_draft() -> None:
         """The text sent so far is not the answer: the page removes it."""
-        nonlocal drafted
+        nonlocal drafted, held
+        held = ""
         if drafted:
             emit({"type": "reset"})
             drafted = False
