@@ -109,6 +109,8 @@ def chat_once(question: str, memory: Memory, ask_fn: Ask = ask, read: Read = inp
         print(f"Assistant: {answer}")
         answer = decide(result.pending, read, confirm)
         kept = CANCELLED if answer in (NOT_SAVED, NOT_RUN) else answer
+        # Written by code, from the rows: notes' text as written, so the id filter must not touch it (review)
+        result.as_shown = True
     memory.add(question, kept)
     return result, answer
 
@@ -158,7 +160,7 @@ def chat_loop(read: Read, ask_fn: Ask, confirm: Confirm, resume_fn: Resume = res
         if result.pending is not None:
             used.append(f"{result.pending.tool} (proposed)")
         tools = ", ".join(used) or "none"
-        print(f"Assistant: {without_ids(answer)}")
+        print(f"Assistant: {answer if result.as_shown else without_ids(answer)}")
         print(f"[{result.stop_reason}, tools: {tools}, {time.monotonic() - started:.1f}s | {describe(memory)}]")
 
 
