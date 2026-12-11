@@ -6,7 +6,7 @@ export type JournalNote = {
   body_part: string | null;
   severity: number | null;
   note_date: string | null;
-  score: number | null; // closeness to the text typed; null when nothing was typed
+  score: number | null; // MiniLM's match score for the text typed (higher = closer); null when nothing was typed
 };
 
 export type JournalFilters = {
@@ -22,7 +22,7 @@ export async function fetchBodyParts(): Promise<string[]> {
   return response.json();
 }
 
-// No text: the newest notes that pass the filters. Text: the same notes, ranked by meaning.
+// No text: the newest notes that pass the filters. Text: the notes that match it, best first.
 export async function fetchNotes(query: string, filters: JournalFilters): Promise<JournalNote[]> {
   const response = await fetch("/api/journal", {
     method: "POST",

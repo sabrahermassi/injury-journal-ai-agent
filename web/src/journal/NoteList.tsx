@@ -19,8 +19,8 @@ export default function NoteList({ notes, step }: { notes: JournalNote[]; step: 
             <div className="tags">
               <span className="pill">{note.severity === null ? "severity ?" : `${note.severity} / 10`}</span>
               {note.score !== null && (
-                <span className="score" title="Closeness to the text typed">
-                  {note.score.toFixed(2)}
+                <span className="score" title="How well the note matches the text typed (higher = closer)">
+                  {note.score.toFixed(1)}
                 </span>
               )}
             </div>

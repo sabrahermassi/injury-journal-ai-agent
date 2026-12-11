@@ -9,7 +9,7 @@ old JSON file (`data/semantic_search/notes.json`) instead of the notes the assis
 
 | File                            | Job                                                                         |
 | ------------------------------- | --------------------------------------------------------------------------- |
-| `app/journal/notes.py`          | The SQL queries: notes (newest first, or by meaning), body parts, timeline  |
+| `app/journal/notes.py`          | The queries: notes (newest first, or matching the text), body parts, timeline |
 | `app/journal/router.py`         | `POST /journal`, `GET /journal/body-parts`, `GET /journal/timeline`         |
 | `api/src/journal/`              | TS API: the same three under `/api/journal`, Zod schemas                    |
 | `web/src/journal/`              | `NewEntryPage.tsx` with `AddNote.tsx` (write a note, fix its fields); `JournalPage.tsx` with `Timeline.tsx` (the chart) and the search; `NoteList.tsx` lists notes a few rows at a time |
@@ -23,10 +23,24 @@ old JSON file (`data/semantic_search/notes.json`) instead of the notes the assis
   filters from your words. A note without a date never matches a date filter.
 - **No notes show until your first search.** The page first opens with the chart and the filters; press
   Search. The results then stay, also when you leave the Journal and come back, until your next search.
-- **No text**: the newest notes first, notes without a date last.
-- **Text**: the same notes, ranked by meaning. The embedding model (nomic-embed-text) turns the text into a
-  vector, and each note scores by its closest chunk. There is no cutoff: a filtered note always shows, a low
-  score just puts it lower.
+- **No text and no filter**: nothing is sent; the page says "Type something to search for, or pick a
+  filter." Your newest notes are on the New entry page.
+- **No text, with filters**: the newest notes that pass them first, notes without a date last.
+- **Text**: the same search the assistant uses (`best_search`): BM25 and vector search fetch 50 chunks,
+  fused 0.3 / 0.7, then the MiniLM cross-encoder scores each chunk against your text. Filters apply first.
+  Each note scores by its best chunk, best note first; the score shown is MiniLM's (higher = closer, not 0 to 1).
+- **Unrelated notes are hidden** (a relevance threshold): a note whose best chunk scores under `MIN_MATCH`
+  (−11.5) doesn't show, so "zzqx" says "No notes match this search." The value comes from the golden set:
+  the highest cutoff that keeps recall@5 at 98%, the same as no cutoff (−11 gives 96%, −5 gives 83%). It
+  is low on purpose: missing a real note is worse than showing an extra one, so only clearly unrelated
+  notes go.
+- **Nonsense shows nothing**: −11.5 alone can't hide it ("zzqx" scores about −11.3 against every note),
+  so each search is also checked as a whole. When no note shares a word with the text (BM25 finds
+  nothing) and even the best note scores under `CLEAR_MATCH` (−9), the page says "No notes match this
+  search." Real text nearly always shares a word with a note; when it uses other words, MiniLM scores
+  the right note well above −9. Check the cutoff again after changing the search:
+  `uv run --env-file .env python -m app.rag_evals.threshold --mode weighted-0.7+minilm --thresholds -100 -12 -11.5 -11 -10 -9 -5`
+- The first text search after a restart loads MiniLM (a few seconds).
 - **One user**: every query filters on `user_id`, like the rest of the app.
 - **Limits**: 50 notes per search; when a search returns 50, the page says "(the first 50)", even if
   exactly 50 match; 10 rows show at first, **Show
@@ -74,5 +88,6 @@ old JSON file (`data/semantic_search/notes.json`) instead of the notes the assis
 | Choice                               | Instead of                     | Trade-off                                                                 |
 | ------------------------------------ | ------------------------------ | ------------------------------------------------------------------------- |
 | Plain SQL filters                    | The agent's searchNotes        | Exact and instant; you set the filters yourself instead of typing a sentence |
-| Vector ranking, no cutoff            | Project 3's search with MiniLM | Fast and every filtered note shows; less precise order than the reranker  |
+| Project 3's search with MiniLM       | Plain vector ranking           | Finds keyword matches and orders better; slower (MiniLM), first search loads it |
+| Cutoff on MiniLM's score             | No cutoff                      | Nonsense lists nothing; a weak real match can be hidden, so the cutoff is set low |
 | Best chunk per note                  | Whole-note vectors             | A long note ranks by its most relevant part                               |

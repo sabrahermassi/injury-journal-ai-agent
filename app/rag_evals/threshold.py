@@ -9,6 +9,8 @@ too strict also drops right ones. This measures both sides for thresholds 0.2 to
 Each question is searched once; every threshold is then applied to the same ranked list.
 Needs Postgres with the test notes saved, and Ollama.
 Run: uv run --env-file .env python -m app.rag_evals.threshold --mode vector
+MiniLM scores are not 0 to 1, so give its thresholds yourself:
+     uv run --env-file .env python -m app.rag_evals.threshold --mode weighted-0.7+minilm --thresholds -9 -7 -5 -3 -1 0 1 3
 """
 
 import argparse
@@ -80,6 +82,7 @@ def main() -> None:
     parser = argparse.ArgumentParser(description="Recall and unanswerable questions kept, per minimum score.")
     parser.add_argument("--mode", default="vector", help="a mode with scores from 0 to 1 (vector)")
     parser.add_argument("--k", type=int, default=5)
+    parser.add_argument("--thresholds", type=float, nargs="+", default=THRESHOLDS, help="minimum scores to try")
     args = parser.parse_args()
 
     retriever = make_retriever(args.mode, require_env("EMBED_MODEL"))
@@ -87,7 +90,7 @@ def main() -> None:
     golden = [(case, retriever.search(case.question, args.k)) for case in load_golden()]
     questions = json.loads(UNANSWERABLE_PATH.read_text(encoding="utf-8"))
     unanswerable = [retriever.search(q, args.k) for q in questions]
-    print(format_sweep(sweep(golden, unanswerable, note_ids, THRESHOLDS, args.k), len(questions)))
+    print(format_sweep(sweep(golden, unanswerable, note_ids, args.thresholds, args.k), len(questions)))
 
 
 if __name__ == "__main__":

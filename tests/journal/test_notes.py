@@ -1,4 +1,4 @@
-"""The Journal's queries on a real Postgres: exact filters, newest first, ranking by meaning, one user only."""
+"""The Journal's queries on a real Postgres: exact filters, newest first, text matches, one user only."""
 
 import os
 import uuid
@@ -7,6 +7,7 @@ from datetime import date
 
 import pytest
 
+from app.ask_notes.retrieve import RetrievedChunk
 from app.ask_notes.setup_db import setup_db
 from app.core.db import connect
 from app.journal.notes import TimelinePoint, body_parts, journal_notes, timeline
@@ -35,8 +36,7 @@ NOTES = [
 
 @pytest.fixture
 def user(monkeypatch: pytest.MonkeyPatch) -> Iterator[str]:
-    """A unique user with the test notes saved, and the typed text's embedding faked to point at 'knee'."""
-    monkeypatch.setattr("app.journal.notes.embed_query", lambda text, model: vector(1.0, 0.0))
+    """A unique user with the test notes saved."""
     setup_db()
     user_id = f"test-{uuid.uuid4()}"
     with connect() as conn:
@@ -79,17 +79,38 @@ def test_filters_are_exact(user: str) -> None:
     assert texts(user, SearchFilters(body_part="knee", min_severity=5, date_to=date(2026, 6, 1))) == []
 
 
-def test_with_text_notes_rank_by_their_closest_chunk(user: str) -> None:
-    ranked = journal_notes(None, "knee", MODEL, user_id=user)
-    assert [n.text for n in ranked][:3] == [
-        "knee pain after running", "cut finger chopping onions, then the knee", "knee swollen after the hike"]
-    assert len(ranked) == 5  # no cutoff: a low score still shows
-    assert ranked[0].score == pytest.approx(1.0)
+def fake_search(monkeypatch: pytest.MonkeyPatch, user: str, scores: dict[str, float]) -> list[tuple[object, ...]]:
+    """best_search faked (no Ollama, no MiniLM): one chunk per note text, with the score given."""
+    by_text = ids(user)
+    calls: list[tuple[object, ...]] = []
+
+    def search(question: str, embed_model: str, filters: SearchFilters | None, top_k: int, user_id: str
+               ) -> list[RetrievedChunk]:
+        calls.append((question, embed_model, filters, top_k, user_id))
+        return [RetrievedChunk(chunk_id=i, note_id=by_text[text], position=0, start=0, end=1, text=text[:1],
+                               score=score, body_part=None, severity=None, note_date=None)
+                for i, (text, score) in enumerate(scores.items())]
+
+    monkeypatch.setattr("app.journal.notes.best_search", search)
+    return calls
 
 
-def test_text_and_filters_together(user: str) -> None:
-    assert texts(user, SearchFilters(date_from=date(2026, 3, 10)), query="knee") == [
-        "cut finger chopping onions, then the knee", "knee swollen after the hike"]
+def test_with_text_the_best_match_comes_first_and_unrelated_notes_go(user: str, monkeypatch: pytest.MonkeyPatch) -> None:
+    calls = fake_search(monkeypatch, user, {
+        "knee pain after running": 8.5, "knee swollen after the hike": 6.0, "lower back hurts when bending": -11.9})
+    ranked = journal_notes(SearchFilters(body_part="knee"), "knee", MODEL, user_id=user)
+    assert [(n.text, n.score) for n in ranked] == [("knee pain after running", 8.5), ("knee swollen after the hike", 6.0)]
+    assert calls == [("knee", MODEL, SearchFilters(body_part="knee"), 50, user)]  # the filters go to the search
+
+
+def test_nonsense_text_lists_nothing(user: str, monkeypatch: pytest.MonkeyPatch) -> None:
+    fake_search(monkeypatch, user, {"knee pain after running": -12.0, "lower back hurts when bending": -11.6})
+    assert texts(user, query="zzqx") == []
+
+
+def test_another_users_note_ids_are_never_shown(user: str, monkeypatch: pytest.MonkeyPatch) -> None:
+    fake_search(monkeypatch, user, {"knee pain after running": 8.5})
+    assert journal_notes(None, "knee", MODEL, user_id=f"test-{uuid.uuid4()}") == []
 
 
 def test_percent_sign_in_a_filter_is_not_a_wildcard(user: str) -> None:
@@ -105,11 +126,6 @@ def test_only_this_users_notes(user: str) -> None:
 
 def test_body_parts_are_lower_case_and_listed_once(user: str) -> None:
     assert body_parts(user) == ["finger", "knee", "left ankle", "lower back", "right knee"]
-
-
-def test_text_needs_an_embed_model() -> None:
-    with pytest.raises(ValueError):
-        journal_notes(None, "knee", None)
 
 
 def ids(user: str) -> dict[str, int]:
