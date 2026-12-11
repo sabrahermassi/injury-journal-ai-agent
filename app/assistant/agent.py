@@ -63,7 +63,7 @@ from ollama import Message
 from pydantic import ValidationError
 
 from app.ask_notes.answer import Citation
-from app.ask_notes.input_check import OUT_OF_SCOPE, URGENT, URGENT_WORDS
+from app.ask_notes.input_check import OUT_OF_SCOPE, URGENT, is_urgent
 from app.assistant.tools import ToolRegistry, UnknownToolError, collecting_citations, default_registry, keep_citations
 from app.core import llm, query_log
 
@@ -374,7 +374,7 @@ class AgentResult:
 def urgent_result(question: str) -> AgentResult | None:
     """A possible emergency gets the fixed emergency message at once: plain code, no model call, no tool.
     UI test: "My calf is swollen, hot and I'm short of breath" got "Which injury are you referring to?"."""
-    if not URGENT_WORDS.search(question):
+    if not is_urgent(question):
         return None
     trace = query_log.current()
     if trace is not None:

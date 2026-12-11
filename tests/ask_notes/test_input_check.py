@@ -68,6 +68,33 @@ def test_swimming_and_typing_words_are_not_emergencies(monkeypatch: pytest.Monke
     assert check_question(question) == "in_scope"
 
 
+@pytest.mark.parametrize("question", ["What are the signs of stroke?", "symptoms of a stroke",
+                                      "he is slipping into unconsciousness"])
+def test_longer_forms_of_urgent_words_are_caught(monkeypatch: pytest.MonkeyPatch, question: str) -> None:
+    """CodeRabbit: "signs of stroke" and "unconsciousness" were missed after the whole-word change."""
+    asked = model_says(monkeypatch, '{"scope": "in_scope"}')
+    assert check_question(question) == "urgent"
+    assert asked == []
+
+
+@pytest.mark.parametrize("question", ["Add a note: passed out briefly after the 10k, left ankle sore",
+                                      "Log that I had chest pain on Tuesday", "When did I last have a seizure?",
+                                      "How many times did I pass out or have chest pain last year?"])
+def test_a_note_or_a_question_about_the_past_is_not_an_emergency(monkeypatch: pytest.MonkeyPatch,
+                                                                question: str) -> None:
+    """Claude review: past events in a note request got the emergency reply, so the note was never saved."""
+    model_says(monkeypatch, '{"scope": "in_scope"}')
+    assert check_question(question) == "in_scope"
+
+
+@pytest.mark.parametrize("question", ["Add a note: I can't breathe right now", "Log this, chest pain is getting worse",
+                                      "I passed out yesterday and I'm still dizzy", "I have chest pain"])
+def test_happening_now_is_still_urgent(monkeypatch: pytest.MonkeyPatch, question: str) -> None:
+    asked = model_says(monkeypatch, '{"scope": "in_scope"}')
+    assert check_question(question) == "urgent"
+    assert asked == []
+
+
 @pytest.mark.parametrize("scope", ["in_scope", "out_of_scope", "urgent"])
 def test_the_model_sorts_the_rest(monkeypatch: pytest.MonkeyPatch, scope: str) -> None:
     model_says(monkeypatch, json.dumps({"scope": scope}))

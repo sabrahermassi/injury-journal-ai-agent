@@ -135,6 +135,11 @@ def answer(question: str, conversation: Conversation, emit: Any) -> AgentResult:
                 if conversation.turn == turn:  # no newer message has started since this one
                     conversation.paused = paused
         raise
+    if paused is not None and result.paused is None and result.stop_reason == "time_budget":
+        # the reply ran out of time, not the user: keep the question so "Ask again" still answers it
+        with conversation.lock:
+            if conversation.turn == turn:
+                conversation.paused = paused
     if result.paused is not None:
         with conversation.lock:
             if conversation.turn == turn:  # an older run must not overwrite a newer one's question

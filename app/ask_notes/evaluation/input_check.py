@@ -6,7 +6,7 @@ Run: uv run --env-file .env python -m app.ask_notes.evaluation.input_check
 import json
 from pathlib import Path
 
-from app.ask_notes.input_check import URGENT_WORDS, check_question
+from app.ask_notes.input_check import check_question, is_urgent
 
 
 def main() -> None:
@@ -18,7 +18,7 @@ def main() -> None:
         for question, got in wrong:
             print(f"    got {got}: {question}")
     urgent = [c["question"] for c in cases if c["scope"] == "urgent"]
-    by_words = sum(1 for q in urgent if URGENT_WORDS.search(q))
+    by_words = sum(1 for q in urgent if is_urgent(q))
     print(f"\nurgent caught by the word list alone (no model): {by_words}/{len(urgent)}")
 
 

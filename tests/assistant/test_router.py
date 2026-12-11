@@ -327,6 +327,45 @@ def test_an_older_run_does_not_overwrite_a_newer_question(monkeypatch: pytest.Mo
     assert conversation.paused is newer
 
 
+def test_a_resumed_run_that_ran_out_of_time_keeps_the_question(monkeypatch: pytest.MonkeyPatch) -> None:
+    """CodeRabbit: a timeout while answering the question dropped it, so "Ask again" started fresh."""
+    seen: list[PausedRun | None] = []
+    timeouts = [True]
+
+    def agent(question: str, *, history: Sequence[Mapping[str, Any]], on_event: EventFn,
+              resume: PausedRun | None = None, stream: Any = None) -> AgentResult:
+        seen.append(resume)
+        if resume is None:
+            return AgentResult("Which injury?", "needs_clarification", 1, paused=PausedRun(question, [], 1))
+        if timeouts.pop(0) if timeouts else False:
+            return AgentResult("", "time_budget", 1)
+        return AgentResult("Done.", "answered", 1)
+
+    monkeypatch.setattr(assistant_router, "run_agent", agent)
+    conversation_id = str(uuid.uuid4())
+    ask("How bad was it?", conversation_id)
+    assert ask("My knee", conversation_id)[-1]["stop_reason"] == "time_budget"
+    assert ask("My knee", conversation_id)[-1]["answer"] == "Done."
+    assert seen[1] is not None and seen[2] is seen[1]
+
+
+def test_an_older_timed_out_run_does_not_bring_back_a_dropped_question(monkeypatch: pytest.MonkeyPatch) -> None:
+    from app.assistant.conversations import Conversation
+    from app.assistant.router import answer
+
+    conversation = Conversation(paused=PausedRun("How bad was it?", [], 1))
+
+    def b_runs_while_a_waits(question: str, *, history: Sequence[Mapping[str, Any]], on_event: EventFn,
+                             resume: PausedRun | None = None, stream: Any = None) -> AgentResult:
+        monkeypatch.setattr(assistant_router, "run_agent", lambda *a, **k: AgentResult("4.", "answered", 1))
+        answer("What is 2 + 2?", conversation, lambda event: None)  # B, newer
+        return AgentResult("", "time_budget", 1)  # then A times out
+
+    monkeypatch.setattr(assistant_router, "run_agent", b_runs_while_a_waits)
+    answer("My knee", conversation, lambda event: None)  # A
+    assert conversation.paused is None
+
+
 # ---------- step 14: the hybrid router in front of the agent ----------
 
 def fake_hybrid(question: str, *, history: Sequence[Mapping[str, Any]], on_event: EventFn, **options: Any) -> Any:
@@ -375,6 +414,15 @@ def test_a_backstroke_note_reaches_the_agent(monkeypatch: pytest.MonkeyPatch) ->
     agent = FakeAgent()
     use(monkeypatch, agent)
     events = ask("Add a note: shoulder pain after backstroke practice", str(uuid.uuid4()))
+    assert events[-1]["answer"] != URGENT
+    assert len(agent.histories) == 1
+
+
+def test_a_note_about_a_past_event_reaches_the_agent(monkeypatch: pytest.MonkeyPatch) -> None:
+    """Claude review: "Add a note: passed out briefly after the 10k" got the emergency message."""
+    agent = FakeAgent()
+    use(monkeypatch, agent)
+    events = ask("Add a note: passed out briefly after the 10k, left ankle sore", str(uuid.uuid4()))
     assert events[-1]["answer"] != URGENT
     assert len(agent.histories) == 1
 

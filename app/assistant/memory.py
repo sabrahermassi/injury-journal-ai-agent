@@ -97,6 +97,10 @@ class Memory:
             parts.append(f"Earlier in this conversation the user said, in their own words:\n{lines}")
         if self.summary:
             parts.append(f"Summary of your earlier answers: {quoted(self.summary)}")
+        waiting = [m["content"][:MAX_LINE_CHARS] for m in self.unsummarized if m["role"] == "assistant"]
+        if waiting:  # left the window after an emergency reply, not in the summary yet
+            lines = "\n".join(f"- {quoted(line)}" for line in waiting)
+            parts.append(f"Your earlier answers, not summarized yet:\n{lines}")
         if not parts:
             return list(self.recent)
         body = "\n\n".join([MEMORY_START, *parts, MEMORY_END])
