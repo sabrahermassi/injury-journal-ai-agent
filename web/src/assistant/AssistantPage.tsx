@@ -283,7 +283,7 @@ const RESULT: Record<ConfirmResult["outcome"], { label: string; tone: string }> 
   replayed: { label: "Done", tone: "done" },
   still_running: { label: "Still saving", tone: "waiting" },
   cancelled: { label: "Cancelled", tone: "cancelled" },
-  left_pending: { label: "Cancelled", tone: "cancelled" },
+  left_pending: { label: "May still save", tone: "waiting" }, // an earlier Confirm may still finish
   refused: { label: "Failed", tone: "failed" },
 };
 

@@ -23,6 +23,9 @@ export default function JournalPage() {
   const [filtered, setFiltered] = useState(false); // the list on screen came from text or a filter
   const [version, setVersion] = useState(0); // goes up when a note is added or fixed: the timeline reloads
   const latest = useRef(0); // number of the latest request: an older answer arriving late is ignored
+  const latestBodyParts = useRef(0); // the same for the body part list
+  // The search last submitted. A refresh after a save repeats it, even from an older render's callback.
+  const lastSearch = useRef<{ text: string; filters: JournalFilters }>({ text: "", filters: {} });
 
   // Ask for the notes; only the latest request may change the page.
   function load(text: string, filters: JournalFilters): Promise<void> {
@@ -42,12 +45,17 @@ export default function JournalPage() {
   }
 
   function loadBodyParts() {
+    const thisRequest = ++latestBodyParts.current;
     fetchBodyParts()
       .then((parts) => {
+        if (thisRequest !== latestBodyParts.current) return;
         setBodyParts(parts);
         setBodyPartsError("");
       })
-      .catch(() => setBodyPartsError('Could not load the body parts, so the dropdown only has "Any".'));
+      .catch(() => {
+        if (thisRequest === latestBodyParts.current)
+          setBodyPartsError('Could not load the body parts, so the dropdown only has "Any".');
+      });
   }
 
   // When the page opens: fill the dropdown, and show the newest notes.
@@ -63,9 +71,15 @@ export default function JournalPage() {
     if (minSeverity > 0) filters.min_severity = minSeverity;
     if (dateFrom) filters.date_from = dateFrom;
     if (dateTo) filters.date_to = dateTo;
+    lastSearch.current = { text: query.trim(), filters };
+    repeatSearch();
+  }
+
+  // Run the search last submitted again (Try again, or the list changed).
+  function repeatSearch() {
     setLoading(true);
     setNotesError("");
-    void load(query.trim(), filters);
+    void load(lastSearch.current.text, lastSearch.current.filters);
   }
 
   function handleSubmit(event: FormEvent) {
@@ -77,7 +91,7 @@ export default function JournalPage() {
   function handleChanged() {
     setVersion((v) => v + 1);
     loadBodyParts();
-    showNotes();
+    repeatSearch();
   }
 
   return (
@@ -141,7 +155,7 @@ export default function JournalPage() {
       </form>
 
       {bodyPartsError && <Failed message={bodyPartsError} onRetry={loadBodyParts} />}
-      {notesError && <Failed message={notesError} onRetry={showNotes} />}
+      {notesError && <Failed message={notesError} onRetry={repeatSearch} />}
 
       {notes === null && loading && <p className="loading">Loading your notes…</p>}
       {notes !== null && notes.length === 0 && !notesError && (

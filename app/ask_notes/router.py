@@ -38,11 +38,11 @@ class NoteRequest(StrictRequest):
 
 
 class NoteFieldsRequest(StrictRequest):
-    """The corrected fields. All three are sent; null means unknown (clears the field)."""
+    """The corrected fields. All three are required (a missing one would clear it); null means unknown."""
 
-    body_part: str | None = Field(default=None, max_length=100)
-    severity: int | None = Field(default=None, ge=1, le=10)
-    note_date: date | None = None
+    body_part: str | None = Field(max_length=100)
+    severity: int | None = Field(ge=1, le=10)
+    note_date: date | None
 
     @field_validator("body_part")
     @classmethod

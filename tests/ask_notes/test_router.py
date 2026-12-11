@@ -64,18 +64,24 @@ def test_null_or_blank_clears_a_field(fixes: list[tuple[int, NoteFields]]) -> No
 
 
 def test_someone_elses_or_a_missing_note_is_404(fixes: list[tuple[int, NoteFields]]) -> None:
-    assert client.put("/notes/6/fields", json={"body_part": "knee"}).status_code == 404
+    assert client.put("/notes/6/fields", json=ALL).status_code == 404
+
+
+ALL = {"body_part": "knee", "severity": 3, "note_date": "2026-04-03"}
 
 
 @pytest.mark.parametrize("body", [
-    {"severity": 0},
-    {"severity": 11},
-    {"severity": 2.5},
-    {"note_date": "2026-02-30"},
-    {"note_date": "last spring"},
-    {"body_part": "knee\x00"},
-    {"body_part": "x" * 101},
-    {"injury": "sprain"},
+    {**ALL, "severity": 0},
+    {**ALL, "severity": 11},
+    {**ALL, "severity": 2.5},
+    {**ALL, "note_date": "2026-02-30"},
+    {**ALL, "note_date": "last spring"},
+    {**ALL, "body_part": "knee\x00"},
+    {**ALL, "body_part": "x" * 101},
+    {**ALL, "injury": "sprain"},
+    {"body_part": "knee"},  # a missing key would clear that field: all three are required
+    {"body_part": "knee", "severity": 3},
+    {},
 ])
 def test_bad_fields_are_rejected_before_the_database(body: dict[str, Any], fixes: list[tuple[int, NoteFields]]) -> None:
     assert client.put("/notes/5/fields", json=body).status_code == 422

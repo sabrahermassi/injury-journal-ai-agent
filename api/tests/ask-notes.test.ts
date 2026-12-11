@@ -49,7 +49,7 @@ describe("Notes API", () => {
     expect(python.saved).toEqual([{ text: " Knee sore after the run. " }]);
   });
 
-  it.each([{}, { text: "" }, { text: "   " }, { text: "knee\u0000" }, { text: "x".repeat(20_001) }, { text: "ok", user_id: "x" }])(
+  it.each([{}, { text: "" }, { text: "   " }, { text: "\u0085" }, { text: "knee\u0000" }, { text: "x".repeat(20_001) }, { text: "ok", user_id: "x" }])(
     "rejects the note %j with 400 and never calls Python",
     async (body) => {
       const python = fakePython();

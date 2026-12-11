@@ -13,7 +13,8 @@ export const NoteRequest = z
       .string()
       .min(1)
       .max(20_000)
-      .refine((text) => text.trim().length > 0, "must not be only spaces")
+      // Python's \S also counts U+0085 (NEXT LINE) as a space; JavaScript's \s doesn't.
+      .refine((text) => /[^\s\u0085]/.test(text), "must not be only spaces")
       .refine(noNul, "must not contain NUL"),
   })
   .strict(); // like Python's StrictRequest: unknown keys are rejected

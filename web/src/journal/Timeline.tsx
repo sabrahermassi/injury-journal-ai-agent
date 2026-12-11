@@ -21,12 +21,19 @@ export default function Timeline({ version }: { version: number }) {
   const [attempt, setAttempt] = useState(0); // "Try again" adds one: the timeline loads again
 
   useEffect(() => {
+    let current = true; // false once a newer request started: a late, older answer is ignored
     fetchTimeline()
       .then((found) => {
+        if (!current) return;
         setPoints(found);
         setError("");
       })
-      .catch(() => setError("Could not load the timeline. Are all 3 services running?"));
+      .catch(() => {
+        if (current) setError("Could not load the timeline. Are all 3 services running?");
+      });
+    return () => {
+      current = false;
+    };
   }, [version, attempt]);
 
   function retry() {
