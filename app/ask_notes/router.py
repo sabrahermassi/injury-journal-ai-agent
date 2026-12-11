@@ -1,11 +1,21 @@
+from datetime import date
+
 from fastapi import APIRouter, HTTPException
 from pydantic import Field, field_validator
 
-from app.ask_notes.ingest import IngestResult, Note, get_note, ingest_note
+from app.ask_notes.ingest import (
+    IngestResult,
+    Note,
+    NoteFields,
+    fix_fields,
+    get_note,
+    ingest_note,
+)
 from app.core.env import require_env
 from app.core.request_limits import StrictRequest
 
 # Project 2 endpoints. app/api.py plugs this router into the one FastAPI app.
+# Project 4.1 adds PUT /notes/{id}/fields: the Journal corrects the fields the model extracted.
 # /retrieve, /ask and /ask/stream are gone since Project 4.1: every question goes through the assistant,
 # whose askNotes tool runs the same ask() code.
 router = APIRouter(tags=["ask notes"])
@@ -27,6 +37,22 @@ class NoteRequest(StrictRequest):
         return reject_nul(text)
 
 
+class NoteFieldsRequest(StrictRequest):
+    """The corrected fields. All three are required (a missing one would clear it); null means unknown."""
+
+    body_part: str | None = Field(max_length=100)
+    severity: int | None = Field(ge=1, le=10)
+    note_date: date | None
+
+    @field_validator("body_part")
+    @classmethod
+    def clean_body_part(cls, body_part: str | None) -> str | None:
+        if body_part is None:
+            return None
+        reject_nul(body_part)
+        return body_part.strip() or None  # only spaces = unknown
+
+
 @router.post("/notes")
 def save_note_endpoint(request: NoteRequest) -> IngestResult:
     """Save a note: extract its fields, chunk it, embed the chunks. Saving it again changes nothing."""
@@ -37,6 +63,15 @@ def save_note_endpoint(request: NoteRequest) -> IngestResult:
 def get_note_endpoint(note_id: int) -> Note:
     """One full note, so the page can show a citation in context and highlight the quote."""
     note = get_note(note_id)
+    if note is None:
+        raise HTTPException(status_code=404, detail="Note not found.")
+    return note
+
+
+@router.put("/notes/{note_id}/fields")
+def fix_fields_endpoint(note_id: int, request: NoteFieldsRequest) -> Note:
+    """Correct a note's extracted fields (Journal: confirm or fix after saving). 404 if it isn't yours."""
+    note = fix_fields(note_id, NoteFields(**request.model_dump()))
     if note is None:
         raise HTTPException(status_code=404, detail="Note not found.")
     return note

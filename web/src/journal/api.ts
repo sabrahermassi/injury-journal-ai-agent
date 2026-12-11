@@ -32,3 +32,37 @@ export async function fetchNotes(query: string, filters: JournalFilters): Promis
   if (!response.ok) throw new Error("Loading the notes failed");
   return response.json();
 }
+
+export type SavedNote = { note_id: number; chunks: number; created: boolean }; // created: false = already saved
+
+// Save a new note. Python reads its fields (body part, severity, date) with the language model.
+export async function saveNote(text: string): Promise<SavedNote> {
+  const response = await fetch("/api/notes", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ text }),
+  });
+  if (!response.ok) throw new Error("Saving the note failed");
+  return response.json();
+}
+
+// All three fields are sent; null means unknown.
+export type NoteFields = { body_part: string | null; severity: number | null; note_date: string | null };
+
+export async function fixFields(id: number, fields: NoteFields): Promise<void> {
+  const response = await fetch(`/api/notes/${id}/fields`, {
+    method: "PUT",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify(fields),
+  });
+  if (!response.ok) throw new Error("Saving the fixes failed");
+}
+
+// One note on the injury timeline: IDs and fields only.
+export type TimelinePoint = { note_id: number; note_date: string; body_part: string; severity: number };
+
+export async function fetchTimeline(): Promise<TimelinePoint[]> {
+  const response = await fetch("/api/journal/timeline");
+  if (!response.ok) throw new Error("Could not load the timeline");
+  return response.json();
+}

@@ -7,6 +7,7 @@
   --accent: #3b5bdb;
   --on-accent: #ffffff; /* text on an accent background */
   --error: #c92a2a;
+  --success: #2b8a3e;
   font-family:
     system-ui,
     -apple-system,
@@ -26,6 +27,7 @@
     --accent: #7c95f5;
     --on-accent: #161618; /* white on this light blue is too faint: use dark text */
     --error: #ff8787;
+    --success: #69db7c;
   }
 }
 
@@ -54,4 +56,15 @@ body {
   background: var(--accent);
   border-color: var(--accent);
   color: var(--on-accent);
+}
+
+/* Project 4.1: the same loading and retry look on every page. */
+.loading {
+  color: var(--muted);
+}
+
+button.retry {
+  margin-left: 8px;
+  padding: 4px 10px;
+  font-size: 14px;
 }

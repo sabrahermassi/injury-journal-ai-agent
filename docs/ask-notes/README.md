@@ -13,7 +13,7 @@ Ask questions about your own long injury notes, and get answers that quote the e
 | `tests/ask_notes/`                                | Its tests (the database tests need Postgres running)                                              |
 | `app/ask_notes/chunker.py`                        | Splits a note into overlapping sentence chunks with offsets                                       |
 | `app/ask_notes/ingest.py`                         | Saves a note: fields, chunks and vectors in one transaction; same note twice = no change          |
-| `app/ask_notes/router.py`                         | Endpoints `POST /notes` and `GET /notes/{id}`                                                     |
+| `app/ask_notes/router.py`                         | Endpoints `POST /notes`, `GET /notes/{id}` and `PUT /notes/{id}/fields` (fix a note's fields)      |
 | `app/core/model_call.py`                          | Every Ollama call: 60 s timeout, one retry after 1 s, then a clear 503 (shared)                   |
 | `app/ask_notes/retrieve.py`                       | Question in, top-k closest chunks out: pgvector cosine plus field filters, one SQL query          |
 | `app/ask_notes/best_search.py`                    | The search answers use since Project 4.1: Project 3's BM25 + vector, then MiniLM keeps the best 5 |
@@ -21,7 +21,7 @@ Ask questions about your own long injury notes, and get answers that quote the e
 | `eval/ask_notes/questions.json`                   | 16 test questions, each with the note that answers it                                             |
 | `app/ask_notes/evaluation/not_found.py`           | Checks unanswerable questions are refused and answerable ones answered; picks the threshold       |
 | `eval/ask_notes/unanswerable.json`                | 8 questions the test notes can't answer                                                           |
-| `api/src/ask-notes/`                              | TS API: `GET /api/notes/:id` (one full note, for a citation)                                      |
+| `api/src/ask-notes/`                              | TS API: `POST /api/notes`, `GET /api/notes/:id`, `PUT /api/notes/:id/fields`                       |
 | `app/ask_notes/input_check.py`                    | Sorts each question first: in scope, out of scope or urgent (word list, then the model)           |
 | `app/ask_notes/evaluation/input_check.py`         | Measures the sorting on 20 labelled questions                                                     |
 

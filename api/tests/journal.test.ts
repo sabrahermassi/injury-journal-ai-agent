@@ -5,6 +5,7 @@ import type { JournalClient } from "../src/journal/python-client.js";
 import type { JournalRequest } from "../src/journal/schemas.js";
 
 // A fake note, safe to print.
+const POINT = { note_id: 5, note_date: "2026-03-03", body_part: "knee", severity: 4 };
 const NOTE = { id: 5, text: "knee pain after running", body_part: "knee", severity: 4, note_date: "2026-03-03", score: null };
 
 function fakePython(): JournalClient & { received: JournalRequest[] } {
@@ -17,6 +18,9 @@ function fakePython(): JournalClient & { received: JournalRequest[] } {
     },
     async bodyParts() {
       return ["ankle", "knee"];
+    },
+    async timeline() {
+      return [POINT];
     },
   };
 }
@@ -64,6 +68,15 @@ describe("Journal API", () => {
 
   it("lists body parts", async () => {
     expect((await request(app(fakePython())).get("/api/journal/body-parts")).body).toEqual(["ankle", "knee"]);
+  });
+
+  it("returns the timeline, and 502 when Python is down", async () => {
+    const python = fakePython();
+    expect((await request(app(python)).get("/api/journal/timeline")).body).toEqual([POINT]);
+    python.timeline = async () => {
+      throw new Error("connection refused");
+    };
+    expect((await request(app(python)).get("/api/journal/timeline")).status).toBe(502);
   });
 
   it("no longer serves Project 1's search", async () => {

@@ -14,6 +14,7 @@ from app.assistant.agent import (
     MAX_STEPS,
     SYSTEM_PROMPT,
     PendingWrite,
+    confirm_card,
     confirmation_text,
     run_agent,
     run_with_timeout,
@@ -370,6 +371,21 @@ def test_the_preview_shows_terminal_controls_instead_of_running_them() -> None:
 
     note = confirmation_text(PendingWrite("addNote", {"text": "Knee sore.\n\tWorse on stairs. \u202eevil"}, "k"))
     assert "Knee sore.\n\tWorse on stairs. \\u202eevil" in note  # newlines and tabs stay; bidi override shown
+
+
+@pytest.mark.parametrize("pending, title, text, action", [
+    (PendingWrite("addNote", {"text": "Knee sore.\n\tWorse. \u202eevil"}, "k"),
+     "Save this note?", "Knee sore.\n\tWorse. \\u202eevil", "Save note"),
+    (PendingWrite("rememberFact", {"fact": "I am left-handed.\rI am right-handed."}, "k"),
+     "Remember this for future chats?", "I am left-handed.\\rI am right-handed.", "Remember"),
+    (PendingWrite("askDatabase", {"sql": "SELECT 1", "confidence": "low"}, "k", writes=False),
+     "Run this query? It only reads.", "SELECT 1", "Run query"),
+    (PendingWrite("otherTool", {"a": 1}, "k"), "Run otherTool?", '{"a": 1}', "Confirm"),
+])
+def test_the_confirm_card_is_written_by_our_code_with_hidden_characters_shown(
+        pending: PendingWrite, title: str, text: str, action: str) -> None:
+    """Project 4.1: the page's confirm card. The exact text, a \r or bidi override shown, never run."""
+    assert confirm_card(pending) == {"title": title, "text": text, "action": action}
 
 
 def test_each_step_is_reported_as_it_happens() -> None:

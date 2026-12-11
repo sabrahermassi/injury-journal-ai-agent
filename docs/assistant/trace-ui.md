@@ -40,7 +40,15 @@ own page, never to the logs.
   sent by the browser are ignored.
 - Confirm is disabled after one click. A double click or a retry sends the same key, and
   `confirm_write` runs it once. A failed save answers 503 and keeps the key, so Confirm again retries it.
+- Project 4.1, the confirm card: the preview is its own card, not a chat answer. Python's `confirm_card`
+  writes its title, the exact text (hidden characters such as `\r` or a bidi override shown as codes) and
+  the button's label ("Save note", "Remember", "Run query"), never the model. After the click the card
+  says how it ended: Done, Cancelled, Still saving, or Failed with the buttons kept to try again.
 - Tool results can hold note text. They go to your own page, never to the logs.
+- Project 4.1, loading and errors: while the agent works, the page says what it is doing ("Searching your
+  notes…"); opening a quote says "Opening the note…". A run that failed (model down, connection lost) has
+  **Try again**, and a run that stopped without an answer (time or step limit, failed checks) has
+  **Ask again**. Both send the same question as a new turn.
 
 ## Baseline: the 34 tool-choice questions
 

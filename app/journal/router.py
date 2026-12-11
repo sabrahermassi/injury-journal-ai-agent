@@ -2,6 +2,7 @@
 
 POST /journal              this user's notes, filtered exactly; optional text ranks them by meaning
 GET  /journal/body-parts   the body parts in this user's notes, for the dropdown
+GET  /journal/timeline     severity over time per body part, from the saved fields (no note text)
 
 They replace Project 1's /search and /body-parts, which read the old JSON file, not the Postgres notes
 the assistant uses. Note text goes to the user's own page only, never to the logs.
@@ -13,7 +14,13 @@ from pydantic import Field, field_validator
 from app.ask_notes.router import reject_nul
 from app.core.env import require_env
 from app.core.request_limits import StrictRequest
-from app.journal.notes import JournalNote, body_parts, journal_notes
+from app.journal.notes import (
+    JournalNote,
+    TimelinePoint,
+    body_parts,
+    journal_notes,
+    timeline,
+)
 from app.semantic_search.search import SearchFilters
 
 router = APIRouter(tags=["journal"])
@@ -49,3 +56,8 @@ def journal_endpoint(request: JournalRequest) -> list[JournalNote]:
 @router.get("/journal/body-parts")
 def body_parts_endpoint() -> list[str]:
     return body_parts()
+
+
+@router.get("/journal/timeline")
+def timeline_endpoint() -> list[TimelinePoint]:
+    return timeline()

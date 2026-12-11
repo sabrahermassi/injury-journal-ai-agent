@@ -128,3 +128,170 @@ button:disabled {
   margin: 0;
   font-size: 14px;
 }
+
+.add-note {
+  margin-bottom: 24px;
+}
+
+.add-note h2 {
+  margin: 0 0 8px;
+  font-size: 18px;
+}
+
+.add-note form {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 8px;
+}
+
+.add-note textarea {
+  width: 100%;
+  box-sizing: border-box;
+  font: inherit;
+  color: inherit;
+  background: var(--card);
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  padding: 8px 12px;
+  resize: vertical;
+}
+
+.confirm {
+  margin-top: 12px;
+  background: var(--card);
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  padding: 16px;
+}
+
+.confirm p {
+  margin: 0;
+}
+
+.confirm-buttons {
+  display: flex;
+  gap: 8px;
+  margin-top: 16px;
+}
+
+.saved-message {
+  color: var(--muted);
+}
+
+.timeline {
+  margin-bottom: 24px;
+  background: var(--card);
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  padding: 16px;
+}
+
+.timeline-top {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  align-items: center;
+  gap: 8px;
+}
+
+.timeline-top h2 {
+  margin: 0;
+  font-size: 18px;
+}
+
+.timeline-top label {
+  font-size: 14px;
+  color: var(--muted);
+}
+
+.chart {
+  position: relative;
+  margin-top: 12px;
+}
+
+.chart svg {
+  display: block;
+  width: 100%;
+  height: auto;
+}
+
+.chart .grid {
+  stroke: var(--border);
+  stroke-width: 1;
+}
+
+.chart .axis {
+  fill: var(--muted);
+  font-size: 12px;
+  font-variant-numeric: tabular-nums;
+}
+
+.chart .series {
+  fill: none;
+  stroke: var(--accent);
+  stroke-width: 2;
+  stroke-linejoin: round;
+}
+
+.chart .dot {
+  fill: var(--accent);
+  stroke: var(--card); /* a ring so dots stay apart from the line */
+  stroke-width: 2;
+}
+
+.chart .dot.active {
+  r: 7;
+}
+
+.chart .crosshair {
+  stroke: var(--muted);
+  stroke-dasharray: 3 3;
+}
+
+.chart .hit {
+  fill: transparent;
+  cursor: pointer;
+  outline: none;
+}
+
+.tooltip {
+  position: absolute;
+  transform: translate(-50%, calc(-100% - 12px));
+  background: var(--text);
+  color: var(--bg);
+  font-size: 13px;
+  padding: 4px 8px;
+  border-radius: 6px;
+  white-space: nowrap;
+  pointer-events: none;
+}
+
+.timeline-table {
+  margin-top: 8px;
+  font-size: 14px;
+}
+
+.timeline-table summary {
+  cursor: pointer;
+  color: var(--muted);
+}
+
+.timeline-table table {
+  margin-top: 8px;
+  border-collapse: collapse;
+}
+
+.timeline-table th,
+.timeline-table td {
+  text-align: left;
+  padding: 4px 16px 4px 0;
+  font-variant-numeric: tabular-nums;
+}
+
+.confirm-fields {
+  border: none;
+  margin: 0;
+  padding: 0;
+  min-width: 0;
+}

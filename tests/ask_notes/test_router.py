@@ -1,7 +1,11 @@
+from datetime import date
+from typing import Any
+
 import pytest
 from fastapi.testclient import TestClient
 
 from app.api import app
+from app.ask_notes.ingest import Note, NoteFields
 
 client = TestClient(app)
 
@@ -29,3 +33,56 @@ def test_removed_question_endpoints_are_gone() -> None:
     """Since Project 4.1 every question goes through /assistant/stream."""
     for path in ("/retrieve", "/ask", "/ask/stream"):
         assert client.post(path, json={"question": "knee"}).status_code == 404
+
+
+@pytest.fixture
+def fixes(monkeypatch: pytest.MonkeyPatch) -> list[tuple[int, NoteFields]]:
+    """A fake fix_fields: note 5 is the user's, every other id isn't."""
+    received: list[tuple[int, NoteFields]] = []
+
+    def fake(note_id: int, fields: NoteFields) -> Note | None:
+        received.append((note_id, fields))
+        if note_id != 5:
+            return None
+        return Note(id=5, text="knee pain", body_part=fields.body_part, severity=fields.severity, note_date=fields.note_date)
+
+    monkeypatch.setattr("app.ask_notes.router.fix_fields", fake)
+    return received
+
+
+def test_fixing_fields_returns_the_corrected_note(fixes: list[tuple[int, NoteFields]]) -> None:
+    body = {"body_part": " knee ", "severity": 3, "note_date": "2026-04-03"}
+    response = client.put("/notes/5/fields", json=body)
+    assert response.status_code == 200
+    assert response.json() == {"id": 5, "text": "knee pain", "body_part": "knee", "severity": 3, "note_date": "2026-04-03"}
+    assert fixes == [(5, NoteFields(body_part="knee", severity=3, note_date=date(2026, 4, 3)))]
+
+
+def test_null_or_blank_clears_a_field(fixes: list[tuple[int, NoteFields]]) -> None:
+    client.put("/notes/5/fields", json={"body_part": "   ", "severity": None, "note_date": None})
+    assert fixes == [(5, NoteFields(body_part=None, severity=None, note_date=None))]
+
+
+def test_someone_elses_or_a_missing_note_is_404(fixes: list[tuple[int, NoteFields]]) -> None:
+    assert client.put("/notes/6/fields", json=ALL).status_code == 404
+
+
+ALL = {"body_part": "knee", "severity": 3, "note_date": "2026-04-03"}
+
+
+@pytest.mark.parametrize("body", [
+    {**ALL, "severity": 0},
+    {**ALL, "severity": 11},
+    {**ALL, "severity": 2.5},
+    {**ALL, "note_date": "2026-02-30"},
+    {**ALL, "note_date": "last spring"},
+    {**ALL, "body_part": "knee\x00"},
+    {**ALL, "body_part": "x" * 101},
+    {**ALL, "injury": "sprain"},
+    {"body_part": "knee"},  # a missing key would clear that field: all three are required
+    {"body_part": "knee", "severity": 3},
+    {},
+])
+def test_bad_fields_are_rejected_before_the_database(body: dict[str, Any], fixes: list[tuple[int, NoteFields]]) -> None:
+    assert client.put("/notes/5/fields", json=body).status_code == 422
+    assert fixes == []

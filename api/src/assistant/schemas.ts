@@ -71,7 +71,15 @@ export const AssistantEvent = z.discriminatedUnion("type", [
     ]),
     model_calls: z.number().int().min(0),
     seconds,
-    pending: z.object({ key: id, tool: z.string(), arguments: args }).nullable(),
+    pending: z
+      .object({
+        key: id,
+        tool: z.string(),
+        arguments: args,
+        // Project 4.1: the confirm card, written by Python's code (not the model) from the checked arguments.
+        card: z.object({ title: z.string(), text: z.string(), action: z.string() }),
+      })
+      .nullable(),
     citations: z.array(Citation),
   }),
   z.object({ type: z.literal("error"), message: z.string() }),

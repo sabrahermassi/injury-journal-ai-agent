@@ -1,12 +1,13 @@
 import os
 import uuid
 from collections.abc import Iterator
+from datetime import date
 
 import pytest
 from fastapi.testclient import TestClient
 
 from app.api import app
-from app.ask_notes.ingest import ingest_note
+from app.ask_notes.ingest import NoteFields, fix_fields, ingest_note
 from app.ask_notes.setup_db import setup_db
 from app.core.db import connect
 from app.semantic_search.extraction.schema import Injury
@@ -90,3 +91,41 @@ def test_post_notes_endpoint(calls: dict[str, int]) -> None:
 @pytest.mark.parametrize("body", [{"text": ""}, {"text": "   \n  "}, {"text": "x" * 20_001}, {"text": "knee\x00pain"}, {}])
 def test_post_notes_rejects_bad_input(body: dict[str, str]) -> None:
     assert TestClient(app).post("/notes", json=body).status_code == 422
+
+
+# --- Project 4.1: the Journal corrects the extracted fields ---
+
+
+def fields_of(note_id: int) -> tuple[object, ...] | None:
+    with connect() as conn:
+        return conn.execute("SELECT body_part, severity, note_date::text FROM notes WHERE id = %s", (note_id,)).fetchone()
+
+
+def test_fix_fields_replaces_the_extracted_ones(calls: dict[str, int]) -> None:
+    user = f"test-{uuid.uuid4()}"
+    saved = ingest_note(long_note(), MODEL, user_id=user)
+    fixed = fix_fields(saved.note_id, NoteFields(body_part="knee", severity=3, note_date=date(2026, 4, 3)), user_id=user)
+    assert fixed is not None and (fixed.body_part, fixed.severity, fixed.note_date) == ("knee", 3, date(2026, 4, 3))
+    assert fields_of(saved.note_id) == ("knee", 3, "2026-04-03")
+
+
+def test_fix_fields_can_clear_a_wrong_field(calls: dict[str, int]) -> None:
+    user = f"test-{uuid.uuid4()}"
+    saved = ingest_note(long_note(), MODEL, user_id=user)
+    fix_fields(saved.note_id, NoteFields(body_part="ankle", severity=None, note_date=None), user_id=user)
+    assert fields_of(saved.note_id) == ("ankle", None, None)
+
+
+def test_another_users_note_cannot_be_fixed(calls: dict[str, int]) -> None:
+    saved = ingest_note(long_note(), MODEL, user_id=f"test-{uuid.uuid4()}")
+    other = f"test-{uuid.uuid4()}"
+    assert fix_fields(saved.note_id, NoteFields(body_part="knee", severity=1, note_date=None), user_id=other) is None
+    assert fields_of(saved.note_id) == ("ankle", 6, "2026-04-02")  # unchanged
+
+
+def test_saving_the_same_text_again_keeps_the_fix(calls: dict[str, int]) -> None:
+    user, text = f"test-{uuid.uuid4()}", long_note()
+    saved = ingest_note(text, MODEL, user_id=user)
+    fix_fields(saved.note_id, NoteFields(body_part="knee", severity=3, note_date=None), user_id=user)
+    ingest_note(text, MODEL, user_id=user)
+    assert fields_of(saved.note_id) == ("knee", 3, None)

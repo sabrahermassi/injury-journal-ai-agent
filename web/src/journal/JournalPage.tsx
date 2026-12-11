@@ -1,4 +1,7 @@
 import { useEffect, useRef, useState, type FormEvent } from "react";
+import AddNote from "./AddNote";
+import Failed from "./Failed";
+import Timeline from "./Timeline";
 import { fetchBodyParts, fetchNotes, type JournalFilters, type JournalNote } from "./api";
 import "./JournalPage.css";
 
@@ -17,14 +20,21 @@ export default function JournalPage() {
   // Two separate errors: a failed dropdown load must not hide or replace the notes.
   const [bodyPartsError, setBodyPartsError] = useState("");
   const [notesError, setNotesError] = useState("");
+  const [filtered, setFiltered] = useState(false); // the list on screen came from text or a filter
+  const [version, setVersion] = useState(0); // goes up when a note is added or fixed: the timeline reloads
   const latest = useRef(0); // number of the latest request: an older answer arriving late is ignored
+  const latestBodyParts = useRef(0); // the same for the body part list
+  // The search last submitted. A refresh after a save repeats it, even from an older render's callback.
+  const lastSearch = useRef<{ text: string; filters: JournalFilters }>({ text: "", filters: {} });
 
   // Ask for the notes; only the latest request may change the page.
   function load(text: string, filters: JournalFilters): Promise<void> {
     const thisRequest = ++latest.current;
     return fetchNotes(text, filters)
       .then((found) => {
-        if (thisRequest === latest.current) setNotes(found);
+        if (thisRequest !== latest.current) return;
+        setNotes(found);
+        setFiltered(text !== "" || Object.keys(filters).length > 0);
       })
       .catch(() => {
         if (thisRequest === latest.current) setNotesError("Loading the notes failed. Are all 3 services running?");
@@ -34,25 +44,54 @@ export default function JournalPage() {
       });
   }
 
+  function loadBodyParts() {
+    const thisRequest = ++latestBodyParts.current;
+    fetchBodyParts()
+      .then((parts) => {
+        if (thisRequest !== latestBodyParts.current) return;
+        setBodyParts(parts);
+        setBodyPartsError("");
+      })
+      .catch(() => {
+        if (thisRequest === latestBodyParts.current)
+          setBodyPartsError('Could not load the body parts, so the dropdown only has "Any".');
+      });
+  }
+
   // When the page opens: fill the dropdown, and show the newest notes.
   useEffect(() => {
-    fetchBodyParts()
-      .then(setBodyParts)
-      .catch(() => setBodyPartsError('Could not load the body parts, so the dropdown only has "Any".'));
+    loadBodyParts();
     void load("", {});
   }, []);
 
-  function handleSubmit(event: FormEvent) {
-    event.preventDefault();
-    // Only send the filters that are set.
+  // Show the notes for what is typed and the filters that are set (only those are sent).
+  function showNotes() {
     const filters: JournalFilters = {};
     if (bodyPart) filters.body_part = bodyPart;
     if (minSeverity > 0) filters.min_severity = minSeverity;
     if (dateFrom) filters.date_from = dateFrom;
     if (dateTo) filters.date_to = dateTo;
+    lastSearch.current = { text: query.trim(), filters };
+    repeatSearch();
+  }
+
+  // Run the search last submitted again (Try again, or the list changed).
+  function repeatSearch() {
     setLoading(true);
     setNotesError("");
-    void load(query.trim(), filters);
+    void load(lastSearch.current.text, lastSearch.current.filters);
+  }
+
+  function handleSubmit(event: FormEvent) {
+    event.preventDefault();
+    showNotes();
+  }
+
+  // A note was added or its fields fixed: a new body part can appear, and the list changes.
+  function handleChanged() {
+    setVersion((v) => v + 1);
+    loadBodyParts();
+    repeatSearch();
   }
 
   return (
@@ -61,6 +100,9 @@ export default function JournalPage() {
       <p className="subtitle">
         Your notes, newest first. Filters are exact; type something to rank the notes by meaning.
       </p>
+
+      <AddNote onChanged={handleChanged} />
+      <Timeline version={version} />
 
       <form onSubmit={handleSubmit}>
         <div className="search-row">
@@ -112,10 +154,13 @@ export default function JournalPage() {
         </div>
       </form>
 
-      {bodyPartsError && <p className="error">{bodyPartsError}</p>}
-      {notesError && <p className="error">{notesError}</p>}
+      {bodyPartsError && <Failed message={bodyPartsError} onRetry={loadBodyParts} />}
+      {notesError && <Failed message={notesError} onRetry={repeatSearch} />}
 
-      {notes !== null && notes.length === 0 && <p className="empty">No notes match these filters.</p>}
+      {notes === null && loading && <p className="loading">Loading your notes…</p>}
+      {notes !== null && notes.length === 0 && !notesError && (
+        <p className="empty">{filtered ? "No notes match these filters." : "No notes yet. Add your first one above."}</p>
+      )}
 
       <ul className="results">
         {notes?.map((note) => (

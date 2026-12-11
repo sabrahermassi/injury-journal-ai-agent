@@ -144,5 +144,72 @@
     },
     "title": "JournalRequest",
     "type": "object"
+  },
+  "NoteFieldsRequest": {
+    "additionalProperties": false,
+    "description": "The corrected fields. All three are required (a missing one would clear it); null means unknown.",
+    "properties": {
+      "body_part": {
+        "anyOf": [
+          {
+            "maxLength": 100,
+            "type": "string"
+          },
+          {
+            "type": "null"
+          }
+        ],
+        "title": "Body Part"
+      },
+      "note_date": {
+        "anyOf": [
+          {
+            "format": "date",
+            "type": "string"
+          },
+          {
+            "type": "null"
+          }
+        ],
+        "title": "Note Date"
+      },
+      "severity": {
+        "anyOf": [
+          {
+            "maximum": 10,
+            "minimum": 1,
+            "type": "integer"
+          },
+          {
+            "type": "null"
+          }
+        ],
+        "title": "Severity"
+      }
+    },
+    "required": [
+      "body_part",
+      "severity",
+      "note_date"
+    ],
+    "title": "NoteFieldsRequest",
+    "type": "object"
+  },
+  "NoteRequest": {
+    "additionalProperties": false,
+    "properties": {
+      "text": {
+        "maxLength": 20000,
+        "minLength": 1,
+        "pattern": "\\S",
+        "title": "Text",
+        "type": "string"
+      }
+    },
+    "required": [
+      "text"
+    ],
+    "title": "NoteRequest",
+    "type": "object"
   }
 }

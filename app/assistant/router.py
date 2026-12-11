@@ -28,7 +28,13 @@ from starlette.concurrency import run_in_threadpool
 
 from app.ask_notes.answer import Citation
 from app.ask_notes.router import reject_nul
-from app.assistant.agent import AgentResult, Event, run_agent, still_waiting
+from app.assistant.agent import (
+    AgentResult,
+    Event,
+    confirm_card,
+    run_agent,
+    still_waiting,
+)
 from app.assistant.chat import LEFT_PENDING, NOT_RUN, NOT_SAVED, recall
 from app.assistant.conversations import Conversation, Conversations, Proposal
 from app.assistant.hybrid import run_hybrid
@@ -153,7 +159,7 @@ def done_event(result: AgentResult, seconds: float) -> Event:
         "model_calls": result.model_calls,
         "seconds": round(seconds, 3),
         "pending": None if pending is None else {"key": pending.key, "tool": pending.tool,
-                                                 "arguments": pending.arguments},
+                                                 "arguments": pending.arguments, "card": confirm_card(pending)},
         "citations": [citation.model_dump() for citation in result.citations] if answered else [],
     }
 

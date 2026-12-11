@@ -1,4 +1,4 @@
-import { Note } from "./schemas.js";
+import { IngestResult, Note, type NoteFieldsRequest, type NoteRequest } from "./schemas.js";
 
 const PYTHON_URL = process.env.PYTHON_URL ?? "http://localhost:8000";
 
@@ -6,6 +6,9 @@ const PYTHON_URL = process.env.PYTHON_URL ?? "http://localhost:8000";
 export interface AskNotesClient {
   // One full note, or null if it doesn't exist.
   note(id: number): Promise<Note | null>;
+  // Project 4.1, Journal: save a note (the model extracts its fields), and correct those fields.
+  save(request: NoteRequest): Promise<IngestResult>;
+  fixFields(id: number, fields: NoteFieldsRequest): Promise<Note | null>; // null: not this user's note
 }
 
 // Server-Sent Events: each event is "data: {json}" followed by an empty line. Used by the assistant.
@@ -32,5 +35,24 @@ export const askNotesClient: AskNotesClient = {
     if (response.status === 404) return null;
     if (!response.ok) throw new Error(`Python service answered ${response.status} on /notes/${id}`);
     return Note.parse(await response.json()); // check Python's answer too
+  },
+  async save(request) {
+    const response = await fetch(`${PYTHON_URL}/notes`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(request),
+    });
+    if (!response.ok) throw new Error(`Python service answered ${response.status} on /notes`);
+    return IngestResult.parse(await response.json());
+  },
+  async fixFields(id, fields) {
+    const response = await fetch(`${PYTHON_URL}/notes/${id}/fields`, {
+      method: "PUT",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(fields),
+    });
+    if (response.status === 404) return null;
+    if (!response.ok) throw new Error(`Python service answered ${response.status} on /notes/${id}/fields`);
+    return Note.parse(await response.json());
   },
 };

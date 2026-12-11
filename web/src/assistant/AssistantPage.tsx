@@ -7,6 +7,8 @@ import {
   streamTrace,
   type CheckEvent,
   type Citation,
+  type ConfirmCard,
+  type ConfirmResult,
   type DoneEvent,
   type ModelCallEvent,
   type RouteEvent,
@@ -23,6 +25,7 @@ type Turn = {
   done: DoneEvent | null;
   error: string;
   decision: string; // what Confirm or Cancel answered
+  outcome: ConfirmResult["outcome"] | null; // how it ended, for the card's colour and label
   deciding: boolean; // a Confirm or Cancel is on its way: the buttons are disabled
   decided: boolean; // saved, cancelled or left pending: no more buttons
 };
@@ -56,6 +59,9 @@ function working(steps: Step[]): string {
 
 type Opened = { turn: number; note: Note; citation: Citation };
 
+// Stops where asking again can help: the run gave no usable answer.
+const RETRYABLE: DoneEvent["stop_reason"][] = ["max_steps", "time_budget", "empty_reply", "failed_check"];
+
 // Project 4: chat with the agent. Project 4.1: the answer comes first, with clickable quotes;
 // the steps it took are behind "Show steps" (a developer view).
 export default function AssistantPage() {
@@ -64,6 +70,7 @@ export default function AssistantPage() {
   const [turns, setTurns] = useState<Turn[]>([]);
   const [running, setRunning] = useState(false);
   const [opened, setOpened] = useState<Opened | null>(null);
+  const [opening, setOpening] = useState<number | null>(null); // the turn whose quote is loading
   const controller = useRef<AbortController | null>(null);
   const lookup = useRef(0); // number of the latest citation click: older lookups are ignored
 
@@ -71,16 +78,20 @@ export default function AssistantPage() {
 
   async function openCitation(turn: number, citation: Citation) {
     const thisLookup = ++lookup.current;
+    setOpening(turn);
     try {
       const note = await fetchNote(citation.note_id);
       if (thisLookup === lookup.current) setOpened({ turn, note, citation }); // still the latest click
     } catch {
-      if (thisLookup === lookup.current) update(turn, { error: "Could not load that note." });
+      if (thisLookup === lookup.current) update(turn, { error: "Could not load that note. Is the AI service running?" });
+    } finally {
+      if (thisLookup === lookup.current) setOpening(null);
     }
   }
 
   function closeNote() {
     lookup.current += 1; // a lookup still loading must not reopen it
+    setOpening(null);
     setOpened(null);
   }
 
@@ -102,7 +113,7 @@ export default function AssistantPage() {
     controller.current = current;
     setTurns((all) => [
       ...all,
-      { question: text, steps: [], done: null, error: "", decision: "", deciding: false, decided: false },
+      { question: text, steps: [], done: null, error: "", decision: "", outcome: null, deciding: false, decided: false },
     ]);
     setQuestion("");
     setRunning(true);
@@ -132,13 +143,13 @@ export default function AssistantPage() {
   }
 
   async function decide(index: number, key: string, decision: "confirm" | "cancel") {
-    update(index, { deciding: true, error: "" }); // disabled at once: a double click sends nothing twice
+    update(index, { deciding: true, decision: "", outcome: null }); // disabled at once: a double click sends nothing twice
     try {
       const result = await decideWrite(conversationId, key, decision);
-      update(index, { decision: result.message, decided: result.outcome !== "still_running" });
+      update(index, { decision: result.message, outcome: result.outcome, decided: result.outcome !== "still_running" });
     } catch (error) {
       // Nothing was saved and the server kept the key: Confirm again retries it, never twice.
-      update(index, { error: error instanceof Error ? error.message : "Saving failed. Try again." });
+      update(index, { decision: error instanceof Error ? error.message : "Saving failed. Try again.", outcome: "refused" });
     } finally {
       update(index, { deciding: false });
     }
@@ -167,9 +178,17 @@ export default function AssistantPage() {
 
           {turn.done && (
             <div className="answer">
-              <p>{turn.done.answer}</p>
+              {/* A proposed write shows the card instead: the same words, written by our code. */}
+              {!turn.done.pending && <p>{turn.done.answer}</p>}
               {turn.done.stop_reason !== "answered" && turn.done.stop_reason !== "needs_confirmation" && (
-                <p className="stopped">{STOP_LABELS[turn.done.stop_reason]}</p>
+                <p className="stopped">
+                  {STOP_LABELS[turn.done.stop_reason]}
+                  {RETRYABLE.includes(turn.done.stop_reason) && (
+                    <button type="button" className="secondary retry" disabled={running} onClick={() => void ask(turn.question)}>
+                      Ask again
+                    </button>
+                  )}
+                </p>
               )}
               {turn.done.citations.length > 0 && (
                 <ol className="sources" aria-label="Quotes from your notes">
@@ -182,26 +201,13 @@ export default function AssistantPage() {
                   ))}
                 </ol>
               )}
-              {turn.done.pending && !turn.decided && (
-                <div className="confirm-row">
-                  <button
-                    type="button"
-                    disabled={turn.deciding}
-                    onClick={() => void decide(index, turn.done!.pending!.key, "confirm")}
-                  >
-                    Confirm
-                  </button>
-                  <button
-                    type="button"
-                    className="secondary"
-                    disabled={turn.deciding}
-                    onClick={() => void decide(index, turn.done!.pending!.key, "cancel")}
-                  >
-                    Cancel
-                  </button>
-                </div>
+              {turn.done.pending && (
+                <ConfirmCardView
+                  card={turn.done.pending.card}
+                  turn={turn}
+                  onDecide={(decision) => void decide(index, turn.done!.pending!.key, decision)}
+                />
               )}
-              {turn.decision && <p className="decision">{turn.decision}</p>}
             </div>
           )}
 
@@ -221,7 +227,19 @@ export default function AssistantPage() {
             </section>
           )}
 
-          {turn.error && <p className="error">{turn.error}</p>}
+          {opening === index && <p className="thinking">Opening the note…</p>}
+
+          {turn.error && (
+            <p className="error" role="alert">
+              {turn.error}{" "}
+              {!turn.done && (
+                <button type="button" className="secondary retry" disabled={running} onClick={() => void ask(turn.question)}>
+                  Try again
+                </button>
+              )}
+            </p>
+          )}
+
 
           {turn.steps.length > 0 && (
             <details className="steps">
@@ -256,6 +274,44 @@ export default function AssistantPage() {
         </button>
       </form>
     </main>
+  );
+}
+
+// How a decision ended, as a word too, so it is never colour alone.
+const RESULT: Record<ConfirmResult["outcome"], { label: string; tone: string }> = {
+  ran: { label: "Done", tone: "done" },
+  replayed: { label: "Done", tone: "done" },
+  still_running: { label: "Still saving", tone: "waiting" },
+  cancelled: { label: "Cancelled", tone: "cancelled" },
+  left_pending: { label: "May still save", tone: "waiting" }, // an earlier Confirm may still finish
+  refused: { label: "Failed", tone: "failed" },
+};
+
+// Project 4.1: the confirm card. Every word on it comes from our code: the title, the exact text with
+// hidden characters made visible, and the button. Nothing changes until the user presses it.
+function ConfirmCardView({ card, turn, onDecide }: { card: ConfirmCard; turn: Turn; onDecide: (decision: "confirm" | "cancel") => void }) {
+  const result = turn.outcome ? RESULT[turn.outcome] : null;
+  return (
+    <section className={`confirm-card${result ? ` tone-${result.tone}` : ""}`} aria-label={card.title}>
+      <h3>{card.title}</h3>
+      <p className="confirm-text">{card.text}</p>
+      <p className="confirm-note">Written by the app, not the AI. Nothing changes until you press {card.action}.</p>
+      {!turn.decided && (
+        <div className="confirm-row">
+          <button type="button" disabled={turn.deciding} onClick={() => onDecide("confirm")}>
+            {turn.deciding ? "Working…" : card.action}
+          </button>
+          <button type="button" className="secondary" disabled={turn.deciding} onClick={() => onDecide("cancel")}>
+            Cancel
+          </button>
+        </div>
+      )}
+      {result && turn.decision && (
+        <p className="decision" role="status">
+          <b>{result.label}:</b> {turn.decision}
+        </p>
+      )}
+    </section>
   );
 }
 

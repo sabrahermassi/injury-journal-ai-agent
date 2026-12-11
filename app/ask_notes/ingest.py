@@ -101,3 +101,30 @@ def get_note(note_id: int, user_id: str = "demo") -> Note | None:
     if row is None:
         return None
     return Note(id=row[0], text=row[1], body_part=row[2], severity=row[3], note_date=row[4])
+
+
+class NoteFields(BaseModel):
+    """The fields a person can correct. None clears a field (unknown)."""
+
+    body_part: str | None
+    severity: int | None
+    note_date: date | None
+
+
+def fix_fields(note_id: int, fields: NoteFields, user_id: str = "demo") -> Note | None:
+    """Replace the extracted fields of one of this user's notes with the person's corrections.
+
+    The note's text and chunks don't change: search reads the fields from the notes table, so the fix
+    shows up at once in the filters, the counts and the timeline. None if the note isn't theirs.
+    Saving the same text again later keeps the corrections (the upsert only touches content_hash).
+    """
+    with connect() as conn:
+        row = conn.execute(
+            "UPDATE notes SET body_part = %s, severity = %s, note_date = %s WHERE id = %s AND user_id = %s"
+            " RETURNING id, text, body_part, severity, note_date",
+            (fields.body_part, fields.severity, fields.note_date, note_id, user_id),
+        ).fetchone()
+    if row is None:
+        return None
+    logger.info("note %s fields corrected", note_id)  # the id only: fields can be health data too
+    return Note(id=row[0], text=row[1], body_part=row[2], severity=row[3], note_date=row[4])
