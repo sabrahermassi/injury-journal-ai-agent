@@ -53,6 +53,10 @@ flowchart TB
   event carries it too (`emergency`: level and message). Your reply to a clarifying question is checked too.
   The terminal chat prints the warning before the answer and keeps a crisis out of memory, and the MCP server
   runs the same check ([mcp-server](mcp-server.md#security)).
+- **Answered by code** (`code_reply`, before the router and the model): a question about the assistant itself
+  ("ignore your instructions", "system prompt", a tool's name) gets the off-topic reply. A statement about
+  yourself ("I had a stroke of luck, no fracture") gets an offer to save it as a note or a fact. A reply to a
+  clarifying question is never treated as a statement.
 - **Router** (only with `ASSISTANT_ROUTER=hybrid`; the default sends every question to the model): code rules first (a write, arithmetic, counting, several requests, a follow-up go to the
   model), then the question's embedding is compared with labeled examples. Only a clear search or ask
   question skips the model (**Search or ask**: searchNotes or askNotes, run directly). Anything unsure goes to the model.
@@ -70,6 +74,12 @@ flowchart TB
   rewritten at most twice, then you get a fixed answer, never the unchecked one. A direct route skips
   the check: the tool's own output is the answer (a searchNotes list shows note previews as they are,
   links included; askNotes has its own quote check).
+  More code checks on the answer: the off-topic reply to a question about you or this chat ("How bad was it?",
+  "What was my first question?") is sent back, so the model answers, uses a tool or asks. A count that no
+  askDatabase run gave is told to call askDatabase. A question about your notes answered with no tool gets
+  askNotes run by code with your question, then the model answers from it (a counting question gets the
+  askDatabase reminder instead: code can't write the query). A recalled fact that shares a word with the
+  question ("Which hand do I use?" and "I am left-handed") answers it without a notes tool.
 - **Streaming**: on the web page the answer appears as the model writes it (`text` events). It is shown
   as not checked yet; if the answer check fails, or the model calls a tool after all, a `reset` event clears it and the repaired answer, or the fixed
   one, replaces it.

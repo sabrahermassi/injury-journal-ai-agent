@@ -39,7 +39,16 @@ from collections.abc import Callable, Sequence
 from dataclasses import dataclass, field
 from typing import Any, Literal
 
-from app.assistant.agent import ASKS_TO_WRITE, TOOL_TIMEOUT_SECONDS, AgentResult, EventFn, ToolStep, run_agent, run_with_timeout
+from app.assistant.agent import (
+    ASKS_TO_WRITE,
+    TOOL_TIMEOUT_SECONDS,
+    AgentResult,
+    EventFn,
+    ToolStep,
+    code_reply,
+    run_agent,
+    run_with_timeout,
+)
 from app.assistant.database import known_body_parts
 from app.assistant.memory import for_memory
 from app.assistant.tools import ToolRegistry, default_registry
@@ -286,6 +295,9 @@ def run_hybrid(
     **agent_options: Any,
 ) -> HybridResult:
     """Answer directly when the router is sure, otherwise run the agent exactly as before."""
+    replied = code_reply(question)  # about the assistant itself, or a statement: code answers, before the router
+    if replied is not None:
+        return HybridResult(replied, Decision("agent", "answered by code"))
     router = router or default_router()
     registry = registry or default_registry()
     emit = on_event or (lambda event: None)

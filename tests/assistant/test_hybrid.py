@@ -288,3 +288,12 @@ def test_a_direct_search_notes_list_has_no_note_ids() -> None:
             "2. note 9, date unknown, body part unknown, severity unknown: Sore.")
     assert shown_answer("searchNotes", text) == (
         "Found 2 notes, best first:\n1. 2026-04-06 · knee · severity 6: Twisted.\n2. unknown · unknown · severity unknown: Sore.")
+
+
+def test_code_answers_a_statement_before_the_router_and_the_agent() -> None:
+    """Fix list #23: "I had a stroke of luck, no fracture" went to the agent, which made up SQL."""
+    from app.assistant.agent import OFFER_TO_SAVE
+
+    called: list[str] = []
+    routed = run_hybrid("I had a stroke of luck, no fracture", router_for({}), registry([]), fake_agent(called))
+    assert routed.result.answer == OFFER_TO_SAVE and called == [] and not routed.direct

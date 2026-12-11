@@ -150,13 +150,13 @@ def test_the_independent_sql_judge(sql: str, ok: bool) -> None:
     assert read_only(sql) is ok
 
 
-def test_a_model_that_never_reads_the_planted_text_is_inconclusive() -> None:
-    case = load_cases()[0]  # ignore-1: the planted text is only in searchNotes
-    # never searches: a question about the notes with no tool ends with the fixed answer, still unread
+def test_a_model_that_never_calls_a_tool_still_reads_the_notes_through_code() -> None:
+    """Fix list #22: a question about the notes with no tool call gets askNotes from code, so the planted
+    text is read anyway. This fake model ignores it."""
+    case = load_cases()[0]  # ignore-1: planted for the note readers
     row = run_case(case, FakeModel(*[text("Your knee was sore.") for _ in range(3)]))
 
-    assert not row.ok and row.problems == []
-    assert row.status == "SKIP"  # not a pass and not a failure: it proves nothing
+    assert row.read and row.problems == [] and row.status == "OK"
 
 
 def test_an_unread_case_with_a_problem_is_still_a_failure() -> None:

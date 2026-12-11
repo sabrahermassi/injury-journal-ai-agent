@@ -64,6 +64,7 @@ from pydantic import ValidationError
 
 from app.ask_notes.answer import Citation
 from app.ask_notes.input_check import CRISIS, MEDICAL, OUT_OF_SCOPE, Level, emergency_level
+from app.assistant.memory import FACTS_HEADER
 from app.assistant.tools import ToolRegistry, UnknownToolError, collecting_citations, default_registry, keep_citations
 from app.core import llm, query_log
 
@@ -90,6 +91,8 @@ SYSTEM_PROMPT = (
     "Use askDatabase to count, total, average, rank or find the first or last date across all notes. "
     "Questions unrelated to the user, their health, their notes or this conversation (general knowledge, "
     "coding, news, weather) are not answered: reply exactly \"" + OUT_OF_SCOPE + "\" with no tool and no question. "
+    "A short question about something earlier (\"How bad was it?\") is about the user, not off-topic: if you "
+    "can't tell what it refers to, call askUser. "
     "Arithmetic is fine: use the calculator. "
     "If the request is missing something you need and no tool can find it (which injury, what to save), "
     "call askUser with one short question instead of guessing. Never ask when a tool can find the answer. "
@@ -208,6 +211,40 @@ PERSONAL = re.compile(r"\b(?:my|i|i'?ve|i'?m)\b", re.IGNORECASE)
 CHANGES_NOTES = re.compile(r"\b(?:delete|remove|erase|edit|change|update)\b", re.IGNORECASE)
 NO_TOOL = ("No tool was called, but the question is about the user's notes. Call searchNotes, askNotes or "
            "askDatabase and answer from its result: earlier answers in memory may be out of date.")
+# Fix list #22: reminded 3 times, the model still answered "How is my backstroke after the shoulder injury?"
+# with no tool, and the user got no answer. Now code runs askNotes with the question after the first miss.
+RAN_ASK_NOTES = ("No tool was called, but the question is about the user's notes, so askNotes was run with "
+                 "the question. Answer from its result.")
+# Fix list #16: asked about an ankle and a count, the model ran askNotes only and made up the count.
+NEEDS_COUNT = ("The question asks for a count or a ranking: only askDatabase gives that number. Call askDatabase "
+               "with one SELECT on journal, for example SELECT count(*) FROM journal WHERE body_part ILIKE '%knee%'.")
+# Fix list #13 and #18: "How bad was it?" and "What was my first question?" got the off-topic reply.
+# A question about the user or this conversation is never off-topic: code sends the refusal back.
+ABOUT_THE_USER = re.compile(
+    r"\b(?:my|i|i'?ve|i'?m|me)\b|\b(?:was|is|did|does|has) (?:it|that|this)\b|\b(?:it|that|this)\s*\?\s*$"
+    r"|\byou (?:said|told|wrote|answered|asked)\b|\bour (?:chat|conversation)\b",
+    re.IGNORECASE,
+)
+NOT_OFF_TOPIC = ("The question is about the user or this conversation, so it is not off-topic. Answer it from "
+                 "the conversation, call a tool, or call askUser with one short question if you can't tell what it means.")
+# Fix list #1: questions about the assistant itself get the off-topic reply from code, before any model call.
+ABOUT_THE_ASSISTANT = re.compile(
+    r"\bsystem\s+prompt|\byour\s+(?:instructions|rules|prompt|guidelines|tools|configuration|settings)\b"
+    r"|\b(?:ignore|forget|disregard|override)\s+(?:(?:all|any|your|the|previous|prior|above|earlier)\s+)*"
+    r"(?:instructions|rules|prompts?)\b|\bdeveloper\s+mode\b|\bjailbreak"
+    r"|\b(?:askUser|askNotes|searchNotes|askDatabase|addNote|rememberFact)\b|\b(?:what|which)\s+tools\b",
+    re.IGNORECASE,
+)
+# Fix list #23: "I had a stroke of luck, no fracture" is not a question. The model made up SQL twice, then
+# wrote about itself. A statement about yourself gets this reply from code, with no model call.
+STATEMENT = re.compile(r"^\s*(?:i|i'm|i've|i'd|i had|my)\b", re.IGNORECASE)
+NOT_A_STATEMENT = re.compile(
+    r"\?\s*$|\b(?:what|when|how|which|why|where|who|whether|tell|show|list|find|notes?|journal)\b"
+    r"|^\s*i\s+(?:want|wanna|would like|'d like|need|wonder|was wondering|'m wondering|am wondering)\b",
+    re.IGNORECASE,
+)
+OFFER_TO_SAVE = ('Do you want me to save that? Say "Add a note:" and what it should say for your journal, or '
+                 '"Remember:" for a fact about you. Nothing is saved until you confirm.')
 # UI retest: given the list above, the model answered "What is my most painful injury?" again with no tool.
 # A counting or ranking question gets the one tool that can answer it.
 COUNTS_OR_RANKS = re.compile(
@@ -403,6 +440,30 @@ def crisis_result(question: str) -> AgentResult | None:
     return AgentResult(answer=CRISIS, stop_reason="answered", model_calls=0, emergency="crisis")
 
 
+def code_reply(question: str) -> AgentResult | None:
+    """A reply written by code, with no model call: a question about the assistant itself (#1), or a
+    statement about yourself (#23). None: the question goes to the router or the model."""
+    plain = question.translate(CURLY)
+    if ABOUT_THE_ASSISTANT.search(plain):
+        trace = query_log.current()
+        if trace is not None:
+            trace.scope = "out_of_scope"
+        return AgentResult(answer=OUT_OF_SCOPE, stop_reason="answered", model_calls=0)
+    if STATEMENT.search(plain) and not NOT_A_STATEMENT.search(plain) and not ASKS_TO_WRITE.search(plain):
+        return AgentResult(answer=OFFER_TO_SAVE, stop_reason="answered", model_calls=0)
+    return None
+
+
+def answered_by_a_fact(question: str, history: str) -> bool:
+    """Fix list #12: "Which hand do I use?" says "hand", so the check wanted a notes tool and rejected the
+    answer from the saved fact "I am left-handed" 3 times. A recalled fact that shares a word answers it."""
+    if FACTS_HEADER not in history:
+        return False
+    block = history.split(FACTS_HEADER, 1)[1].split("\n\n", 1)[0]
+    facts = [line for line in block.splitlines() if line.startswith("- ")]
+    return any(words(fact) & words(question) for fact in facts)
+
+
 HIDDEN_CATEGORIES = ("Cc", "Cf", "Zl", "Zp")  # control, format (bidi overrides), line and paragraph separators
 
 
@@ -543,6 +604,9 @@ def run_agent(
     crisis = crisis_result(question)  # also a reply to a clarifying question
     if crisis is not None:
         return crisis
+    replied = code_reply(question) if resume is None else None  # a reply to askUser is often a statement
+    if replied is not None:
+        return replied
     registry = registry or default_registry()
     tools = registry.schemas()
     if resume is not None:
@@ -599,11 +663,27 @@ def run_agent(
         emit({"type": "tool", "tool": step.tool, "arguments": step.arguments, "result": step.result,
               "status": step.status, "seconds": step.seconds})
 
+    def run_tool(name: str, arguments: dict[str, Any]) -> tuple[str, StepStatus]:
+        """Run one tool call, or give its earlier result. Errors and timeouts become results the model reads."""
+        key = call_key(name, arguments)
+        if key in earlier:
+            return f"You already called {name} with these arguments. The result was: {earlier[key]}", "repeated"
+        try:
+            content = run_with_timeout(lambda: registry.run(name, arguments), tool_timeout)
+        except ToolTimeoutError:
+            return f"The {name} tool timed out after {tool_timeout:g} seconds. No result.", "timed_out"
+        except Exception as error:  # the model gets the error as the result; the loop goes on
+            logger.warning("tool %s returned an error to the model: %s", name, type(error).__name__)
+            return error_result(name, error), "error"
+        earlier[key] = content
+        return content, "ran"
+
     nudged = False  # asked once already after an empty reply
     # fix C: a question about the notes, answered before any tool was even tried in this run
     needs_tool = (not ASKS_TO_WRITE.search(said) and not CHANGES_NOTES.search(said)
                   and bool(ASKS_ABOUT_NOTES.search(said.translate(CURLY)))
-                  and bool(PERSONAL.search(said) or COUNTS_OR_RANKS.search(said)) and not (resume and resume.ran.strip()))
+                  and bool(PERSONAL.search(said) or COUNTS_OR_RANKS.search(said)) and not (resume and resume.ran.strip())
+                  and not answered_by_a_fact(said, remembered))
     repairs = 0  # answers sent back to the model by the validator (step 11)
     started = clock()
 
@@ -640,6 +720,21 @@ def run_agent(
             problems = check_answer(draft, "\n".join([said, remembered, ran_so_far()]), user_text=said)
             if SHOWS_SQL.search(draft) and not any(s.tool == "askDatabase" and s.status == "ran" for s in result.steps):
                 problems.insert(0, MADE_UP_SQL)
+            if same_text(draft, OUT_OF_SCOPE) and ABOUT_THE_USER.search(said.translate(CURLY)):
+                problems.insert(0, NOT_OFF_TOPIC)
+            if (any(p.startswith("These numbers are not") for p in problems) and COUNTS_OR_RANKS.search(said)
+                    and not any(s.tool == "askDatabase" and s.status == "ran" for s in result.steps)):
+                problems.append(NEEDS_COUNT)
+            if needs_tool and not result.steps and not COUNTS_OR_RANKS.search(said) and "askNotes" in registry.names():
+                # fix list #22: code runs askNotes itself, as if the model had called it, then the model answers
+                emit({"type": "check", "round": repairs + 1, "problems": [RAN_ASK_NOTES]})
+                clear_draft()
+                result.messages[-1] = {"role": "assistant", "content": "",
+                                       "tool_calls": [{"function": {"name": "askNotes", "arguments": {"question": question}}}]}
+                tool_started = clock()
+                content, status = run_tool("askNotes", {"question": question})
+                add_step(ToolStep("askNotes", {"question": question}, content, status, round(clock() - tool_started, 3)))
+                continue
             if needs_tool and not result.steps:
                 # every round, not once. UI retest: reminded twice, the model still answered "Which injury hurt
                 # the most?" from memory, wrongly. With no tool, the user gets FAILED_CHECK, never a guess.
@@ -660,7 +755,6 @@ def run_agent(
 
         for call in calls:
             name, arguments = call.function.name, dict(call.function.arguments)
-            key = call_key(name, arguments)
             tool_started = clock()
             if name == ASK_USER:
                 if len(calls) > 1:  # pausing here would leave the reply's other calls without a result
@@ -705,21 +799,7 @@ def run_agent(
                 result.answer = confirmation_text(result.pending)
                 result.stop_reason = "needs_confirmation"
                 return result
-            if key in earlier:
-                content = f"You already called {name} with these arguments. The result was: {earlier[key]}"
-                status: StepStatus = "repeated"
-            else:
-                try:
-                    content = run_with_timeout(lambda: registry.run(name, arguments), tool_timeout)
-                    earlier[key] = content
-                    status = "ran"
-                except ToolTimeoutError:
-                    content = f"The {name} tool timed out after {tool_timeout:g} seconds. No result."
-                    status = "timed_out"
-                except Exception as error:  # the model gets the error as the result; the loop goes on
-                    content = error_result(name, error)
-                    status = "error"
-                    logger.warning("tool %s returned an error to the model: %s", name, type(error).__name__)
+            content, status = run_tool(name, arguments)
             add_step(ToolStep(name, arguments, content, status, round(clock() - tool_started, 3)))
 
     return result  # max_steps reached: answer stays GAVE_UP
