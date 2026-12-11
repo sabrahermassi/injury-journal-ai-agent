@@ -28,6 +28,15 @@ export type ConfirmResult = z.infer<typeof ConfirmResult>;
 const seconds = z.number().min(0);
 const args = z.record(z.string(), z.unknown());
 
+// A quote askNotes checked word for word, and where it is in its note, so the page can highlight it.
+const Citation = z.object({
+  note_id: z.number().int().min(1),
+  chunk_id: z.number().int().min(1),
+  start: z.number().int().min(0),
+  end: z.number().int().min(0),
+  quote: z.string(),
+});
+
 // One event of the agent's trace. Anything else from Python is rejected.
 export const AssistantEvent = z.discriminatedUnion("type", [
   z.object({ type: z.literal("model_call"), n: z.number().int().min(1), seconds, tools: z.array(z.string()) }),
@@ -63,6 +72,7 @@ export const AssistantEvent = z.discriminatedUnion("type", [
     model_calls: z.number().int().min(0),
     seconds,
     pending: z.object({ key: id, tool: z.string(), arguments: args }).nullable(),
+    citations: z.array(Citation),
   }),
   z.object({ type: z.literal("error"), message: z.string() }),
 ]);

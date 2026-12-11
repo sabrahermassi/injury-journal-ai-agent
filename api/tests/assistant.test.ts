@@ -14,7 +14,7 @@ const STEPS = [
   { type: "tool", tool: "calculator", arguments: { a: 17, op: "*", b: 4 }, result: "68", status: "ran", seconds: 0.002 },
   { type: "model_call", n: 2, seconds: 0.7, tools: [] },
   { type: "check", round: 1, problems: [] },
-  { type: "done", answer: "17 times 4 is 68.", stop_reason: "answered", model_calls: 2, seconds: 4.1, pending: null },
+  { type: "done", answer: "17 times 4 is 68.", stop_reason: "answered", model_calls: 2, seconds: 4.1, pending: null, citations: [] },
 ];
 
 type Fake = AssistantClient & { asked: AssistantRequest[]; confirmed: ConfirmRequest[] };
@@ -57,6 +57,21 @@ describe("Assistant API", () => {
     expect(python.asked).toEqual([{ conversation_id: CONVERSATION, question: "What is 17 times 4?" }]);
   });
 
+  it("passes the answer's citations through, and rejects a broken one", async () => {
+    const citation = { note_id: 70, chunk_id: 7, start: 10, end: 40, quote: "no X-ray was needed" };
+    const done = { ...STEPS[4], citations: [citation] };
+    const good = await request(app(fakePython([done])))
+      .post("/api/assistant/stream")
+      .send({ conversation_id: CONVERSATION, question: "X-ray?" });
+    expect(eventsIn(good.text)).toEqual([done]);
+
+    const broken = { ...STEPS[4], citations: [{ ...citation, quote: undefined }] };
+    const bad = await request(app(fakePython([broken])))
+      .post("/api/assistant/stream")
+      .send({ conversation_id: CONVERSATION, question: "X-ray?" });
+    expect(eventsIn(bad.text)).toEqual([{ type: "error", message: "The AI service sent something unexpected." }]);
+  });
+
   it("passes a proposed write through with its key", async () => {
     const done = {
       type: "done",
@@ -65,6 +80,7 @@ describe("Assistant API", () => {
       model_calls: 1,
       seconds: 0.6,
       pending: { key: KEY, tool: "addNote", arguments: { text: "Knee sore." } },
+      citations: [],
     };
     const response = await request(app(fakePython([STEPS[0], done])))
       .post("/api/assistant/stream")
@@ -81,6 +97,7 @@ describe("Assistant API", () => {
       model_calls: 3,
       seconds: 2.1,
       pending: null,
+      citations: [],
     };
     const response = await request(app(fakePython([check, done])))
       .post("/api/assistant/stream")
@@ -97,7 +114,7 @@ describe("Assistant API", () => {
 
   it("passes the router's route through, and rejects an unknown route (step 14)", async () => {
     const route = { type: "route", route: "searchNotes", reason: "searchNotes 0.91", seconds: 0.02 };
-    const done = { type: "done", answer: "Found 1 notes", stop_reason: "answered", model_calls: 0, seconds: 0.2, pending: null };
+    const done = { type: "done", answer: "Found 1 notes", stop_reason: "answered", model_calls: 0, seconds: 0.2, pending: null, citations: [] };
     const response = await request(app(fakePython([route, done])))
       .post("/api/assistant/stream")
       .send({ conversation_id: CONVERSATION, question: "Show my knee notes" });

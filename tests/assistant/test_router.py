@@ -10,8 +10,10 @@ from fastapi.testclient import TestClient
 
 from app.api import app
 from app.assistant import router as assistant_router
-from app.assistant.agent import AgentResult, EventFn, PausedRun, PendingWrite, ToolStep
+from app.assistant.agent import AgentResult, EventFn, PausedRun, PendingWrite, ToolStep, run_with_timeout
+from app.ask_notes.answer import AskResult, Citation
 from app.assistant import chat as chat_module
+from app.assistant import tools
 from app.assistant.chat import LEFT_PENDING, NOT_SAVED
 from app.assistant.memory import CANCELLED
 from app.assistant.conversations import Conversations
@@ -443,3 +445,50 @@ def test_confirm_writes_no_row(monkeypatch: pytest.MonkeyPatch,
     saved_traces.clear()
     decide(conversation_id, key)
     assert saved_traces == []
+
+
+KNEE = Citation(note_id=70, chunk_id=7, start=10, end=40, quote="no X-ray was needed")
+SHIN = Citation(note_id=71, chunk_id=9, start=0, end=12, quote="shin splints")
+
+
+def agent_using_ask_notes(stop_reason: str) -> Any:
+    """Calls the real askNotes tool twice in its worker thread, like the agent does. ask() is faked."""
+    def agent(question: str, *, history: Sequence[Mapping[str, Any]], on_event: EventFn,
+              resume: PausedRun | None = None) -> AgentResult:
+        for _ in range(2):  # the same passage twice: shown once
+            run_with_timeout(lambda: tools.ask_notes(tools.AskNotesArgs(question=question)), 5)
+        return AgentResult("No X-ray was needed.", stop_reason, 2)  # type: ignore[arg-type]
+    return agent
+
+
+@pytest.fixture
+def checked_quotes(monkeypatch: pytest.MonkeyPatch) -> None:
+    result = AskResult(answer="No X-ray.", citations=[KNEE, SHIN], refused=False)
+    monkeypatch.setattr(tools, "ask", lambda question, model: result)
+    monkeypatch.setenv("EMBED_MODEL", "nomic-embed-text")
+
+
+def test_the_answer_comes_with_the_quotes_ask_notes_checked(checked_quotes: None,
+                                                           monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setattr(assistant_router, "run_agent", agent_using_ask_notes("answered"))
+    done = ask("Did I need an X-ray?", str(uuid.uuid4()))[-1]
+    assert done["citations"] == [KNEE.model_dump(), SHIN.model_dump()]
+
+
+@pytest.mark.parametrize("stop_reason", ["failed_check", "max_steps", "needs_confirmation"])
+def test_no_citations_without_a_real_answer(stop_reason: str, checked_quotes: None,
+                                            monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setattr(assistant_router, "run_agent", agent_using_ask_notes(stop_reason))
+    assert ask("Did I need an X-ray?", str(uuid.uuid4()))[-1]["citations"] == []
+
+
+def test_each_question_has_its_own_citations(checked_quotes: None, monkeypatch: pytest.MonkeyPatch) -> None:
+    conversation_id = str(uuid.uuid4())
+    monkeypatch.setattr(assistant_router, "run_agent", agent_using_ask_notes("answered"))
+    ask("Did I need an X-ray?", conversation_id)
+    use(monkeypatch, FakeAgent())  # no askNotes this time
+    assert ask("40 + 2", conversation_id)[-1]["citations"] == []
+
+
+def test_ask_notes_outside_a_run_still_works(checked_quotes: None) -> None:
+    assert tools.ask_notes(tools.AskNotesArgs(question="X-ray?")).startswith("Answer: No X-ray.")

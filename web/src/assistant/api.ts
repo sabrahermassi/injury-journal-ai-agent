@@ -1,4 +1,5 @@
 // Project 4 step 8: the shapes the TS API sends back, and the two calls the Assistant page makes.
+// Project 4.1: the answer comes with the quotes it rests on (citations).
 
 export type ModelCallEvent = { type: "model_call"; n: number; seconds: number; tools: string[] };
 
@@ -19,6 +20,9 @@ export type CheckEvent = { type: "check"; round: number; problems: string[] };
 
 export type Pending = { key: string; tool: string; arguments: Record<string, unknown> };
 
+// A quote askNotes checked word for word: start and end say where it is in the note's text.
+export type Citation = { note_id: number; chunk_id: number; start: number; end: number; quote: string };
+
 export type StopReason =
   | "answered"
   | "max_steps"
@@ -35,6 +39,7 @@ export type DoneEvent = {
   model_calls: number;
   seconds: number;
   pending: Pending | null;
+  citations: Citation[]; // empty unless the run answered
 };
 
 export type TraceEvent = ModelCallEvent | ToolEvent | CheckEvent | RouteEvent | DoneEvent | { type: "error"; message: string };

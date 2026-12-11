@@ -57,6 +57,7 @@ from urllib.parse import urlsplit
 from ollama import Message
 from pydantic import ValidationError
 
+from app.ask_notes.answer import Citation
 from app.assistant.tools import ToolRegistry, UnknownToolError, default_registry
 from app.core import llm
 
@@ -344,6 +345,7 @@ class AgentResult:
     messages: list[dict[str, Any]] = field(default_factory=list)  # every message, as sent and received
     pending: PendingWrite | None = None  # set when stop_reason is "needs_confirmation"
     paused: PausedRun | None = None  # set when stop_reason is "needs_clarification"
+    citations: list[Citation] = field(default_factory=list)  # checked quotes askNotes found (set by the router)
 
 
 HIDDEN_CATEGORIES = ("Cc", "Cf", "Zl", "Zp")  # control, format (bidi overrides), line and paragraph separators

@@ -19,10 +19,16 @@
 | ------------ | ------------------------------------------------------------------------------------------------ |
 | `model_call` | `{"n": 1, "seconds": 3.46, "tools": ["calculator"]}`: LLM call 1 took 3.46 s and picked calculator |
 | `tool`       | `{"tool": "calculator", "arguments": {"a": 17, "b": 4}, "result": "Error: … op: Field required", "status": "error"}` |
-| `done`       | `{"answer": "…", "stop_reason": "answered", "model_calls": 2, "seconds": 4.25, "pending": null}` |
+| `done`       | `{"answer": "…", "stop_reason": "answered", "model_calls": 2, "seconds": 4.25, "pending": null, "citations": […]}` |
 | `error`      | `{"message": "The language model is not responding. Is Ollama running?"}`                        |
 
 4. The TS API checks every event against its schema before passing it on; anything unexpected becomes an `error` event.
+
+**Since Project 4.1** the page shows the answer first and hides the steps behind **Show steps** (a developer
+view). `done.citations` lists the quotes askNotes checked word for word during the run (`note_id`, `start`,
+`end`, `quote`), each once, and only when the run answered. Clicking a quote opens its note from
+`GET /api/notes/:id` with the quoted words highlighted. The quotes hold note text, so they go to the user's
+own page, never to the logs.
 
 ## Memory and saves stay on the server
 
