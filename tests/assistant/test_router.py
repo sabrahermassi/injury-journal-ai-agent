@@ -13,6 +13,7 @@ from app.api import app
 from app.assistant import router as assistant_router
 from app.assistant.agent import AgentResult, EventFn, PausedRun, PendingWrite, ToolStep, run_with_timeout
 from app.ask_notes.answer import AskResult, Citation
+from app.ask_notes.input_check import URGENT
 from app.assistant import chat as chat_module
 from app.assistant import tools
 from app.assistant.chat import LEFT_PENDING, NOT_SAVED
@@ -340,6 +341,18 @@ def test_the_agent_alone_by_default(monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setattr(assistant_router, "run_hybrid", lambda *args, **kwargs: pytest.fail("router not enabled"))
     use(monkeypatch, FakeAgent())
     assert [event["type"] for event in ask("40 + 2", str(uuid.uuid4()))] == ["model_call", "tool", "done"]
+
+
+def test_a_possible_emergency_skips_the_router_and_the_agent(monkeypatch: pytest.MonkeyPatch,
+                                                             saved_traces: list[query_log.QueryTrace]) -> None:
+    monkeypatch.setenv("ASSISTANT_ROUTER", "hybrid")
+    monkeypatch.setattr(assistant_router, "run_hybrid", lambda *args, **kwargs: pytest.fail("router ran"))
+    use(monkeypatch, FakeAgent(fail=AssertionError("agent ran")))
+    events = ask("My calf is swollen and I'm short of breath", str(uuid.uuid4()))
+    assert [event["type"] for event in events] == ["done"]
+    assert events[0]["answer"] == URGENT and events[0]["model_calls"] == 0
+    trace = only_trace(saved_traces)
+    assert trace.scope == "urgent" and trace.outcome == "answered"
 
 
 def test_hybrid_setting_puts_the_router_first(monkeypatch: pytest.MonkeyPatch) -> None:

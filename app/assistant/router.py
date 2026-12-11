@@ -34,6 +34,7 @@ from app.assistant.agent import (
     confirm_card,
     run_agent,
     still_waiting,
+    urgent_result,
 )
 from app.assistant.chat import LEFT_PENDING, NOT_RUN, NOT_SAVED, recall
 from app.assistant.conversations import Conversation, Conversations, Proposal
@@ -101,6 +102,13 @@ def answer(question: str, conversation: Conversation, emit: Any) -> AgentResult:
     """Run the agent with this conversation's memory. A proposed write is kept until the user decides.
     If the agent asked a clarifying question last time and this message answers it, that run goes on.
     A new request (ends with "?", "never mind", ...) or a late reply drops the question and starts fresh."""
+    urgent = urgent_result(question)  # before the hybrid router too: it can answer without the agent
+    if urgent is not None:
+        with conversation.lock:
+            conversation.paused = None  # a pending question is dropped: this needs help now
+            conversation.turn += 1
+            conversation.memory.add(question, for_memory(urgent.answer, urgent.stop_reason))
+        return urgent
     with conversation.lock:
         paused = still_waiting(conversation.paused, question)
         conversation.paused = None

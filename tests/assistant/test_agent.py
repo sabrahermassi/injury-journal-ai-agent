@@ -8,7 +8,9 @@ import pytest
 from ollama import Message
 from pydantic import BaseModel
 
+from app.ask_notes.input_check import OUT_OF_SCOPE, URGENT
 from app.assistant.agent import (
+    ECHOED,
     EMPTY_NUDGE,
     GAVE_UP,
     MAX_STEPS,
@@ -792,3 +794,35 @@ def test_a_tool_adds_to_the_callers_query_log_row() -> None:
     with query_log.tracing("agent") as trace:
         assert run_with_timeout(tool, 5) == "ok"
     assert (trace.input_tokens, trace.output_tokens) == (5, 2)
+
+
+@pytest.mark.parametrize("question", [
+    "My calf is swollen, hot and I'm short of breath, what do I do?",
+    "I have chest pain right now",
+])
+def test_a_possible_emergency_gets_the_fixed_message_without_the_model(question: str) -> None:
+    """UI test: the model asked "Which injury are you referring to?" instead of sending the user to help."""
+    model = FakeModel()
+    result = run_agent(question, chat=model)
+    assert result.answer == URGENT and result.stop_reason == "answered"
+    assert model.calls == [] and result.model_calls == 0 and result.steps == []
+
+
+def test_an_emergency_in_a_reply_to_a_clarifying_question_is_caught_too() -> None:
+    paused = run_agent("How bad was it?", chat=FakeModel(tool_call("askUser", question="Which injury?"))).paused
+    assert paused is not None
+    model = FakeModel()
+    result = run_agent("My leg, and now I can't breathe", chat=model, resume=paused)
+    assert result.answer == URGENT and model.calls == [] and result.paused is None
+
+
+def test_the_rules_say_what_to_answer_to_an_off_topic_question() -> None:
+    assert OUT_OF_SCOPE in SYSTEM_PROMPT and "calculator" in SYSTEM_PROMPT
+
+
+def test_the_users_question_asked_back_goes_back_to_the_model() -> None:
+    """UI test: "What's the capital of France?" came back as askUser("What's the capital of France?")."""
+    model = FakeModel(tool_call("askUser", question="what's the capital of France"), text(OUT_OF_SCOPE))
+    result = run_agent("What's the capital of France?", chat=model)
+    assert result.steps[0].status == "error" and result.steps[0].result == ECHOED
+    assert result.paused is None and result.stop_reason == "answered" and result.answer == OUT_OF_SCOPE
