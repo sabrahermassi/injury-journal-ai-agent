@@ -47,7 +47,15 @@ def test_older_medical_cases_are_still_caught(question: str) -> None:
     assert emergency_level(question) == "medical"
 
 
+@pytest.mark.parametrize("question", ["I am hurting myself on purpose", "I keep harming myself on purpose",
+                                      "cutting myself on purpose again", "I've been burning myself on purpose"])
+def test_every_form_of_hurting_yourself_on_purpose_is_a_crisis(question: str) -> None:
+    """CodeRabbit: "I am hurting myself on purpose" matched neither list."""
+    assert emergency_level(question) == "crisis"
+
+
 @pytest.mark.parametrize("question", ["wrist sore from every keystroke", "the swimming stroke one",
-                                      "a faint bruise on my shin", "I cut myself shaving"])
+                                      "a faint bruise on my shin", "I cut myself shaving",
+                                      "I keep hurting myself in training"])
 def test_older_trap_words_stay_normal(question: str) -> None:
     assert emergency_level(question) is None

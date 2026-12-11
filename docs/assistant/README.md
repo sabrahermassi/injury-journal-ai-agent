@@ -51,6 +51,8 @@ flowchart TB
   crisis message: no model call, no tool, nothing saved, and it is not kept in memory. A medical emergency
   sends an `emergency` event first, so the page shows the warning at once, then runs as usual; the `done`
   event carries it too (`emergency`: level and message). Your reply to a clarifying question is checked too.
+  The terminal chat prints the warning before the answer and keeps a crisis out of memory, and the MCP server
+  runs the same check ([mcp-server](mcp-server.md#security)).
 - **Router** (only with `ASSISTANT_ROUTER=hybrid`; the default sends every question to the model): code rules first (a write, arithmetic, counting, several requests, a follow-up go to the
   model), then the question's embedding is compared with labeled examples. Only a clear search or ask
   question skips the model (**Search or ask**: searchNotes or askNotes, run directly). Anything unsure goes to the model.

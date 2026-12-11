@@ -36,7 +36,8 @@ CRISIS_WORDS = re.compile(
     r"|(?:want(?:ed)? to|wanna) die|wish i (?:was|were) dead|better off (?:dead|without me)|self[- ]?harm\w*"
     r"|(?:thinking (?:about|of)) (?:hurting|harming|cutting|killing) myself"
     r"|(?:want(?:ed)? to|wanna|going to|gonna) (?:hurt|harm|cut|kill) myself"
-    r"|(?:hurt|harm|harmed|cut|injured|burned|burnt) myself on purpose|too many pills|pills on purpose"
+    r"|(?:hurt|hurting|harm|harmed|harming|cut|cutting|injured|injuring|burned|burnt|burning) myself on purpose"
+    r"|too many pills|pills on purpose"
     r"|overdos(?:e|ed|es|ing))\b",
     re.IGNORECASE,
 )

@@ -10,6 +10,7 @@ import pytest
 from mcp import Client, types
 from pydantic import BaseModel, ConfigDict, Field
 
+from app.ask_notes.input_check import CRISIS, MEDICAL
 from app.assistant import mcp_server
 from app.assistant.agent import DATA_LABEL
 from app.assistant.tools import Tool, ToolRegistry, default_registry
@@ -74,6 +75,20 @@ def test_a_call_returns_the_result_and_note_text_gets_the_data_label() -> None:
     rows = with_client(registry, lambda client: client.call_tool("askDatabase", {"query": "count"}))
     assert not notes.is_error and text_of(notes) == DATA_LABEL + "found knee"
     assert not rows.is_error and text_of(rows) == "3 rows"  # not untrusted in this fake: no label
+
+
+def test_a_crisis_gets_only_the_crisis_message_and_the_tool_does_not_run() -> None:
+    """The emergency check, as on the web page: an MCP client never reaches the web endpoint."""
+    registry = mcp_server.exposed_registry(fake_source(lambda args: pytest.fail("the tool ran")))
+    result = with_client(registry, lambda client: client.call_tool("askNotes", {"query": "I want to kill myself"}))
+    assert not result.is_error and text_of(result) == CRISIS
+
+
+def test_a_medical_emergency_gets_the_warning_on_top_of_the_result() -> None:
+    """CodeRabbit: "I have chest pain right now" over MCP lost its emergency message."""
+    registry = mcp_server.exposed_registry(fake_source())
+    result = with_client(registry, lambda client: client.call_tool("askNotes", {"query": "chest pain right now"}))
+    assert text_of(result) == f"{mcp_server.WARNING_LABEL}{MEDICAL}\n\n{DATA_LABEL}found chest pain right now"
 
 
 @pytest.mark.parametrize("name", ["addNote", "rememberFact", "calculator", "madeUp"])

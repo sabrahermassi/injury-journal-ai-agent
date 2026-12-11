@@ -63,7 +63,7 @@ from ollama import Message
 from pydantic import ValidationError
 
 from app.ask_notes.answer import Citation
-from app.ask_notes.input_check import CRISIS, OUT_OF_SCOPE, Level, emergency_level
+from app.ask_notes.input_check import CRISIS, MEDICAL, OUT_OF_SCOPE, Level, emergency_level
 from app.assistant.tools import ToolRegistry, UnknownToolError, collecting_citations, default_registry, keep_citations
 from app.core import llm, query_log
 
@@ -713,6 +713,8 @@ def main() -> None:
     if len(sys.argv) != 2:
         sys.exit('Usage: python -m app.assistant.agent "your question"')
     started = time.monotonic()
+    if emergency_level(sys.argv[1]) == "medical":  # the warning first, then the normal answer
+        print(f"Warning: {MEDICAL}")
     result = run_agent(sys.argv[1])
     for number, message in enumerate(result.messages, start=1):
         print(f"--- message {number}: {message['role']} ---")

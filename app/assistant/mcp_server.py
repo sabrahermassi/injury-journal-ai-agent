@@ -17,6 +17,8 @@ Safety, on purpose:
   client's setting: Claude Desktop in Auto mode runs read-only tools without asking. That is safe
   because the query is one checked SELECT, run as the read-only database user: it cannot change data.
 - Note text comes back with the step 12 data label: an outside assistant can be prompt injected too.
+- The emergency check runs on the call's question or query, as on the web page: a crisis gets only the
+  crisis message and the tool does not run; a medical emergency gets the warning on top of the result.
 - stdio only: the client starts this as a local program, so nothing on the network can reach it.
 - The user is "demo", from the tools' defaults; tools never take a user id as an argument. The
   production version (Project 4.1) gets the user from an OAuth token and serves over HTTPS.
@@ -34,6 +36,7 @@ from mcp import types
 from mcp.server import Server, ServerRequestContext
 from mcp.server.stdio import stdio_server
 
+from app.ask_notes.input_check import CRISIS, MEDICAL, emergency_level
 from app.assistant.agent import DATA_LABEL, TOOL_TIMEOUT_SECONDS, error_result
 from app.assistant.tools import ToolRegistry, default_registry
 
@@ -80,6 +83,15 @@ def text_result(text: str, is_error: bool = False) -> types.CallToolResult:
     return types.CallToolResult(content=[types.TextContent(type="text", text=text)], is_error=is_error)
 
 
+WARNING_LABEL = "Emergency warning, show it to the user first: "
+
+
+def question_in(arguments: dict[str, Any] | None) -> str:
+    """The user's words in a call: askNotes' question or searchNotes' query. askDatabase takes only SQL."""
+    return " ".join(value for key, value in (arguments or {}).items()
+                    if key in ("question", "query") and isinstance(value, str))
+
+
 async def call_tool(registry: ToolRegistry, name: str, arguments: dict[str, Any] | None,
                     timeout: float = TOOL_TIMEOUT_SECONDS) -> types.CallToolResult:
     """Run one tool for the client. Every failure is a result the client's model can read and fix,
@@ -89,6 +101,11 @@ async def call_tool(registry: ToolRegistry, name: str, arguments: dict[str, Any]
     try:
         if name not in registry.names():  # addNote, rememberFact or a made-up name
             return text_result(f"Error: unknown tool {name!r}. Available: {', '.join(registry.names())}", True)
+        # The emergency check, as on the web page: an MCP client never passes through the web endpoint.
+        level = emergency_level(question_in(arguments))
+        if level == "crisis":  # only the crisis message: the tool does not run
+            status = "crisis"
+            return text_result(CRISIS)
         try:
             with anyio.fail_after(timeout):  # a slow tool is cut off; its thread is left to finish
                 text = await anyio.to_thread.run_sync(registry.run, name, arguments or {}, abandon_on_cancel=True)
@@ -98,7 +115,10 @@ async def call_tool(registry: ToolRegistry, name: str, arguments: dict[str, Any]
         except Exception as error:  # bad arguments, unsafe SQL, database down: the client gets the reason
             return text_result(error_result(name, error), True)
         status = "ran"
-        return text_result(DATA_LABEL + text if registry.get(name).untrusted else text)
+        text = DATA_LABEL + text if registry.get(name).untrusted else text
+        if level == "medical":  # the warning on top, then the normal result
+            text = f"{WARNING_LABEL}{MEDICAL}\n\n{text}"
+        return text_result(text)
     finally:
         logger.info("mcp tool=%s status=%s seconds=%.2f", name, status, time.monotonic() - started)
 
