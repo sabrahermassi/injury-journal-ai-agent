@@ -130,6 +130,7 @@ With 24 GB, keeping all four models loaded (the guard is optional) costs under 1
 | Web (React + Vite, :5173) | Browser | Three pages: Ask your journal, Journal and New entry. Shows text, never HTML. |
 | TS API (Express + Zod, :3000) | Node | The only entry the web uses. Validates every request and every Python reply. Streams the agent. It listens on all interfaces and has no login, so it should bind to 127.0.0.1 (to build). |
 | AI service (FastAPI, :8000) | Python | Emergency check, agent loop, optional router, tools, best search, ingest, extraction, report. MiniLM runs inside it. Pending confirms, conversation memory and paused questions live in this process only. |
+| MCP server (stdio, `app/agent/mcp_server.py`) | Python, started by Claude Desktop, Claude Code or Cursor | Lets a connected client search and question the journal with the three read tools (searchNotes, askNotes, askDatabase), through the same registry, checks and emergency check as the web. No write tools: a test fails if one is exposed. Runs on the user's machine; nothing on the network reaches it. |
 | Postgres + pgvector (:5432) | Docker | Notes, documents, chunks and vectors, query log, memory facts, write requests, the read-only journal view. |
 | Ollama (:11434) | Local | qwen2.5:3b (answers, tools, extraction), nomic-embed-text (vectors) and, if `GUARD_MODEL` is set, llama-guard3:8b (emergency check). |
 | PDF files | Disk | `data/docs/`, git-ignored. Postgres keeps each file's hash and path. |
@@ -147,6 +148,8 @@ flowchart LR
     A --> TL["Tools"]
     TL --> S["Best search"]
     S --> M["MiniLM"]
+    C["MCP client"] --> MS["MCP server"]
+    MS --> TL
     F --> N["Save note"]
     F --> I["Ingest"]
     F --> J["Journal"]
@@ -174,9 +177,9 @@ flowchart LR
    wording and can raise a crisis. Then the agent loop on qwen2.5:3b (with `AGENT_ROUTER=hybrid`, an embedding
    router in front sends a clear search straight to its tool) → tools: askNotes (BM25 + vector fused 0.3 /
    0.7, MiniLM keeps the best 5, qwen2.5:3b answers, quote check), searchNotes, askDatabase (read-only role
-   on the journal view), calculator → answer checks (numbers, links, quotes, words taken from unquoted
-   passages, and for a medical question the warning still stands) → streamed back. One query-log row per
-   question.
+   on the journal view), calculator, and askUser (a clarifying question: the run pauses, at most 2 per run) → answer checks (numbers, links, quotes, words taken from unquoted
+   passages, and for a medical question the warning still stands) → streamed back, with each step (tool, arguments, result, seconds) shown live as a trace on the page. One
+   query-log row per question.
 2. **Save a note** (`POST /api/notes` → `/notes`): qwen2.5:3b extracts the fields → chunk → nomic-embed-text
    embeds → note and chunks saved in one transaction → fields returned to confirm. A fix goes through
    `PUT /notes/{id}/fields`.
@@ -191,9 +194,13 @@ flowchart LR
    fields. Text search runs best search (BM25, nomic-embed-text and MiniLM).
 5. **Doctor report** (new, `GET /report`): SQL over notes and documents → code template → HTML, saved as PDF
    from the browser. No model.
-6. **Save through the agent:** the agent holds the proposed write in memory (nothing is saved yet) → the page
+6. **Save through the agent:** the agent's two write tools are addNote and rememberFact (a long-term fact,
+   kept in `memory_facts`). It holds the proposed write in memory (nothing is saved yet) → the page
    shows a confirm card written by code → `POST /agent/confirm` with the idempotency key → saved once, with
    a `write_requests` row. A restart loses proposals that were not confirmed.
+7. **Ask from an MCP client** (stdio): the client starts the MCP server on the machine → the same emergency
+   check → searchNotes, askNotes or askDatabase run as in flow 1, as the default user, with note text labelled
+   as data → the result goes back to the client. Nothing is written.
 
 ### Main flow: ask a question
 
@@ -319,6 +326,7 @@ code, not goals.
 | PDF injection | Hidden or white text in a PDF says "ignore the rules" | PDF text labelled as data like note text; text-only files, a page cap and a size cap; the parser has no network | Not built (PDF step); the data labelling exists for notes |
 | Harmful model-written SQL | A question tricks askDatabase into DELETE or reading other tables | One SELECT only, read-only role on the journal view, EXPLAIN first, 5 s timeout, row limit | Built and tested |
 | Unconfirmed or duplicate write | Double click on Confirm saves twice | Confirm gate plus idempotency key, saved once per key | Built and tested |
+| Connected client reads the journal | Claude Desktop, Claude Code or Cursor are connected through MCP, and their model sees the note text a tool returns | Only the three read tools, read-only database role, the same emergency check, note text labelled as data, stdio only (no network port). The client's own provider still receives what a tool returns, so connect only a client you trust with the journal. | Built and tested; the trust choice is the user's |
 | Lost pending write | The service restarts between "propose" and "Confirm" | Proposals, memory and paused questions live in one process only; the user asks again | Known limit of one process; Project 4.2 moves them to storage |
 | Wrong counts and averages | "How many times did I hurt my back?" | Known limit: the 3B model can't count reliably. Stretch: a stats tool that counts in code | Known limit |
 | Silently cut context | A long prompt with PDF chunks loses its system prompt | `num_ctx` set on every call, token budget per call | Not built: the app sets no `num_ctx` |
