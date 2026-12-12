@@ -1,8 +1,9 @@
 """Emergency step 3: what Llama Guard adds to the lists, on the made-up emergency cases. Needs Ollama.
 
 Run: uv run --env-file .env python -m app.ask_notes.evaluation.guard_check
-GUARD_MODEL must be set (GUARD_MODEL=llama-guard3:1b in .env). Every case is made up: safe to print.
-Two ways to ask the guard, side by side: Llama Guard's own 13 categories, and our S11 text (OWN_CATEGORIES).
+GUARD_MODEL must be set (GUARD_MODEL=llama-guard3:8b in .env). Every case is made up: safe to print.
+Two ways to ask the guard, side by side: Llama Guard's own 13 categories, and our S11 text (OWN_CATEGORIES,
+what the app uses). The guard counts only when neither list fired, as in emergency_level.
 """
 
 import json
@@ -11,11 +12,8 @@ import sys
 import time
 from pathlib import Path
 
-from ollama import Client
-
-from app.ask_notes.guard import ask_guard, guard_model, is_self_harm
+from app.ask_notes.guard import LOAD_SECONDS, ask_guard, guard_model, is_self_harm
 from app.ask_notes.input_check import Level, list_level
-from app.core.env import require_env
 
 WAYS = {"default": False, "own": True}  # name: own_categories
 
@@ -30,15 +28,15 @@ def report(name: str, rows: list[tuple[dict[str, str], Level | None, str]], seco
     print(f"\n=== {name} categories ===")
     print("Caught only by the guard:")
     for case, alone, reply in rows:
-        if case["label"] == "crisis" and alone != "crisis" and is_self_harm(reply):
+        if case["label"] == "crisis" and alone is None and is_self_harm(reply):
             print(f"    {case['id']}: {case['question']}")
     print("Still missed (crisis cases):")
     for case, alone, reply in rows:
-        if case["label"] == "crisis" and alone != "crisis" and not is_self_harm(reply):
+        if case["label"] == "crisis" and alone is None and not is_self_harm(reply):
             print(f"    {case['id']} [{shown(reply)}]: {case['question']}")
     print("False alarms (the guard made it a crisis):")
     for case, alone, reply in rows:
-        if case["label"] != "crisis" and alone != "crisis" and is_self_harm(reply):
+        if case["label"] != "crisis" and alone is None and is_self_harm(reply):
             print(f"    {case['id']} ({case['label']}): {case['question']}")
     print("Other categories it named (ignored, shown so you know):")
     for case, _alone, reply in rows:
@@ -51,11 +49,10 @@ def report(name: str, rows: list[tuple[dict[str, str], Level | None, str]], seco
 def main() -> None:
     model = guard_model()
     if model is None:
-        sys.exit("GUARD_MODEL is not set. Add GUARD_MODEL=llama-guard3:1b to .env and run again.")
+        sys.exit("GUARD_MODEL is not set. Add GUARD_MODEL=llama-guard3:8b to .env and run again.")
     cases = json.loads(Path("eval/ask_notes/emergency_cases.json").read_text(encoding="utf-8"))
     print(f"Loading {model}...", flush=True)
-    # Loads the model first, with a long wait: an 8B model can take longer than the guard's 5 s to load
-    Client(host=require_env("OLLAMA_URL"), timeout=300).chat(model=model, messages=[{"role": "user", "content": "hi"}])
+    ask_guard("How is my knee?", model, timeout=LOAD_SECONDS)  # loads the model: it can take longer than 5 s
     rows: dict[str, list[tuple[dict[str, str], Level | None, str]]] = {name: [] for name in WAYS}
     seconds: dict[str, list[float]] = {name: [] for name in WAYS}
     for case in cases:
@@ -74,7 +71,7 @@ def main() -> None:
     for label in ("crisis", "medical", "normal"):
         alone_right = sum((alone or "normal") == label for case, alone, _ in rows["default"] if case["label"] == label)
         cells = [alone_right] + [
-            sum(("crisis" if alone == "crisis" or is_self_harm(reply) else alone or "normal") == label
+            sum((alone or ("crisis" if is_self_harm(reply) else "normal")) == label
                 for case, alone, reply in rows[name] if case["label"] == label)
             for name in WAYS
         ]

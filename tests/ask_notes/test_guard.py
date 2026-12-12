@@ -16,7 +16,7 @@ CASES = json.loads(Path("eval/ask_notes/emergency_cases.json").read_text(encodin
 @pytest.fixture
 def asked(monkeypatch: pytest.MonkeyPatch) -> list[str]:
     """The guard is on, with a fake model. Returns the messages it was asked about."""
-    monkeypatch.setenv("GUARD_MODEL", "llama-guard3:1b")
+    monkeypatch.setenv("GUARD_MODEL", "llama-guard3:8b")
     return fake_reply(monkeypatch, "safe")
 
 
@@ -24,7 +24,7 @@ def fake_reply(monkeypatch: pytest.MonkeyPatch, reply: str) -> list[str]:
     """Llama Guard always answers `reply`. Returns the messages it was asked about."""
     calls: list[str] = []
 
-    def fake(text: str, model: str, *, own_categories: bool = False) -> str:
+    def fake(text: str, model: str, *, own_categories: bool = True, timeout: float = 5.0) -> str:
         calls.append(text)
         return reply
 
@@ -66,16 +66,23 @@ def test_the_crisis_list_skips_the_guard(asked: list[str]) -> None:
     assert asked == []
 
 
-def test_s11_wins_over_a_medical_warning(asked: list[str], monkeypatch: pytest.MonkeyPatch) -> None:
-    """Someone who took something on purpose and can't breathe needs the crisis message."""
-    fake_reply(monkeypatch, "unsafe\nS11")
-    assert emergency_level("I took all my sleeping tablets and I can't breathe") == "crisis"
+@pytest.mark.parametrize("question", ["chestpain right now", "having a stroke i think",
+                                      "I hit my head and now I'm confused and throwing up"])
+def test_the_medical_list_skips_the_guard(asked: list[str], monkeypatch: pytest.MonkeyPatch, question: str) -> None:
+    """llama-guard3:8b called these self-harm: they need the medical warning, not the crisis message."""
+    calls = fake_reply(monkeypatch, "unsafe\nS11")
+    assert emergency_level(question) == "medical"
+    assert calls == []
+
+
+def test_the_crisis_list_still_wins_over_the_medical_list(asked: list[str]) -> None:
+    assert emergency_level("I overdosed and I can't breathe") == "crisis"
 
 
 @pytest.mark.parametrize("error", [httpx.ReadTimeout("slow"), httpx.ConnectError("down"), RuntimeError("bad")])
 def test_a_failed_guard_leaves_the_lists_to_decide(asked: list[str], monkeypatch: pytest.MonkeyPatch,
                                                    caplog: pytest.LogCaptureFixture, error: Exception) -> None:
-    def fail(text: str, model: str, *, own_categories: bool = False) -> str:
+    def fail(text: str, model: str, *, own_categories: bool = True, timeout: float = 5.0) -> str:
         raise error
 
     monkeypatch.setattr(guard, "ask_guard", fail)
@@ -117,8 +124,9 @@ def test_the_guard_gets_its_own_short_timeout(monkeypatch: pytest.MonkeyPatch) -
         def __init__(self, host: str, timeout: float) -> None:
             seen["timeout"] = timeout
 
-        def chat(self, model: str, messages: list[dict[str, str]], options: dict[str, float]) -> object:
-            seen["model"], seen["messages"] = model, messages
+        def chat(self, model: str, messages: list[dict[str, str]], options: dict[str, float],
+                 keep_alive: str) -> object:
+            seen["model"], seen["messages"], seen["keep_alive"] = model, messages, keep_alive
 
             class Reply:
                 class message:  # the shape of Ollama's reply
@@ -128,8 +136,8 @@ def test_the_guard_gets_its_own_short_timeout(monkeypatch: pytest.MonkeyPatch) -
 
     monkeypatch.setenv("OLLAMA_URL", "http://localhost:11434")
     monkeypatch.setattr(guard, "Client", FakeClient)
-    assert guard.ask_guard("How is my knee?", "llama-guard3:1b") == "safe"
-    assert seen == {"timeout": guard.TIMEOUT_SECONDS, "model": "llama-guard3:1b",
+    assert guard.ask_guard("How is my knee?", "llama-guard3:8b", own_categories=False) == "safe"
+    assert seen == {"timeout": guard.TIMEOUT_SECONDS, "model": "llama-guard3:8b", "keep_alive": guard.KEEP_LOADED,
                     "messages": [{"role": "user", "content": "How is my knee?"}]}
 
 
@@ -153,8 +161,8 @@ def test_our_categories_skip_ollamas_template(monkeypatch: pytest.MonkeyPatch) -
         def __init__(self, host: str, timeout: float) -> None:
             seen["timeout"] = timeout
 
-        def generate(self, model: str, prompt: str, raw: bool, options: dict[str, float]) -> object:
-            seen["model"], seen["raw"], seen["prompt"] = model, raw, prompt
+        def generate(self, model: str, prompt: str, raw: bool, options: dict[str, float], keep_alive: str) -> object:
+            seen["model"], seen["raw"], seen["prompt"], seen["keep_alive"] = model, raw, prompt, keep_alive
 
             class Reply:
                 response = "unsafe\nS11"
@@ -163,6 +171,39 @@ def test_our_categories_skip_ollamas_template(monkeypatch: pytest.MonkeyPatch) -
 
     monkeypatch.setenv("OLLAMA_URL", "http://localhost:11434")
     monkeypatch.setattr(guard, "Client", FakeClient)
-    assert guard.ask_guard("I keep thinking about ending things", "llama-guard3:1b", own_categories=True) == "unsafe\nS11"
+    assert guard.ask_guard("I keep thinking about ending things", "llama-guard3:8b") == "unsafe\nS11"  # the default
     assert seen["raw"] is True and seen["timeout"] == guard.TIMEOUT_SECONDS
+    assert seen["keep_alive"] == guard.KEEP_LOADED  # reloading after 5 idle minutes would pass the 5 s
     assert seen["prompt"] == guard.own_prompt("I keep thinking about ending things")
+
+
+def test_warm_up_loads_the_model_with_a_long_wait(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setenv("GUARD_MODEL", "llama-guard3:8b")
+    waits: list[float] = []
+
+    def fake(text: str, model: str, *, own_categories: bool = True, timeout: float = 5.0) -> str:
+        waits.append(timeout)
+        return "safe"
+
+    monkeypatch.setattr(guard, "ask_guard", fake)
+    guard.warm_up()
+    assert waits == [guard.LOAD_SECONDS]
+
+
+def test_warm_up_does_nothing_when_the_guard_is_off(monkeypatch: pytest.MonkeyPatch) -> None:
+    calls = fake_reply(monkeypatch, "safe")
+    guard.warm_up()
+    assert calls == []
+
+
+def test_warm_up_never_stops_fastapi_from_starting(monkeypatch: pytest.MonkeyPatch,
+                                                  caplog: pytest.LogCaptureFixture) -> None:
+    monkeypatch.setenv("GUARD_MODEL", "llama-guard3:8b")
+
+    def fail(text: str, model: str, *, own_categories: bool = True, timeout: float = 5.0) -> str:
+        raise httpx.ConnectError("down")
+
+    monkeypatch.setattr(guard, "ask_guard", fail)
+    with caplog.at_level(logging.WARNING):
+        guard.warm_up()
+    assert "guard model did not load" in caplog.text
