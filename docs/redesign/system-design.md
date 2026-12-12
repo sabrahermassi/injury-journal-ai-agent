@@ -1,21 +1,32 @@
 # System design: the injury journal for one user
 
-Project 4.1, step "System design". This is the MVP design: one user, one machine, local models, notes and
-medical PDFs. The production design (many users, login, queue and workers, hosting) is Project 4.2 and builds
-on this one.
+Project 4.1, step "System design".
+- **This design:** the MVP. One user, one machine, local models, notes and medical PDFs.
+- **Production (Project 4.2):** many users, login, queue and workers, hosting. It builds on this design.
 
 ## Problem and users
 
-The Injury Journal AI Agent is for one person keeping track of their own injuries over years. Today that
-history is scattered between quick notes written after each injury and long PDFs from doctors (reports,
-letters, lab results), so answering "when did my knee start hurting again?" or "what did the doctor say about
-my shoulder in 2024?" means rereading everything. The app turns notes and PDFs into searchable records,
-answers questions only from them with word-for-word quotes and the note or PDF page they came from, and says
-"not in your notes" when it can't find the answer. It saves new notes and facts only after the user confirms.
-Health data is only processed by systems the app controls, is never used to train models, and never appears
-in logs. It is not a doctor: it does not diagnose, recommend treatment or interpret results. It can quote a
-lab value and the doctor's comment on it, but never judges whether it is good or bad. It answers only from
-what the user wrote or uploaded, and an emergency is handled before any answer: a crisis gets only a fixed message pointing to real help, and a medical emergency gets a warning on top of the answer, which the answer may not undo.
+The Injury Journal AI Agent is for one person keeping track of their own injuries over years.
+
+**The problem today**
+- History is scattered between quick notes written after each injury and long PDFs from doctors (reports, letters, lab results).
+- Answering "when did my knee start hurting again?" or "what did the doctor say about my shoulder in 2024?" means rereading everything.
+
+**What the app does**
+- Turns notes and PDFs into searchable records.
+- Answers questions only from them, with word-for-word quotes and the note or PDF page they came from.
+- Says "not in your notes" when it can't find the answer.
+- Saves new notes and facts only after the user confirms.
+
+**What it never does**
+- Process health data outside systems the app controls, use it to train models, or write it to logs.
+- Act as a doctor: it does not diagnose, recommend treatment or interpret results.
+- Judge a lab value. It can quote a lab value and the doctor's comment on it, but never says whether it is good or bad.
+- Answer from anything except what the user wrote or uploaded.
+
+**Emergencies** are handled before any answer:
+- A crisis gets only a fixed message pointing to real help.
+- A medical emergency gets a warning on top of the answer, and the answer may not undo it.
 
 ## Functional requirements
 
@@ -33,9 +44,10 @@ The user should be able to:
 1 to 3 are the core loop (data in, answers out). 4 and 5 read the same data without a chat model. 6 is a
 second way to do 2, with memory on top.
 
-**What this means:** the system is read-heavy. Reads split into an LLM-bound path (1) and a database-bound
-path (4, 5), so they get different latency targets. Writes are rare; PDF upload is the one long-running
-operation.
+**What this means**
+- The system is read-heavy.
+- Reads split into an LLM-bound path (1) and a database-bound path (4, 5), so they get different latency targets.
+- Writes are rare. PDF upload is the one long-running operation.
 
 ## Non-functional requirements
 
@@ -74,13 +86,15 @@ Examples already decided with numbers:
 - Agent picks RAG or CAG (combo): +2 right answers for twice the time and a second call. Latency won: the gain was within noise.
 - CAG: the same accuracy as RAG for 15 times the tokens. Cost won.
 
-Left out on purpose for one user: availability, throughput and horizontal scaling (Project 4.2 and 4.3), and
-bias audits (one person's own data).
+Left out on purpose for one user:
+- Availability, throughput and horizontal scaling (Project 4.2 and 4.3).
+- Bias audits (one person's own data).
 
 ## Constraints and assumptions
 
-**Constraints** are the limits that can't change. **Assumptions** are the numbers guessed to size the system
-(the back-of-the-envelope estimate). Together they decide the design.
+- **Constraints** are the limits that can't change.
+- **Assumptions** are the numbers guessed to size the system (the back-of-the-envelope estimate).
+- Together they decide the design.
 
 ### Constraints
 
@@ -107,10 +121,10 @@ bias audits (one person's own data).
 
 ### Cold vs warm models
 
-Before a model can answer, its weights (a few GB) are loaded from disk into memory (RAM; on the M4 the CPU and
-GPU share it). A **cold** call waits for the load; a **warm** call answers straight away. Measured in this
-repo: MiniLM loading on first use added about 6 s (bug #7) to 10 s (4.1 benchmark), so the same question takes
-about 2 s warm or 8 to 12 s cold.
+- Before a model can answer, its weights (a few GB) are loaded from disk into memory (RAM; on the M4 the CPU and GPU share it).
+- A **cold** call waits for the load. A **warm** call answers straight away.
+- Measured in this repo: MiniLM loading on first use added about 6 s (bug #7) to 10 s (4.1 benchmark).
+- So the same question takes about 2 s warm or 8 to 12 s cold.
 
 Ollama unloads a model after 5 minutes without use (`keep_alive`). With about 20 questions spread over a day,
 most would be cold. So:
@@ -255,9 +269,10 @@ sequenceDiagram
     T-->>W: stream answer
 ```
 
-A crisis stops at the emergency check. With the optional router on, a clear search question skips the
-agent call and runs its tool directly. A failed check sends the answer back for repair, at most twice. With
-Llama Guard on, the emergency check also calls Ollama.
+- A crisis stops at the emergency check.
+- With the optional router on, a clear search question skips the agent call and runs its tool directly.
+- A failed check sends the answer back for repair, at most twice.
+- With Llama Guard on, the emergency check also calls Ollama.
 
 ### Second flow: upload a PDF (to build)
 
@@ -281,8 +296,9 @@ sequenceDiagram
     T-->>W: confirm fields
 ```
 
-The same file twice stops at the hash check. A scan stops at the text check. The other flows (save a note,
-browse, report, confirm) are short and need no diagram.
+- The same file twice stops at the hash check.
+- A scan stops at the text check.
+- The other flows (save a note, browse, report, confirm) are short and need no diagram.
 
 ### What the diagram shows
 
@@ -298,8 +314,9 @@ browse, report, confirm) are short and need no diagram.
 
 ## Deep dives and trade-offs
 
-Each main choice, the option not picked, and why. **Measured** means a number from this repo's evals;
-**reasoned** means an argument, not yet a measurement.
+Each main choice, the option not picked, and why.
+- **Measured** means a number from this repo's evals.
+- **Reasoned** means an argument, not yet a measurement.
 
 ### Choices carried over from Projects 1 to 4
 
@@ -335,8 +352,8 @@ The SLO step measures all three on the golden set and decides: improve the syste
 
 ## Risks and failure modes
 
-What can go wrong, what guards against it, and what exists today. The last column states facts about the
-code, not goals.
+What can go wrong, what guards against it, and what exists today.
+- The last column states facts about the code, not goals.
 
 ### AI risks: wrong, unsafe or harmful output
 
@@ -368,11 +385,11 @@ code, not goals.
 
 ### Infrastructure failures: fail or degrade
 
-CAP strictly applies to a data store copied across machines: when the network between copies splits, you
-either refuse requests (consistency) or serve possibly stale data (availability). This design has one
-Postgres and no copies, so CAP has no choice to make: if Postgres is down, nothing works. The same choice
-does show up at each service hop (Web → TS API → FastAPI → Postgres and Ollama): when a hop fails, each
-requirement either **fails cleanly (C)** or **degrades (A)**.
+- **CAP in short:** for a data store copied across machines, when the network between copies splits you either
+  refuse requests (consistency) or serve possibly stale data (availability).
+- **Here:** one Postgres and no copies, so CAP has no choice to make. If Postgres is down, nothing works.
+- **The same choice still shows up at each service hop** (Web → TS API → FastAPI → Postgres and Ollama).
+  When a hop fails, each requirement either **fails cleanly (C)** or **degrades (A)**.
 
 | Failure | Requirement | Choice | What exists today |
 | --- | --- | --- | --- |
@@ -386,11 +403,11 @@ requirement either **fails cleanly (C)** or **degrades (A)**.
 | Disk full or crash during PDF upload | Upload | **C:** the transaction rolls back and the written file is deleted, so no half-saved document | Not built (PDF step) |
 | PDF ingest running | Ask | One Ollama: a question may wait behind the ingest; the page says a PDF is being processed | Not built (PDF step) |
 
-**PACELC** extends CAP: even with no failure (Else), there is a trade between latency and consistency. Here
-the everyday version is latency against answer quality: the MiniLM rerank costs about 0.2 s for a better
-hit rate, and the trade is decided by the conflict order in the non-functional requirements.
+**PACELC** extends CAP: even with no failure (Else), there is a trade between latency and consistency.
+- Here the everyday version is latency against answer quality.
+- The MiniLM rerank costs about 0.2 s for a better hit rate.
+- The trade is decided by the conflict order in the non-functional requirements.
 
 **Where CAP becomes real: Project 4.2.** Replicas, the queue and the semantic cache make it a true choice.
-PDF upload becomes eventually consistent (the upload returns before the PDF is searchable, so read-your-writes
-is relaxed for PDFs), and the cache can serve a stale answer after a new note unless that user's entries are
-cleared.
+- PDF upload becomes eventually consistent: the upload returns before the PDF is searchable, so read-your-writes is relaxed for PDFs.
+- The cache can serve a stale answer after a new note, unless that user's entries are cleared.
