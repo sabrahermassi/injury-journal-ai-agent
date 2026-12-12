@@ -171,36 +171,65 @@ flowchart TB
 
 ### How each functional requirement flows through it
 
-1. **Ask** (`POST /api/agent/stream` → `/agent/stream`): emergency check first. Plain phrase lists run
-   first: a crisis stops here and gets only the crisis message; a medical match skips the model and lets the
-   question through with a warning on top. If no list matches and `GUARD_MODEL` is set, Llama Guard checks the
-   wording and can raise a crisis. Then the agent loop on qwen2.5:3b (with `AGENT_ROUTER=hybrid`, an embedding
-   router in front sends a clear search straight to its tool) → tools: askNotes (BM25 + vector fused 0.3 /
-   0.7, MiniLM keeps the best 5, qwen2.5:3b answers, quote check), searchNotes, askDatabase (read-only role
-   on the journal view), calculator, and askUser (a clarifying question: the run pauses, at most 2 per run) → answer checks (numbers, links, quotes, words taken from unquoted
-   passages, and for a medical question the warning still stands) → streamed back, with each step (tool, arguments, result, seconds) shown live as a trace on the page. One
-   query-log row per question.
-2. **Save a note** (`POST /api/notes` → `/notes`): qwen2.5:3b extracts the fields → chunk → nomic-embed-text
-   embeds → note and chunks saved in one transaction → fields returned to confirm. A fix goes through
-   `PUT /notes/{id}/fields`.
-3. **Upload a PDF** (new, `POST /documents`): the upload is a multipart file with its own size limit (the
-   current JSON body limits, 1 MB in FastAPI, would refuse it; to build) → file hash (the same file twice
-   adds nothing) → text check (a scan is refused) → parse into sections and pages, with a page cap →
-   qwen2.5:3b extracts the fields → chunk by section → embed → document and chunks saved in one transaction,
-   file written to `data/docs/`. Runs inside the request; Project 4.2 wraps the same `ingest()` in a job.
-   Ollama serves one request at a time per model, so a question asked during an ingest may wait; the page
-   says "processing a PDF" (to build).
-4. **Browse** (`POST /journal`, `GET /journal/timeline`, `GET /journal/body-parts`): plain SQL on the saved
-   fields. Text search runs best search (BM25, nomic-embed-text and MiniLM).
-5. **Doctor report** (new, `GET /report`): SQL over notes and documents → code template → HTML, saved as PDF
-   from the browser. No model.
-6. **Save through the agent:** the agent's two write tools are addNote and rememberFact (a long-term fact,
-   kept in `memory_facts`). It holds the proposed write in memory (nothing is saved yet) → the page
-   shows a confirm card written by code → `POST /agent/confirm` with the idempotency key → saved once, with
-   a `write_requests` row. A restart loses proposals that were not confirmed.
-7. **Ask from an MCP client** (stdio): the client starts the MCP server on the machine → the same emergency
-   check → searchNotes, askNotes or askDatabase run as in flow 1, as the default user, with note text labelled
-   as data → the result goes back to the client. Nothing is written.
+1. **Ask** (`POST /api/agent/stream` → `/agent/stream`)
+   - **Emergency check first.** The phrase lists run before any model:
+     - A crisis stops here and gets only the crisis message.
+     - A medical match skips the model and lets the question through with a warning on top.
+     - If no list matches and `GUARD_MODEL` is set, Llama Guard checks the wording and can raise a crisis.
+   - **Agent loop on qwen2.5:3b.** With `AGENT_ROUTER=hybrid`, an embedding router in front sends a clear
+     search straight to its tool.
+   - **Tools the agent can call:**
+     - askNotes: BM25 + vector fused 0.3 / 0.7, MiniLM keeps the best 5, qwen2.5:3b answers, quote check.
+     - searchNotes.
+     - askDatabase: read-only role on the journal view.
+     - calculator.
+     - askUser: a clarifying question. The run pauses, at most 2 per run.
+   - **Answer checks:**
+     - Numbers and links.
+     - Quotes.
+     - Words taken from unquoted passages.
+     - For a medical question, the warning still stands.
+   - **Streamed back,** with each step (tool, arguments, result, seconds) shown live as a trace on the page.
+   - **One query-log row** per question.
+2. **Save a note** (`POST /api/notes` → `/notes`)
+   - qwen2.5:3b extracts the fields.
+   - The note is chunked.
+   - nomic-embed-text embeds the chunks.
+   - The note and its chunks are saved in one transaction.
+   - The fields come back for the user to confirm. A fix goes through `PUT /notes/{id}/fields`.
+3. **Upload a PDF** (new, `POST /documents`)
+   - The upload is a multipart file with its own size limit. The current JSON body limits (1 MB in FastAPI)
+     would refuse it. To build.
+   - File hash: the same file twice adds nothing.
+   - Text check: a scan is refused.
+   - Parse into sections and pages, with a page cap.
+   - qwen2.5:3b extracts the fields.
+   - Chunk by section, then embed.
+   - The document and its chunks are saved in one transaction, and the file is written to `data/docs/`.
+   - It runs inside the request. Project 4.2 wraps the same `ingest()` in a job.
+   - Ollama serves one request at a time per model, so a question asked during an ingest may wait. The page
+     says "processing a PDF". To build.
+4. **Browse** (`POST /journal`, `GET /journal/timeline`, `GET /journal/body-parts`)
+   - Plain SQL on the saved fields.
+   - Text search runs best search (BM25, nomic-embed-text and MiniLM).
+5. **Doctor report** (new, `GET /report`)
+   - SQL over notes and documents.
+   - A code template builds the HTML.
+   - The user saves it as a PDF from the browser.
+   - No model.
+6. **Save through the agent**
+   - The agent has two write tools: addNote, and rememberFact (a long-term fact, kept in `memory_facts`).
+   - The agent holds the proposed write in memory. Nothing is saved yet.
+   - The page shows a confirm card written by code.
+   - `POST /agent/confirm` sends the idempotency key.
+   - The write is saved once, with a `write_requests` row.
+   - A restart loses proposals that were not confirmed.
+7. **Ask from an MCP client** (stdio)
+   - The client starts the MCP server on the machine.
+   - The same emergency check runs.
+   - searchNotes, askNotes or askDatabase run as in flow 1, as the default user, with note text labelled as data.
+   - The result goes back to the client.
+   - Nothing is written.
 
 ### Main flow: ask a question
 
