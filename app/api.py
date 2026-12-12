@@ -4,6 +4,7 @@ from contextlib import asynccontextmanager
 from fastapi import FastAPI, Request
 from fastapi.responses import JSONResponse
 
+from app.ask_notes import guard
 from app.ask_notes.best_search import warm_up
 from app.ask_notes.router import router as ask_notes_router
 from app.assistant.router import router as assistant_router
@@ -16,8 +17,10 @@ from app.semantic_search.router import router as semantic_search_router
 @asynccontextmanager
 async def lifespan(app: FastAPI) -> AsyncIterator[None]:
     """Runs once when FastAPI starts. Fix list #7: MiniLM loads here, so the first question doesn't wait for it.
+    Llama Guard too (if GUARD_MODEL is set), so the first message isn't checked by the lists alone.
     Tests use TestClient(app) without `with`, so this doesn't run in tests."""
     warm_up()
+    guard.warm_up()
     yield
 
 

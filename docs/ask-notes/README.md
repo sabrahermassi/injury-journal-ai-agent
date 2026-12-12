@@ -74,6 +74,9 @@ the emergency lists first, before its router and the agent.
      bleeding", "a stroke", "seizure", "throat closing", "lips turning blue", "coughing up blood",
      "worst headache" and similar. The warning (`MEDICAL`: call your local emergency number, 112 in Europe,
      911 in the US) shows on top, then the normal answer or Confirm card.
+   - **Llama Guard** (only with `GUARD_MODEL` set), when neither list fired: self-harm in words the lists
+     don't have ("I don't want to wake up tomorrow") gets the crisis message
+     ([details](../assistant/emergency-check.md#llama-guard)).
 2. **The model sorts the rest** into in scope or out of scope. It can't call a question urgent: the small
    model is never trusted to catch an emergency. Out of scope gets "I can only answer questions about your
    injury notes", unless a note is close in meaning (see Trade-offs).
@@ -81,8 +84,8 @@ the emergency lists first, before its router and the agent.
 The lists can't be complete: a wording that isn't on them is missed. The test set is
 `eval/ask_notes/emergency_cases.json`: made-up phrasings labelled crisis, medical or normal, run by
 `tests/ask_notes/test_emergency_cases.py`. Done when every crisis and medical case is caught and at most 5%
-of normal ones get a warning. A case marked `until` is a known miss for a later layer (a moderation model),
-e.g. "I don't want to wake up tomorrow". `app/ask_notes/evaluation/input_check.py` prints both: the model's
+of normal ones get a warning. A case marked `until` is a known miss for a later layer: `"until": "classifier"` cases are
+caught by Llama Guard, which the tests fake ([emergency-check](../assistant/emergency-check.md)). `app/ask_notes/evaluation/input_check.py` prints both: the model's
 sorting on `eval/ask_notes/input_check.json` and the lists on the test set.
 
 ## Chunk size choice

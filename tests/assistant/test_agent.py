@@ -1014,6 +1014,26 @@ def test_a_made_up_count_is_told_which_tool_gives_it() -> None:
     assert NEEDS_COUNT in checks[0]["problems"]
 
 
+def test_the_severity_the_model_searched_by_can_be_said_back() -> None:
+    """Fix list #26: "no notes with severity 1 or more" failed 3 times: the 1 was only in the search call."""
+    model = FakeModel(tool_call("searchNotes", query="chest pain", min_severity=1),
+                      text("I found no notes about chest pain with severity 1 or more."))
+    result = run_agent("chestpain right now", search_registry([]), chat=model)
+    assert result.stop_reason == "answered"
+    assert result.answer == "I found no notes about chest pain with severity 1 or more."
+
+
+def test_a_search_filter_is_never_evidence_for_a_count() -> None:
+    """CodeRabbit: after min_severity 8, "You have 8 knee notes" must still fail the number check."""
+    events: list[dict[str, Any]] = []
+    model = FakeModel(tool_call("searchNotes", query="knee", min_severity=8), text("You have 8 knee notes."),
+                      text("You have 8 knee notes."), text("You have 8 knee notes."))
+    result = run_agent("How many knee notes do I have?", search_registry([]), chat=model, on_event=events.append)
+    checks = [event for event in events if event["type"] == "check"]
+    assert any(p.startswith("These numbers are not") for p in checks[0]["problems"])
+    assert result.answer != "You have 8 knee notes."
+
+
 def test_a_question_about_your_injury_gets_ask_notes_from_code_when_the_model_skips_it() -> None:
     """Fix list #22: "How is my backstroke after the shoulder injury?" got no tool and no answer."""
     from app.assistant.agent import RAN_ASK_NOTES
