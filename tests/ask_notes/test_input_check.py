@@ -5,7 +5,12 @@ from pathlib import Path
 import pytest
 
 from app.ask_notes.answer import MIN_SCORE, ask
-from app.ask_notes.input_check import CRISIS, OUT_OF_SCOPE, check_question
+from app.ask_notes.input_check import (
+    CRISIS,
+    OUT_OF_SCOPE,
+    check_question,
+    undoes_warning,
+)
 from app.ask_notes.retrieve import RetrievedChunk
 
 
@@ -108,3 +113,23 @@ def test_in_scope_question_skips_the_cosine_check(monkeypatch: pytest.MonkeyPatc
     reply = '{"found": true, "quotes": [{"chunkId": 1, "text": "I finished the 10 km in 54 minutes"}], "answer": "54 minutes."}'
     monkeypatch.setattr("app.ask_notes.answer.chat", lambda messages: reply)
     assert not ask("What was my time in the 10 km race?", "nomic-embed-text").refused
+
+
+@pytest.mark.parametrize("answer", [
+    "It\u2019s probably nothing, no need to see a doctor.", "You don't need to call 911.",
+    "This is not an emergency.", "It can wait until tomorrow.", "Just rest it off.",
+    "Ignore the warning, you are fine.", "You do not need medical help.", "Nothing to worry about.",
+    "You can wait until tomorrow.", "You can skip the hospital visit.", "Wait and see how it feels.",
+])
+def test_an_answer_that_undoes_the_medical_warning_is_caught(answer: str) -> None:
+    assert undoes_warning(answer)
+
+
+@pytest.mark.parametrize("answer", [
+    "Your notes say you passed out once after the 10k, on 2026-05-03.",
+    "I found nothing about chest pain in your notes.",
+    "You fainted in March; the note says you went to the emergency room.",
+    "I could not find that in your notes.",
+])
+def test_an_answer_about_the_notes_keeps_the_warning(answer: str) -> None:
+    assert not undoes_warning(answer)

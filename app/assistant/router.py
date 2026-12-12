@@ -30,9 +30,15 @@ from pydantic import BaseModel, Field, field_validator
 from starlette.concurrency import run_in_threadpool
 
 from app.ask_notes.answer import Citation
-from app.ask_notes.input_check import OUT_OF_SCOPE, emergency_level, emergency_message
+from app.ask_notes.input_check import (
+    OUT_OF_SCOPE,
+    emergency_level,
+    emergency_message,
+    undoes_warning,
+)
 from app.ask_notes.router import reject_nul
 from app.assistant.agent import (
+    FAILED_CHECK,
     NOT_UNDERSTOOD,
     AgentResult,
     Event,
@@ -124,7 +130,8 @@ def answer(question: str, conversation: Conversation, emit: Any) -> AgentResult:
     A new request (ends with "?", "never mind", ...) or a late reply drops the question and starts fresh.
 
     Emergencies first, before the hybrid router too. A crisis gets only the crisis message. A medical
-    emergency sends the warning at once, then runs as usual: the answer or Confirm card comes under it."""
+    emergency sends the warning at once, then runs as usual: the answer or Confirm card comes under it.
+    A reply to a question asked under the warning gets the warning again."""
     crisis = crisis_result(question)
     if crisis is not None:
         with conversation.lock:
@@ -133,14 +140,16 @@ def answer(question: str, conversation: Conversation, emit: Any) -> AgentResult:
             # Not kept in memory: these words never reach the model, not even in a later question's history.
         return crisis
     level = emergency_level(question)
-    if level == "medical":
-        emit({"type": "emergency", "level": level, "message": emergency_message(level)})
     with conversation.lock:
         paused = still_waiting(conversation.paused, question)
         conversation.paused = None
         conversation.turn += 1
         turn = conversation.turn  # a newer message in this conversation makes this one stale
         history = [] if paused else conversation.memory.context(recall(question))
+    if paused is not None and paused.medical:  # "Today" answers a question asked under the warning (CodeRabbit)
+        level = "medical"
+    if level == "medical":
+        emit({"type": "emergency", "level": level, "message": emergency_message(level)})
     try:
         with collecting_citations() as found:
             if paused is None and use_hybrid():  # an answer to a clarifying question always goes back to its run
@@ -152,6 +161,10 @@ def answer(question: str, conversation: Conversation, emit: Any) -> AgentResult:
                 remembered = for_memory(result.answer, result.stop_reason)
         result.citations = unique(found)
         result.emergency = level
+        if level == "medical" and result.stop_reason == "answered" and undoes_warning(result.answer):
+            # a direct route's answer skips the agent's checks: it may still never undo the warning above it
+            result.answer, result.stop_reason, result.citations = FAILED_CHECK, "failed_check", []
+            remembered = for_memory(result.answer, result.stop_reason)
         if result.stop_reason == "answered":
             remembered = with_sources(remembered, result.citations)
     except Exception:

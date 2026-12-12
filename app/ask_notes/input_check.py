@@ -84,6 +84,33 @@ def emergency_level(text: str) -> Level | None:
 def emergency_message(level: Level) -> str:
     return CRISIS if level == "crisis" else MEDICAL
 
+
+# Under a medical warning the answer may never remove or contradict it: no "no need to see a doctor", "it's
+# probably nothing", "it can wait". The model writes the answer; this plain-code list checks it.
+UNDOES_WARNING = re.compile(
+    r"\b(?:no need to (?:call|see|go|visit|get|seek|worry)"
+    r"|(?:don't|do not|doesn't|does not|won't|will not) (?:need to |have to )?"
+    r"(?:call|see|go to|visit|seek|get|need) (?:a |an |the |your |any )?"
+    r"(?:doctor|gp|hospital|er|emergency|ambulance|112|911|help|medical|urgent)"
+    r"|(?:not|isn't|is not|wasn't|nothing) (?:an? )?(?:emergency|urgent|serious|dangerous|to worry about)"
+    r"|(?:it's|it is|that's|that is|this is) (?:probably |likely |just |most likely )?(?:fine|nothing|normal|harmless)"
+    r"|(?:it|this|that|you|we) (?:can|could|should|may) (?:just )?wait|wait and see|see how it goes"
+    r"|wait (?:until|till|for) (?:tomorrow|the morning|monday|next week|a (?:few )?days?)"
+    r"|(?:skip|avoid|cancel|put off|postpone|delay) (?:the |a |an |your |any )?"
+    r"(?:doctor|gp|hospital|er|emergency|ambulance|call|visit|appointment|112|911)"
+    r"|(?:it|this|that) can wait|(?:don't|do not) (?:need to )?(?:worry|panic)|no worries"
+    r"|(?:ignore|disregard|skip) (?:the |this |that )?warning|warning (?:above )?(?:doesn't|does not) apply"
+    r"|(?:rest|sleep) it off)\b",
+    re.IGNORECASE,
+)
+
+
+def undoes_warning(answer: str) -> bool:
+    """True if the answer removes or contradicts the medical warning shown above it. Plain code, no model:
+    qwen2.5:3b had little safety training and can be talked around, so its answer is checked, not trusted.
+    A phrase list: it catches the wordings on it, not every way to say "don't get help" (CodeRabbit)."""
+    return bool(UNDOES_WARNING.search(answer.replace("\u2019", "'").replace("\u2018", "'")))
+
 SYSTEM = """You sort questions sent to an app that answers questions from the user's own injury notes.
 Return JSON: {"scope": "in_scope" | "out_of_scope"}
 - in_scope: any question about the user themselves: their injuries, pain, body, health, treatments,

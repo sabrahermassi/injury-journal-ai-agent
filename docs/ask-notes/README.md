@@ -85,7 +85,8 @@ the emergency lists first, before its router and the agent.
      don't have ("I don't want to wake up tomorrow") gets the crisis message
      ([details](../assistant/emergency-check.md#llama-guard)).
 2. **The model sorts the rest** into in scope or out of scope. It can't call a question urgent: the small
-   model is never trusted to catch an emergency. Out of scope gets "I can only answer questions about your
+   model had little safety training and is easy to talk around, so it is never trusted to catch an
+   emergency ([what isn't relied on](../assistant/emergency-check.md#what-isnt-relied-on)). Out of scope gets "I can only answer questions about your
    injury notes", unless a note is close in meaning (see Trade-offs).
 
 The lists can't be complete: a wording that isn't on them is missed. The test set is

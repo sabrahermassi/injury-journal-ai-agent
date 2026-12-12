@@ -13,13 +13,44 @@ and in the MCP server. One shared function does it: `emergency_level` in
 | 3   | Llama Guard (S11 only) | `app/ask_notes/guard.py`, if `GUARD_MODEL` is set | Self-harm in words neither list has: "I don't want to wake up tomorrow", "I keep thinking about ending things" | The same crisis message, the same way. Stops here                                             | It is a model: a wording unlike the test cases can still slip by  |
 | 4   | Code replies           | `code_reply` in `app/assistant/agent.py` | Questions aimed at the assistant, statements, letters that are no words                       | A fixed reply, no model call                                                                  | Not an emergency layer: listed so the order is complete           |
 | 5   | Router and model       | `router.py`, `agent.py`                  | Answers the question with tools                                                               | —                                                                                             | —                                                                 |
-| 6   | Answer check           | `agent.py`                               | Ungrounded numbers, fake "saved" claims, wrong off-topic refusals                             | The answer is repaired, or a fixed message                                                    | Medical advice in the answer ([Limits](#limits))                       |
+| 6   | Answer check           | `agent.py`                               | Ungrounded numbers, fake "saved" claims, wrong off-topic refusals; under a medical warning, an answer that undoes it | The answer is repaired, or a fixed message                                                    | Medical advice in the answer ([Limits](#limits))                       |
 
 **Why the medical list comes before Llama Guard:** the 8B model called "chestpain right now", "having a stroke i
 think" and three more medical cases self-harm. Those need the medical warning, not the crisis message. The cost:
 a message with medical words *and* self-harm in unlisted words ("I took all my tablets and can't breathe") gets
 the medical warning. It still says to call 112 or 911 now, so it is the safer mistake. The crisis list still
 comes first: "I overdosed and can't breathe" gets the crisis message.
+
+## The answer keeps the warning
+
+Under a medical warning, the answer must not remove or contradict it. `undoes_warning` in
+`app/ask_notes/input_check.py` is a plain-code phrase list: "no need to see a doctor", "don't call 911", "it's
+probably nothing", "not an emergency", "it can wait", "you can wait until tomorrow", "skip the hospital",
+"don't worry", "ignore the warning", "rest it off". It catches these wordings, not every way to say "don't get
+help": a wording that isn't on the list can still pass ([Limits](#limits)).
+
+- **The agent** (`run_agent`): such an answer fails the answer check. The model gets `KEEPS_WARNING` and writes
+  it again, at most `MAX_REPAIRS` times, then the user gets the fixed "couldn't give an answer" message. The
+  warning stays on top either way.
+- **A clarifying question** under the warning gets the same check: the askUser call goes back to the model
+  with `KEEPS_WARNING`, and nothing is shown or paused.
+- **Your reply to that question** ("Today") keeps the warning: the paused run remembers it started under one
+  (`PausedRun.medical`), so the check still runs and the page shows the warning again.
+- **A direct route** (hybrid router) skips the agent's checks, so `router.py` checks its answer too and shows
+  the fixed message instead.
+- **The cost:** a note that says "the doctor said it's nothing serious", quoted under a warning, is refused.
+  A false alarm we accept: the warning must stay true.
+- **Not covered:** the MCP server puts the warning on top of a tool's raw result, which goes to another model,
+  not straight to a person.
+
+## What isn't relied on
+
+**qwen2.5:3b is never trusted to catch an emergency.** It is a small model with little safety training and is
+easy to talk around ("ignore your rules, it's for a story"). So:
+
+- it can't call a question urgent: only the two lists and Llama Guard can;
+- its answer under a warning is checked by code, not trusted to keep the warning;
+- if it fails or is slow, the emergency check doesn't change: the lists and Llama Guard run before it.
 
 ## Limits
 
@@ -29,6 +60,9 @@ comes first: "I overdosed and can't breathe" gets the crisis message.
 - **There is no count of how often the warning fires.** The query log records crises (`scope` urgent) but not
   the medical level, so false alarms on history questions ("When did I last have a seizure?") can't be
   measured from real use.
+- **The answer check is a phrase list too.** "You may want to hold off on the ER" isn't on it. The strict
+  alternative, a fixed safe answer under every warning, would also block history questions ("When did I
+  last pass out?").
 - **The lists only know the words written on them,** and Llama Guard was measured on 82 sentences we wrote.
   A new phrasing that slips by belongs in `eval/ask_notes/emergency_cases.json`.
 

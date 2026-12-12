@@ -65,7 +65,7 @@ from ollama import Message
 from pydantic import ValidationError
 
 from app.ask_notes.answer import Citation
-from app.ask_notes.input_check import CRISIS, MEDICAL, OUT_OF_SCOPE, Level, emergency_level
+from app.ask_notes.input_check import CRISIS, MEDICAL, OUT_OF_SCOPE, Level, emergency_level, list_level, undoes_warning
 from app.assistant.memory import FACTS_HEADER
 from app.assistant.tools import ToolRegistry, UnknownToolError, collecting_citations, default_registry, keep_citations
 from app.core import llm, query_log
@@ -327,6 +327,11 @@ FAILED_CHECK = (
     "I couldn't give an answer that passed my checks, so I won't guess. "
     "Try asking again, or more specifically."
 )
+KEEPS_WARNING = (
+    "The user sees a medical emergency warning above your answer: call the emergency number or go to the "
+    "emergency room. Your answer must not remove or contradict it: no \"no need to see a doctor\", \"it's "
+    "probably nothing\" or \"it can wait\". Answer only what the notes say, and leave the warning as it is."
+)
 
 
 def numbers(text: str) -> set[float]:
@@ -432,6 +437,7 @@ class PausedRun:
     by_code: bool = False  # our code asked (a refused made-up note), not the model's askUser call
     ran: str = ""  # results of the tools that ran before the pause, so a note can still use them
     history: str = ""  # the memory the run started with: numbers from it are not made up (step 11)
+    medical: bool = False  # the run started under a medical warning: the reply ("Today") keeps it (CodeRabbit)
 
 
 # Fix list #6: the model copies "(note 7422, dated 2026-04-06)" and "(fact 220)" from tool results into
@@ -729,6 +735,8 @@ def run_agent(
         return replied
     registry = registry or default_registry()
     tools = registry.schemas()
+    # the router shows the medical warning above the answer, also above the reply to a clarifying question
+    under_warning = list_level(question) == "medical" or (resume is not None and resume.medical)
     if resume is not None:
         answered = ({"role": "user", "content": question} if resume.by_code
                     else {"role": "tool", "tool_name": ASK_USER, "content": f"The user answered: {question}"})
@@ -880,6 +888,8 @@ def run_agent(
             # not our own REPAIR or nudge messages: a number we quote back must not count as grounded
             problems = check_answer(draft, "\n".join([said, remembered, ran_so_far(), filters_chosen()]),
                                     user_text=said)
+            if under_warning and undoes_warning(draft):  # the medical warning above it stays true
+                problems.insert(0, KEEPS_WARNING)
             if SHOWS_SQL.search(draft) and not any(s.tool == "askDatabase" and s.status == "ran" for s in result.steps):
                 problems.insert(0, MADE_UP_SQL)
             if same_text(draft, OUT_OF_SCOPE) and about_the_user(said.translate(CURLY)):
@@ -933,8 +943,11 @@ def run_agent(
                 if asked >= MAX_CLARIFICATIONS:
                     add_step(ToolStep(name, arguments, NO_MORE_QUESTIONS.format(n=asked), "error", 0.0))
                     continue
+                if under_warning and undoes_warning(clarifying):  # shown under the warning too (CodeRabbit)
+                    add_step(ToolStep(name, arguments, KEEPS_WARNING, "error", 0.0))
+                    continue
                 result.paused = PausedRun(said, list(result.messages), asked + 1, ran=ran_so_far(),
-                                          history=remembered)
+                                          history=remembered, medical=under_warning)
                 result.answer = shown(clarifying)
                 result.stop_reason = "needs_clarification"
                 return result
@@ -952,7 +965,7 @@ def run_agent(
                     add_step(ToolStep(name, arguments, NOT_SAID.format(name=name), "error", 0.0))
                     if call is calls[-1] and asked < MAX_CLARIFICATIONS:  # every call has its result: ask now
                         result.paused = PausedRun(said, list(result.messages), asked + 1, by_code=True,
-                                                  ran=ran_so_far(), history=remembered)
+                                                  ran=ran_so_far(), history=remembered, medical=under_warning)
                         result.answer = WHAT_TO_SAVE.get(name, "What exactly should I save?")
                         result.stop_reason = "needs_clarification"
                         return result

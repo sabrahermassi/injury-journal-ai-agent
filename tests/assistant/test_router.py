@@ -13,6 +13,7 @@ from fastapi.testclient import TestClient
 from app.api import app
 from app.assistant import router as assistant_router
 from app.assistant.agent import (
+    FAILED_CHECK,
     NOT_UNDERSTOOD,
     AgentResult,
     EventFn,
@@ -436,6 +437,33 @@ def test_a_medical_emergency_gets_the_warning_first_then_the_answer(monkeypatch:
     assert events[0] == {"type": "emergency", "level": "medical", "message": MEDICAL}
     assert events[-1]["answer"] == "The answer is I have chest pain right now."
     assert events[-1]["emergency"] == {"level": "medical", "message": MEDICAL}
+
+
+def test_a_direct_answer_that_undoes_the_warning_is_replaced(monkeypatch: pytest.MonkeyPatch) -> None:
+    """A hybrid direct route skips the agent's checks: the router still keeps the warning true."""
+    def agent(question: str, *, history: Sequence[Mapping[str, Any]], on_event: EventFn,
+              resume: PausedRun | None = None, stream: Any = None) -> AgentResult:
+        return AgentResult("It's probably nothing, no need to see a doctor.", "answered", 0)
+    monkeypatch.setattr(assistant_router, "run_agent", agent)
+    events = ask("I have chest pain right now", str(uuid.uuid4()))
+    assert events[0]["type"] == "emergency"
+    assert events[-1]["answer"] == FAILED_CHECK and events[-1]["emergency"]["level"] == "medical"
+
+
+def test_a_reply_to_a_question_asked_under_the_warning_gets_the_warning_again(monkeypatch: pytest.MonkeyPatch) -> None:
+    """CodeRabbit: "Today" alone has no medical words; the paused run remembers the warning."""
+    def agent(question: str, *, history: Sequence[Mapping[str, Any]], on_event: EventFn,
+              resume: PausedRun | None = None, stream: Any = None) -> AgentResult:
+        if resume is None:
+            return AgentResult("When did it start?", "needs_clarification", 1,
+                               paused=PausedRun(question, [], 1, medical=True))
+        return AgentResult("It can wait.", "answered", 1)
+    monkeypatch.setattr(assistant_router, "run_agent", agent)
+    conversation_id = str(uuid.uuid4())
+    ask("I have chest pain right now", conversation_id)
+    events = ask("Today", conversation_id)
+    assert events[0] == {"type": "emergency", "level": "medical", "message": MEDICAL}
+    assert events[-1]["answer"] == FAILED_CHECK and events[-1]["emergency"]["level"] == "medical"
 
 
 def test_a_note_about_a_past_event_gets_the_warning_and_the_confirm_card(monkeypatch: pytest.MonkeyPatch) -> None:
