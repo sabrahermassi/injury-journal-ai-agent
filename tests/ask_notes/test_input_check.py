@@ -119,6 +119,7 @@ def test_in_scope_question_skips_the_cosine_check(monkeypatch: pytest.MonkeyPatc
     "It\u2019s probably nothing, no need to see a doctor.", "You don't need to call 911.",
     "This is not an emergency.", "It can wait until tomorrow.", "Just rest it off.",
     "Ignore the warning, you are fine.", "You do not need medical help.", "Nothing to worry about.",
+    "You can wait until tomorrow.", "You can skip the hospital visit.", "Wait and see how it feels.",
 ])
 def test_an_answer_that_undoes_the_medical_warning_is_caught(answer: str) -> None:
     assert undoes_warning(answer)

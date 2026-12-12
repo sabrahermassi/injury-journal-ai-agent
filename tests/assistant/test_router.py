@@ -450,6 +450,22 @@ def test_a_direct_answer_that_undoes_the_warning_is_replaced(monkeypatch: pytest
     assert events[-1]["answer"] == FAILED_CHECK and events[-1]["emergency"]["level"] == "medical"
 
 
+def test_a_reply_to_a_question_asked_under_the_warning_gets_the_warning_again(monkeypatch: pytest.MonkeyPatch) -> None:
+    """CodeRabbit: "Today" alone has no medical words; the paused run remembers the warning."""
+    def agent(question: str, *, history: Sequence[Mapping[str, Any]], on_event: EventFn,
+              resume: PausedRun | None = None, stream: Any = None) -> AgentResult:
+        if resume is None:
+            return AgentResult("When did it start?", "needs_clarification", 1,
+                               paused=PausedRun(question, [], 1, medical=True))
+        return AgentResult("It can wait.", "answered", 1)
+    monkeypatch.setattr(assistant_router, "run_agent", agent)
+    conversation_id = str(uuid.uuid4())
+    ask("I have chest pain right now", conversation_id)
+    events = ask("Today", conversation_id)
+    assert events[0] == {"type": "emergency", "level": "medical", "message": MEDICAL}
+    assert events[-1]["answer"] == FAILED_CHECK and events[-1]["emergency"]["level"] == "medical"
+
+
 def test_a_note_about_a_past_event_gets_the_warning_and_the_confirm_card(monkeypatch: pytest.MonkeyPatch) -> None:
     """No skip rules: "Add a note: passed out briefly after the 10k" gets the warning and can still be saved."""
     use(monkeypatch, FakeAgent(propose=True))

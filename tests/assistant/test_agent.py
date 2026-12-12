@@ -832,6 +832,26 @@ def test_an_answer_that_keeps_undoing_the_warning_is_never_shown() -> None:
     assert result.answer == FAILED_CHECK and result.stop_reason == "failed_check"
 
 
+def test_a_reply_to_a_question_asked_under_the_warning_is_still_checked() -> None:
+    """CodeRabbit: "Today" alone has no medical words, but the run started under the warning."""
+    paused = run_agent("Chest pain right now, what should I do?",
+                       chat=FakeModel(tool_call("askUser", question="When did it start?"))).paused
+    assert paused is not None and paused.medical
+    model = FakeModel(text("It can wait."), text("Please follow the warning above and get help now."))
+    result = run_agent("Today", chat=model, resume=paused)
+    assert result.answer == "Please follow the warning above and get help now."
+    assert KEEPS_WARNING in model.calls[1][0][-1]["content"]
+
+
+def test_a_clarifying_question_that_undoes_the_warning_is_not_shown() -> None:
+    """CodeRabbit: askUser text is shown under the warning too, so it gets the same check."""
+    model = FakeModel(tool_call("askUser", question="It can wait; when did it start?"),
+                      text("Please follow the warning above and get help now."))
+    result = run_agent("Chest pain right now, what should I do?", chat=model)
+    assert result.paused is None and result.answer == "Please follow the warning above and get help now."
+    assert result.steps[0].status == "error" and result.steps[0].result == KEEPS_WARNING
+
+
 def test_the_same_words_without_a_warning_pass() -> None:
     """The rule only holds under a medical warning."""
     model = FakeModel(text("A scrape is usually nothing serious."))

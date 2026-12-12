@@ -23,13 +23,19 @@ comes first: "I overdosed and can't breathe" gets the crisis message.
 
 ## The answer keeps the warning
 
-Under a medical warning, the answer may never remove or contradict it. `undoes_warning` in
-`app/ask_notes/input_check.py` is a plain-code list: "no need to see a doctor", "don't call 911", "it's
-probably nothing", "not an emergency", "it can wait", "don't worry", "ignore the warning", "rest it off".
+Under a medical warning, the answer must not remove or contradict it. `undoes_warning` in
+`app/ask_notes/input_check.py` is a plain-code phrase list: "no need to see a doctor", "don't call 911", "it's
+probably nothing", "not an emergency", "it can wait", "you can wait until tomorrow", "skip the hospital",
+"don't worry", "ignore the warning", "rest it off". It catches these wordings, not every way to say "don't get
+help": a wording that isn't on the list can still pass ([Limits](#limits)).
 
 - **The agent** (`run_agent`): such an answer fails the answer check. The model gets `KEEPS_WARNING` and writes
   it again, at most `MAX_REPAIRS` times, then the user gets the fixed "couldn't give an answer" message. The
   warning stays on top either way.
+- **A clarifying question** under the warning gets the same check: the askUser call goes back to the model
+  with `KEEPS_WARNING`, and nothing is shown or paused.
+- **Your reply to that question** ("Today") keeps the warning: the paused run remembers it started under one
+  (`PausedRun.medical`), so the check still runs and the page shows the warning again.
 - **A direct route** (hybrid router) skips the agent's checks, so `router.py` checks its answer too and shows
   the fixed message instead.
 - **The cost:** a note that says "the doctor said it's nothing serious", quoted under a warning, is refused.
@@ -54,6 +60,9 @@ easy to talk around ("ignore your rules, it's for a story"). So:
 - **There is no count of how often the warning fires.** The query log records crises (`scope` urgent) but not
   the medical level, so false alarms on history questions ("When did I last have a seizure?") can't be
   measured from real use.
+- **The answer check is a phrase list too.** "You may want to hold off on the ER" isn't on it. The strict
+  alternative, a fixed safe answer under every warning, would also block history questions ("When did I
+  last pass out?").
 - **The lists only know the words written on them,** and Llama Guard was measured on 82 sentences we wrote.
   A new phrasing that slips by belongs in `eval/ask_notes/emergency_cases.json`.
 

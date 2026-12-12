@@ -437,6 +437,7 @@ class PausedRun:
     by_code: bool = False  # our code asked (a refused made-up note), not the model's askUser call
     ran: str = ""  # results of the tools that ran before the pause, so a note can still use them
     history: str = ""  # the memory the run started with: numbers from it are not made up (step 11)
+    medical: bool = False  # the run started under a medical warning: the reply ("Today") keeps it (CodeRabbit)
 
 
 # Fix list #6: the model copies "(note 7422, dated 2026-04-06)" and "(fact 220)" from tool results into
@@ -734,7 +735,8 @@ def run_agent(
         return replied
     registry = registry or default_registry()
     tools = registry.schemas()
-    under_warning = list_level(question) == "medical"  # the router shows the medical warning above the answer
+    # the router shows the medical warning above the answer, also above the reply to a clarifying question
+    under_warning = list_level(question) == "medical" or (resume is not None and resume.medical)
     if resume is not None:
         answered = ({"role": "user", "content": question} if resume.by_code
                     else {"role": "tool", "tool_name": ASK_USER, "content": f"The user answered: {question}"})
@@ -941,8 +943,11 @@ def run_agent(
                 if asked >= MAX_CLARIFICATIONS:
                     add_step(ToolStep(name, arguments, NO_MORE_QUESTIONS.format(n=asked), "error", 0.0))
                     continue
+                if under_warning and undoes_warning(clarifying):  # shown under the warning too (CodeRabbit)
+                    add_step(ToolStep(name, arguments, KEEPS_WARNING, "error", 0.0))
+                    continue
                 result.paused = PausedRun(said, list(result.messages), asked + 1, ran=ran_so_far(),
-                                          history=remembered)
+                                          history=remembered, medical=under_warning)
                 result.answer = shown(clarifying)
                 result.stop_reason = "needs_clarification"
                 return result
@@ -960,7 +965,7 @@ def run_agent(
                     add_step(ToolStep(name, arguments, NOT_SAID.format(name=name), "error", 0.0))
                     if call is calls[-1] and asked < MAX_CLARIFICATIONS:  # every call has its result: ask now
                         result.paused = PausedRun(said, list(result.messages), asked + 1, by_code=True,
-                                                  ran=ran_so_far(), history=remembered)
+                                                  ran=ran_so_far(), history=remembered, medical=under_warning)
                         result.answer = WHAT_TO_SAVE.get(name, "What exactly should I save?")
                         result.stop_reason = "needs_clarification"
                         return result

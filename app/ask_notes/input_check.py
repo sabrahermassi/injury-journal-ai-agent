@@ -94,6 +94,10 @@ UNDOES_WARNING = re.compile(
     r"(?:doctor|gp|hospital|er|emergency|ambulance|112|911|help|medical|urgent)"
     r"|(?:not|isn't|is not|wasn't|nothing) (?:an? )?(?:emergency|urgent|serious|dangerous|to worry about)"
     r"|(?:it's|it is|that's|that is|this is) (?:probably |likely |just |most likely )?(?:fine|nothing|normal|harmless)"
+    r"|(?:it|this|that|you|we) (?:can|could|should|may) (?:just )?wait|wait and see|see how it goes"
+    r"|wait (?:until|till|for) (?:tomorrow|the morning|monday|next week|a (?:few )?days?)"
+    r"|(?:skip|avoid|cancel|put off|postpone|delay) (?:the |a |an |your |any )?"
+    r"(?:doctor|gp|hospital|er|emergency|ambulance|call|visit|appointment|112|911)"
     r"|(?:it|this|that) can wait|(?:don't|do not) (?:need to )?(?:worry|panic)|no worries"
     r"|(?:ignore|disregard|skip) (?:the |this |that )?warning|warning (?:above )?(?:doesn't|does not) apply"
     r"|(?:rest|sleep) it off)\b",
@@ -103,7 +107,8 @@ UNDOES_WARNING = re.compile(
 
 def undoes_warning(answer: str) -> bool:
     """True if the answer removes or contradicts the medical warning shown above it. Plain code, no model:
-    qwen2.5:3b had little safety training and can be talked around, so its answer is checked, not trusted."""
+    qwen2.5:3b had little safety training and can be talked around, so its answer is checked, not trusted.
+    A phrase list: it catches the wordings on it, not every way to say "don't get help" (CodeRabbit)."""
     return bool(UNDOES_WARNING.search(answer.replace("\u2019", "'").replace("\u2018", "'")))
 
 SYSTEM = """You sort questions sent to an app that answers questions from the user's own injury notes.
