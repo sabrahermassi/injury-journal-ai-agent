@@ -95,12 +95,12 @@ bias audits (one person's own data).
 
 | What | Estimate |
 | --- | --- |
-| Notes | 24 today (1.9 a month, 145 tokens and 3.2 chunks each, measured with `app.redesign.measure_data`; its output is not saved in the repo). Designed for up to one note a day at about 500 tokens: about 1,800 notes and 13,000 chunks over 5 years. |
+| Notes | 24 today (1.9 a month, 145 tokens and 3.2 chunks each, about 311 tokens a month, measured with `app.redesign.measure_data`: [data-measurements.md](data-measurements.md)). Designed for up to one note a day at about 500 tokens: about 1,800 notes and 13,000 chunks over 5 years. |
 | PDFs | Up to 50 documents of about 30 pages (about 15,000 tokens each): about 2,000 chunks and 50 MB of files. |
 | Total | About 15,000 chunks × 768 numbers × 4 bytes: about 45 MB of vectors. Small: Postgres with pgvector handles it easily, and the index choice barely matters. |
 | Questions | About 20 a day, never two at once. |
 | Hardware | MacBook, M4, 24 GB unified memory. All models stay loaded and warm: under 10 GB with the guard model, far inside 24 GB. |
-| Data quality | About 20% of notes miss a field, and body parts come in many spellings (14 spellings of 10 parts today, same measurement). Every feature handles missing fields and uses a normalized body part. |
+| Data quality | About 20 to 25% of notes miss a field (5 or 6 of 24, depending on the field), and body parts come in many spellings (14 spellings of 10 parts today, same measurement). Every feature handles missing fields and uses a normalized body part. |
 | Language | Notes and PDFs are in English. |
 
 **What this tells the design:** data volume is not the problem; model speed and answer quality are.

@@ -21,8 +21,8 @@ Nothing else changes: no new columns, no summary table, pgvector stays.
 | Tokens sent | ~390, the same at any journal size | cag ~5,870, growing with every note |
 
 - **Best single option, at the lowest cost that holds up over time.** cag scores the same but sends
-  15 times the tokens, and its prompt grows: at about 430 tokens a month it fills the 32,768-token context
-  in about 6 years.
+  15 times the tokens, and its prompt grows: at about 311 tokens a month it fills the 32,768-token context
+  in about 8 years.
 - **The search was the problem, not RAG.** Today's plain vector search with the 0.65 cutoff got 41 right;
   the same model and prompt with Project 3's search got 47.
 - **Already built and tested.** Project 3 measured it; Project 4.1 connected it.
@@ -32,7 +32,7 @@ Nothing else changes: no new columns, no summary table, pgvector stays.
 | Option | Result | Why not |
 | --- | --- | --- |
 | Combination (agent picks rag-best or cag) | 49 (74%) | +2 questions is within noise, for twice the time and a second call; its router prompt was written after seeing the results |
-| CAG (every note in the prompt) | 46 (70%) | Level with rag-best at 15 times the tokens, and it stops fitting in about 6 years |
+| CAG (every note in the prompt) | 46 (70%) | Level with rag-best at 15 times the tokens, and it stops fitting in about 8 years |
 | Summary per injury in the prompt | 42 (64%) | Worse than plain notes and 3 times slower; even with correct counts in the summary, the model got 4 of 10 count questions |
 | SQL written by the model | 17 (26%) | The 3B model searches whole phrases and counts notes, not injuries |
 | Better extraction (fields on save) | sql 17 → 18, summary 42 → 41 with perfect fields | Perfect fields barely change the answers |

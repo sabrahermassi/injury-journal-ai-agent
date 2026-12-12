@@ -81,8 +81,8 @@ Best per kind of question (right / asked):
   never connected to the app: `app/agent/tools.py`, `app/ask_notes/answer.py` and `app/ask_notes/router.py`
   all still call the plain `retrieve()`.
 - **rag-best and cag are level.** 47 and 46 out of 66 is one question apart. cag sends 15 times the tokens (~5,870 against ~390),
-  and its prompt grows with every note: at about 430 tokens a month (measured on the real journal), it
-  reaches the 32,768-token context in about 6 years. rag-best sends the same ~390 tokens whatever the journal
+  and its prompt grows with every note: at about 311 tokens a month (measured on the real journal, see
+  [data-measurements.md](data-measurements.md)), it reaches the 32,768-token context in about 8 years. rag-best sends the same ~390 tokens whatever the journal
   size.
 - **The combination is 2 questions ahead of rag-best,** for twice the time and a second call. The router sent
   only 8 of 66 questions to cag. Its prompt was written after seeing which option won which kind, so the gain
