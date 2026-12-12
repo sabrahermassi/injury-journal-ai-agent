@@ -65,7 +65,7 @@ The system should be:
 7. **Cost-bounded**
    - At most 6 model calls plus 2 repairs, 90 s, 30 s per tool, and a token cap per question (to build: today only token counts are logged). Every model call should set its context size (`num_ctx`) explicitly, so nothing is silently cut (to build: the app sets none; only the benchmark code does). *Tested by:* loop-limit tests and tokens per question in the query log.
 8. **Observable and maintainable**
-   - One query-log row per question and an audit row per confirmed write (both built). A trace per answer comes in Project 5, and a thumbs up or down per answer is left out of this MVP. A model, prompt or search change ships only if the golden set holds; the evals are run by hand, and CI runs only the unit tests (`pytest`) and `mypy`. Models swappable by setting.
+   - One query-log row per question and an audit row per confirmed write (both built). The page already shows each step of an answer live; stored traces with prompts, tokens and a dashboard come in Project 4.2 (the production Tracing step). A thumbs up or down per answer is not built and is in no project step. A model, prompt or search change ships only if the golden set holds; the evals are run by hand, and CI runs only the unit tests (`pytest`) and `mypy`. Models swappable by setting.
 
 **When requirements conflict:** Safety > Security > Grounding > Privacy > Accuracy > Latency > Cost.
 Examples already decided with numbers:
