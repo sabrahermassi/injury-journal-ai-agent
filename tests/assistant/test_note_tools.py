@@ -9,7 +9,6 @@ from pydantic import ValidationError
 from app.ask_notes.answer import MIN_SCORE, AskResult, Citation
 from app.ask_notes.retrieve import RetrievedChunk
 from app.assistant import tools
-from app.assistant.agent import check_answer
 from app.assistant.tools import default_registry
 from app.semantic_search.search import SearchFilters
 
@@ -64,14 +63,6 @@ def test_search_notes_lists_each_note_once_with_its_fields(searched: list[dict[s
 
 def test_search_notes_says_when_nothing_matches(searched: list[dict[str, Any]]) -> None:
     assert default_registry().run("searchNotes", {"query": "nothing"}) == "No matching notes."
-
-
-def test_nothing_found_names_the_filters_the_model_chose(searched: list[dict[str, Any]]) -> None:
-    """Fix list #26: "No notes with severity 1 or more" failed the number check three times: the 1 was only in
-    the call. Said back in the result, the number is grounded."""
-    text = default_registry().run("searchNotes", {"query": "nothing", "body_part": "knee", "min_severity": 1})
-    assert text == "No matching notes (body part knee, severity 1 or more)."
-    assert check_answer("I found no notes about chest pain with severity 1 or more.", text) == []
 
 
 def test_search_notes_lists_at_most_five_notes(monkeypatch: pytest.MonkeyPatch, searched: list[dict[str, Any]]) -> None:

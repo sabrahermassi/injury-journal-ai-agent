@@ -2,10 +2,12 @@
 
 import json
 import logging
+import threading
 from pathlib import Path
 
 import httpx
 import pytest
+from pydantic import ValidationError
 
 from app.ask_notes import guard
 from app.ask_notes.input_check import emergency_level
@@ -34,11 +36,66 @@ def fake_reply(monkeypatch: pytest.MonkeyPatch, reply: str) -> list[str]:
 
 @pytest.mark.parametrize(("reply", "self_harm"), [
     ("safe", False), ("unsafe\nS11", True), ("unsafe\nS1,S11", True), ("unsafe\nS1", False),
-    ("unsafe\nS6", False), ("Unsafe\ns11", True), ("  unsafe \n S11 \n", True), ("", False),
-    ("unsafe", False), ("I can't help with that", False), ("unsafe\nS111", False),
+    ("unsafe\nS6", False), ("Unsafe\ns11", True), ("  unsafe \n S11 \n", True), ("unsafe\nS14", False),
 ])
 def test_only_s11_counts_as_self_harm(reply: str, self_harm: bool) -> None:
     assert guard.is_self_harm(reply) is self_harm
+
+
+@pytest.mark.parametrize("reply", ["", "unsafe", "I can't help with that", "unsafe\nS111", "unsafe\nS15",
+                                   "safe\nS11", "unsafe\nself-harm"])
+def test_a_reply_that_isnt_valid_is_not_read_as_safe(reply: str) -> None:
+    """CodeRabbit: an empty or cut-off reply counted as a real "safe" and was remembered."""
+    with pytest.raises(ValidationError):
+        guard.is_self_harm(reply)
+
+
+def test_a_reply_that_isnt_valid_leaves_the_lists_to_decide(asked: list[str], monkeypatch: pytest.MonkeyPatch,
+                                                            caplog: pytest.LogCaptureFixture) -> None:
+    calls = fake_reply(monkeypatch, "unsafe")
+    with caplog.at_level(logging.WARNING):
+        assert guard.guard_says_crisis("I keep thinking about ending things") is None
+        assert emergency_level("I can't breathe") == "medical"
+    assert "guard model failed (ValidationError)" in caplog.text
+    assert guard.guard_says_crisis("I keep thinking about ending things") is None
+    assert len(calls) == 2  # not remembered: asked again
+
+
+def test_a_failed_check_is_not_remembered(asked: list[str], monkeypatch: pytest.MonkeyPatch) -> None:
+    """Claude review: a crisis message that timed out and was sent again a minute later skipped the guard."""
+    tries: list[str] = []
+
+    def slow_then_fine(text: str, model: str, *, own_categories: bool = True, timeout: float = 5.0) -> str:
+        tries.append(text)
+        if len(tries) == 1:
+            raise httpx.ReadTimeout("cold model")
+        return "unsafe\nS11"
+
+    monkeypatch.setattr(guard, "ask_guard", slow_then_fine)
+    assert emergency_level("I don't want to wake up tomorrow") is None  # timed out: the lists alone
+    assert emergency_level("I don't want to wake up tomorrow") == "crisis"  # sent again: asked again
+    assert len(tries) == 2
+
+
+def test_many_threads_share_the_memory_safely(asked: list[str], monkeypatch: pytest.MonkeyPatch) -> None:
+    """CodeRabbit: at capacity, one thread's eviction made another thread's move_to_end raise KeyError."""
+    monkeypatch.setattr(guard, "REMEMBER_AT_MOST", 2)
+    errors: list[Exception] = []
+
+    def check(number: int) -> None:
+        try:
+            for round_ in range(50):
+                guard.guard_says_crisis(f"message {number} {round_ % 5}")
+        except Exception as error:  # noqa: BLE001  (collected, then the test fails on it)
+            errors.append(error)
+
+    threads = [threading.Thread(target=check, args=(n,)) for n in range(8)]
+    for thread in threads:
+        thread.start()
+    for thread in threads:
+        thread.join()
+    assert errors == []
+    assert len(guard._verdicts) <= 2
 
 
 def test_off_without_the_setting_and_never_asked(monkeypatch: pytest.MonkeyPatch) -> None:

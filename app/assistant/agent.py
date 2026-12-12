@@ -781,6 +781,16 @@ def run_agent(
         earlier = resume.ran if resume is not None else ""
         return "\n".join([earlier, *(step.result for step in result.steps if step.status == "ran")])
 
+    def filters_chosen() -> str:
+        """Fix list #26: the severity searchNotes filtered by, so "no notes with severity 1 or more" can pass
+        the number check. Only for that check, and never for a count: a filter is not evidence ("You have 7
+        knee notes" after min_severity 7). Not in ran_so_far, so a filter can't ground a write either."""
+        if COUNTS_OR_RANKS.search(said):
+            return ""
+        chosen = (step.arguments.get("min_severity") for step in result.steps
+                  if step.tool == "searchNotes" and step.status == "ran")
+        return " ".join(str(value) for value in chosen if str(value).isdigit())
+
     def add_step(step: ToolStep) -> None:
         result.steps.append(step)
         # the model sees note text labeled as data; the step, the trace and the checks keep the raw result
@@ -868,7 +878,8 @@ def run_agent(
         if not calls:  # no tool asked: the model is done, if its answer passes the checks
             draft = reply.content or ""
             # not our own REPAIR or nudge messages: a number we quote back must not count as grounded
-            problems = check_answer(draft, "\n".join([said, remembered, ran_so_far()]), user_text=said)
+            problems = check_answer(draft, "\n".join([said, remembered, ran_so_far(), filters_chosen()]),
+                                    user_text=said)
             if SHOWS_SQL.search(draft) and not any(s.tool == "askDatabase" and s.status == "ran" for s in result.steps):
                 problems.insert(0, MADE_UP_SQL)
             if same_text(draft, OUT_OF_SCOPE) and about_the_user(said.translate(CURLY)):

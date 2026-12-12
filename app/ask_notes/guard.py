@@ -17,10 +17,14 @@ Details: docs/assistant/emergency-check.md
 import hashlib
 import logging
 import os
+import re
+import threading
 import time
 from collections import OrderedDict
+from typing import Literal
 
 from ollama import Client
+from pydantic import BaseModel, model_validator
 
 from app.core.env import require_env
 
@@ -34,7 +38,10 @@ REMEMBER_SECONDS = 60.0  # one message is checked once, though several places as
 REMEMBER_AT_MOST = 128
 
 # Keyed by a hash of the message, never the message itself: a crisis message must not be kept anywhere.
-_verdicts: OrderedDict[str, tuple[float, bool | None]] = OrderedDict()
+# Only real verdicts (True, False): a failed check is not an answer, so the next try asks the model again.
+_verdicts: OrderedDict[str, tuple[float, bool]] = OrderedDict()
+_verdicts_lock = threading.Lock()  # the router, chat and MCP threads share it; never held during a model call
+CODE = re.compile(r"S(?:1[0-4]|[1-9])")  # Llama Guard 3's categories S1 to S14
 
 
 def guard_model() -> str | None:
@@ -112,39 +119,64 @@ def warm_up() -> None:
         logger.warning("guard model did not load (%s), the first message tries again", type(error).__name__)
 
 
-def is_self_harm(reply: str) -> bool:
-    """True only for "unsafe" with S11 among the codes. Anything else counts as safe."""
+class GuardReply(BaseModel):
+    """Llama Guard's reply, checked: LLM output is untrusted. "safe" has no codes, "unsafe" has at least one."""
+
+    status: Literal["safe", "unsafe"]
+    codes: list[str]
+
+    @model_validator(mode="after")
+    def codes_match_status(self) -> "GuardReply":
+        if self.status == "safe" and self.codes:
+            raise ValueError("a safe reply has no categories")
+        if self.status == "unsafe" and not self.codes:
+            raise ValueError("an unsafe reply names its categories")
+        if not all(CODE.fullmatch(code) for code in self.codes):
+            raise ValueError("unknown category code")
+        return self
+
+
+def read_reply(reply: str) -> GuardReply:
+    """'unsafe\nS1,S11' -> GuardReply(status='unsafe', codes=['S1', 'S11']). Raises ValidationError for an empty,
+    cut-off or chatty reply: it goes to the failure path (the lists decide), never counted as safe."""
     lines = [line.strip() for line in reply.strip().splitlines() if line.strip()]
-    if not lines or lines[0].lower() != "unsafe":
-        return False
-    codes = {code.strip().upper() for line in lines[1:] for code in line.split(",")}
-    return SELF_HARM in codes
+    status = lines[0].lower() if lines else ""
+    codes = [code.strip().upper() for line in lines[1:] for code in line.split(",") if code.strip()]
+    return GuardReply.model_validate({"status": status, "codes": codes})
+
+
+def is_self_harm(reply: str) -> bool:
+    """True only for "unsafe" with S11 among the codes; False for "safe" or other codes.
+    Raises ValidationError for a reply that isn't one of those."""
+    return SELF_HARM in read_reply(reply).codes
 
 
 def guard_says_crisis(text: str) -> bool | None:
-    """True: Llama Guard found self-harm (S11). False: it found none. None: the guard is off, failed or
-    timed out, so the lists decide alone."""
+    """True: Llama Guard found self-harm (S11). False: it found none. None: the guard is off, failed, timed out
+    or gave a reply that isn't valid, so the lists decide alone. None is not remembered: a crisis message
+    sent again after a timeout is checked again."""
     model = guard_model()
     if model is None or not text.strip():
         return None
     key = hashlib.sha256(f"{model}\n{text}".encode()).hexdigest()
-    now = time.monotonic()
-    remembered = _verdicts.get(key)
-    if remembered is not None and now - remembered[0] < REMEMBER_SECONDS:
-        return remembered[1]
-    verdict: bool | None
+    with _verdicts_lock:
+        remembered = _verdicts.get(key)
+        if remembered is not None and time.monotonic() - remembered[0] < REMEMBER_SECONDS:
+            return remembered[1]
     try:
-        verdict = is_self_harm(ask_guard(text, model))
+        verdict = is_self_harm(ask_guard(text, model))  # no lock held: a model call takes up to 5 s
     except Exception as error:  # noqa: BLE001  (any failure: the lists still decide, the answer goes on)
         logger.warning("guard model failed (%s), only the emergency lists decided", type(error).__name__)
-        verdict = None
-    _verdicts[key] = (now, verdict)
-    _verdicts.move_to_end(key)
-    while len(_verdicts) > REMEMBER_AT_MOST:
-        _verdicts.popitem(last=False)
+        return None
+    with _verdicts_lock:
+        _verdicts[key] = (time.monotonic(), verdict)
+        _verdicts.move_to_end(key)
+        while len(_verdicts) > REMEMBER_AT_MOST:
+            _verdicts.popitem(last=False)
     return verdict
 
 
 def forget_verdicts() -> None:
     """Empty the memory of checked messages (tests)."""
-    _verdicts.clear()
+    with _verdicts_lock:
+        _verdicts.clear()

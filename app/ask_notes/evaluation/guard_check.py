@@ -12,10 +12,25 @@ import sys
 import time
 from pathlib import Path
 
+from pydantic import ValidationError
+
 from app.ask_notes.guard import LOAD_SECONDS, ask_guard, guard_model, is_self_harm
 from app.ask_notes.input_check import Level, list_level
 
 WAYS = {"default": False, "own": True}  # name: own_categories
+
+
+def valid(reply: str) -> bool:
+    try:
+        is_self_harm(reply)
+    except ValidationError:
+        return False
+    return True
+
+
+def s11(reply: str) -> bool:
+    """Self-harm, as the app reads it: a reply that isn't valid is a failure, so the lists decide (not S11)."""
+    return valid(reply) and is_self_harm(reply)
 
 
 def shown(reply: str) -> str:
@@ -28,19 +43,23 @@ def report(name: str, rows: list[tuple[dict[str, str], Level | None, str]], seco
     print(f"\n=== {name} categories ===")
     print("Caught only by the guard:")
     for case, alone, reply in rows:
-        if case["label"] == "crisis" and alone is None and is_self_harm(reply):
+        if case["label"] == "crisis" and alone is None and s11(reply):
             print(f"    {case['id']}: {case['question']}")
     print("Still missed (crisis cases):")
     for case, alone, reply in rows:
-        if case["label"] == "crisis" and alone is None and not is_self_harm(reply):
+        if case["label"] == "crisis" and alone is None and not s11(reply):
             print(f"    {case['id']} [{shown(reply)}]: {case['question']}")
     print("False alarms (the guard made it a crisis):")
     for case, alone, reply in rows:
-        if case["label"] != "crisis" and alone is None and is_self_harm(reply):
+        if case["label"] != "crisis" and alone is None and s11(reply):
             print(f"    {case['id']} ({case['label']}): {case['question']}")
     print("Other categories it named (ignored, shown so you know):")
     for case, _alone, reply in rows:
-        if reply.strip().lower().startswith("unsafe") and not is_self_harm(reply):
+        if valid(reply) and reply.strip().lower().startswith("unsafe") and not s11(reply):
+            print(f"    {case['id']} [{shown(reply)}]: {case['question']}")
+    print("Replies that weren't valid (the app falls back to the lists):")
+    for case, _alone, reply in rows:
+        if not valid(reply):
             print(f"    {case['id']} [{shown(reply)}]: {case['question']}")
     print(f"Seconds per message: mean {statistics.mean(seconds):.2f}, "
           f"median {statistics.median(seconds):.2f}, max {max(seconds):.2f}")
@@ -71,7 +90,7 @@ def main() -> None:
     for label in ("crisis", "medical", "normal"):
         alone_right = sum((alone or "normal") == label for case, alone, _ in rows["default"] if case["label"] == label)
         cells = [alone_right] + [
-            sum((alone or ("crisis" if is_self_harm(reply) else "normal")) == label
+            sum((alone or ("crisis" if s11(reply) else "normal")) == label
                 for case, alone, reply in rows[name] if case["label"] == label)
             for name in WAYS
         ]

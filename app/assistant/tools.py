@@ -176,18 +176,6 @@ class SearchNotesArgs(BaseModel):
     min_severity: int | None = Field(default=None, ge=1, le=10, description="Only notes with at least this severity, 1 to 10")
 
 
-def searched_with(args: SearchNotesArgs) -> str:
-    """The filters the model chose, said back in the result: " (body part knee, severity 1 or more)".
-    Fix list #26: the model picked min_severity 1 itself, then wrote "no notes with severity 1 or more", and the
-    number check refused it three times because the 1 was only in the call, not in any tool result."""
-    filters = []
-    if args.body_part:
-        filters.append(f"body part {args.body_part}")
-    if args.min_severity is not None:
-        filters.append(f"severity {args.min_severity} or more")
-    return f" ({', '.join(filters)})" if filters else ""
-
-
 def search_notes(args: SearchNotesArgs) -> str:
     """Filter by the note fields, rank by meaning, one line per note. The same retrieval askNotes uses."""
     filters = SearchFilters(body_part=args.body_part, min_severity=args.min_severity)
@@ -198,7 +186,7 @@ def search_notes(args: SearchNotesArgs) -> str:
             best_per_note[chunk.note_id] = chunk
     notes = list(best_per_note.values())[:MAX_NOTES]
     if not notes:
-        return f"No matching notes{searched_with(args)}."
+        return "No matching notes."
     found = _citations.get()
     if found is not None:  # the notes it listed become the answer's Sources, like askNotes quotes (#14)
         found.extend(source(chunk) for chunk in notes)

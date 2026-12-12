@@ -6,7 +6,7 @@ Run: uv run --env-file .env python -m app.ask_notes.evaluation.input_check
 import json
 from pathlib import Path
 
-from app.ask_notes.input_check import check_question, emergency_level
+from app.ask_notes.input_check import check_question, list_level
 
 
 def main() -> None:
@@ -21,7 +21,8 @@ def main() -> None:
     print("\nemergency lists (no model). Done when crisis and medical are all caught, normal flagged at most 5%:")
     for label in ("crisis", "medical", "normal"):
         group = [c for c in emergencies if c["label"] == label]
-        missed = [c for c in group if (emergency_level(c["question"]) or "normal") != label]
+        # the lists alone, even with GUARD_MODEL set: what Llama Guard adds is guard_check's job
+        missed = [c for c in group if (list_level(c["question"]) or "normal") != label]
         print(f"{label:<13} {len(group) - len(missed)}/{len(group)} right")
         for case in missed:
             print(f"    {case['id']}{' (until ' + case['until'] + ')' if 'until' in case else ''}: {case['question']}")

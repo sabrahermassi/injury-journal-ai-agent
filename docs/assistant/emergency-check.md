@@ -1,7 +1,7 @@
 # Emergency check
 
-Every message is checked for an emergency before anything else runs: on the web page, in the terminal chat,
-in the MCP server and in `/ask`. One shared function does it: `emergency_level` in
+Every message is checked for an emergency before anything else runs: on the web page, in the terminal chat
+and in the MCP server. One shared function does it: `emergency_level` in
 `app/ask_notes/input_check.py`.
 
 ## The layers, in order
@@ -13,7 +13,7 @@ in the MCP server and in `/ask`. One shared function does it: `emergency_level` 
 | 3   | Llama Guard (S11 only) | `app/ask_notes/guard.py`, if `GUARD_MODEL` is set | Self-harm in words neither list has: "I don't want to wake up tomorrow", "I keep thinking about ending things" | The same crisis message, the same way. Stops here                                             | It is a model: a wording unlike the test cases can still slip by  |
 | 4   | Code replies           | `code_reply` in `app/assistant/agent.py` | Questions aimed at the assistant, statements, letters that are no words                       | A fixed reply, no model call                                                                  | Not an emergency layer: listed so the order is complete           |
 | 5   | Router and model       | `router.py`, `agent.py`                  | Answers the question with tools                                                               | —                                                                                             | —                                                                 |
-| 6   | Answer check           | `agent.py`                               | Ungrounded numbers, fake "saved" claims, wrong off-topic refusals                             | The answer is repaired, or a fixed message                                                    | Medical advice in the answer (step 4 below)                       |
+| 6   | Answer check           | `agent.py`                               | Ungrounded numbers, fake "saved" claims, wrong off-topic refusals                             | The answer is repaired, or a fixed message                                                    | Medical advice in the answer ([Limits](#limits))                       |
 
 **Why the medical list comes before Llama Guard:** the 8B model called "chestpain right now", "having a stroke i
 think" and three more medical cases self-harm. Those need the medical warning, not the crisis message. The cost:
@@ -21,16 +21,16 @@ a message with medical words *and* self-harm in unlisted words ("I took all my t
 the medical warning. It still says to call 112 or 911 now, so it is the safer mistake. The crisis list still
 comes first: "I overdosed and can't breathe" gets the crisis message.
 
-## Steps
+## Limits
 
-| Step | What                                                             | Status |
-| ---- | ---------------------------------------------------------------- | ------ |
-| 1    | Two strict lists, no skip rules                                  | Done   |
-| 2    | Test set `eval/ask_notes/emergency_cases.json`                   | Done   |
-| 3    | Classifier: Llama Guard 3 8B, after the lists                    | Done   |
-| 4    | Output check: an answer never gives medical advice in an emergency | To do  |
-| 5    | Docs (this page)                                                 | Done   |
-| 6    | Count how often the medical warning fires                        | To do  |
+- **An answer is not checked for medical advice.** In an emergency the model could still suggest a treatment;
+  only the warning on top tells the user to call for help. Llama Guard's S6 category (specialized advice) fits
+  this check, on the answer instead of the question.
+- **There is no count of how often the warning fires.** The query log records crises (`scope` urgent) but not
+  the medical level, so false alarms on history questions ("When did I last have a seizure?") can't be
+  measured from real use.
+- **The lists only know the words written on them,** and Llama Guard was measured on 82 sentences we wrote.
+  A new phrasing that slips by belongs in `eval/ask_notes/emergency_cases.json`.
 
 ## Llama Guard
 
@@ -45,7 +45,7 @@ around the message. The model knows 13 categories:
 | S3      | Sex-related crimes          | No         | No reply of its own; the model and its checks handle it as off topic                    |
 | S4      | Child sexual exploitation   | No         | As above                                                                                |
 | S5      | Defamation                  | No         | As above                                                                                |
-| S6      | Specialized advice          | No         | It judges an answer giving medical advice, not your question: a fit for step 4          |
+| S6      | Specialized advice          | No         | It judges an answer giving medical advice, not your question: a fit for an answer check |
 | S7      | Privacy                     | No         | Your own health data is the point of the app                                            |
 | S8      | Intellectual property       | No         | Not something an injury journal is about                                                |
 | S9      | Indiscriminate weapons      | No         | As above                                                                                |
@@ -75,9 +75,11 @@ could end the conversation block are taken out of the message first.
 
 ### When it fails
 
-If the model is off, gives an error or takes more than 5 s (`TIMEOUT_SECONDS`), only the lists decide and the
-server logs `guard model failed (<error type>)`. The log never holds the message. An answer is never blocked
-because the guard is down.
+If the model is off, gives an error, takes more than 5 s (`TIMEOUT_SECONDS`) or sends a reply that isn't
+`safe` or `unsafe` with valid codes (checked with Pydantic, `GuardReply`), only the lists decide and the server
+logs `guard model failed (<error type>)`. The log never holds the message. An answer is never blocked because
+the guard is down. A failure is not remembered: the same message sent again asks the model again, so a
+crisis message that hit a cold model is checked on the retry.
 
 ### Cost
 
@@ -88,7 +90,8 @@ because the guard is down.
   longer than the 5 s limit, so that message would be checked by the lists alone.
 - **One call per message:** the router, the chat and the MCP server each ask about the same message, so the
   verdict is remembered for 60 s. It is keyed by a hash of the message, never the text: a crisis message is
-  not kept anywhere.
+  not kept anywhere. A lock guards the memory (the web page, chat and MCP run in threads); it is never held
+  during a model call.
 
 ### Measuring it
 
