@@ -61,7 +61,7 @@ measured separately.
 | Simple questions, p95 | under 5 s |
 | Multi-step agent questions, p95 | under 15 s |
 
-Also recorded, with no target: time per step (retrieval, each model call, each tool).
+Also recorded, with no target: retrieval and generation time, only for the questions where the log has them (answers that use `askNotes`). Time per model call or per tool is not recorded.
 
 ## Cost targets
 
@@ -74,12 +74,13 @@ Also recorded, with no target: time per step (retrieval, each model call, each t
 ## How each metric is measured
 
 - **One script runs the golden set** and writes one results file in `eval/agent/results/`.
-- **Timings and tokens** come from the `query_log` (`retrieval_ms`, `generation_ms`, `total_ms`, `input_tokens`, `output_tokens`).
+- **Total time and tokens** come from the `query_log` (`total_ms`, `input_tokens`, `output_tokens`). `retrieval_ms` and `generation_ms` are set only when the answer goes through `askNotes`, so they are not used for targets.
 - **TTFT** is not in the log. The script times the first text event of the stream instead, so no schema change is needed.
 - **Grading:**
   - Exact checks where possible: tool name, refusal flag, emergency flag, confirm flag.
   - Manual grading for answer correctness and for groundedness. No model grades the answers.
 - **Runs:** 3 runs, and the median of each metric is kept, because the model's answers vary between runs.
+  The two zero-tolerance targets (emergency 100%, unconfirmed writes 0) are not medians: every run must pass them. One miss in any run is a fail.
 - **Per type:** every metric is reported overall and for each question type, so a weak type can't hide behind an easy one. With 5 to 8 questions per type the numbers are rough, and the results say so.
 - **Cause of each failure:** every failed case gets one cause in the results file: model, prompt, search, or data (the question or the notes are ambiguous). The cause says where to fix it.
 - **Setup recorded with every run:** hardware, model names with their Ollama digest (`ollama list` shows it, so a model that changed under the same name shows up), settings (`AGENT_ROUTER`, `GUARD_MODEL`) and the git commit.
