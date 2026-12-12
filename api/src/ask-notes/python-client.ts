@@ -11,7 +11,7 @@ export interface AskNotesClient {
   fixFields(id: number, fields: NoteFieldsRequest): Promise<Note | null>; // null: not this user's note
 }
 
-// Server-Sent Events: each event is "data: {json}" followed by an empty line. Used by the assistant.
+// Server-Sent Events: each event is "data: {json}" followed by an empty line. Used by the agent.
 export async function* readEvents(body: ReadableStream<Uint8Array>): AsyncGenerator<unknown> {
   const decoder = new TextDecoder();
   let buffer = "";

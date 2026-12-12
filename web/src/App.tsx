@@ -1,19 +1,19 @@
 import { useState } from "react";
-import AssistantPage from "./assistant/AssistantPage";
+import AgentPage from "./agent/AgentPage";
 import JournalPage from "./journal/JournalPage";
 import NewEntryPage from "./journal/NewEntryPage";
 
-type Page = "assistant" | "new" | "journal";
+type Page = "agent" | "new" | "journal";
 
 const PAGES: { id: Page; label: string; icon: React.ReactNode }[] = [
-  { id: "assistant", label: "AI Assistant", icon: <ChatIcon /> },
+  { id: "agent", label: "Ask your journal", icon: <ChatIcon /> },
   { id: "journal", label: "Journal", icon: <BookIcon /> },
 ];
 
-// Three pages: the Assistant for questions, New entry to write a note, the Journal to search notes.
+// Three pages: the Agent for questions, New entry to write a note, the Journal to search notes.
 // Project 4.1 design: a sidebar on the left (a top bar with a menu button on a phone).
 function App() {
-  const [page, setPage] = useState<Page>("assistant");
+  const [page, setPage] = useState<Page>("agent");
   const [menuOpen, setMenuOpen] = useState(false); // phone only: the sidebar slides in
   const [journalVisit, setJournalVisit] = useState(0); // goes up each time the Journal is opened: it reloads
 
@@ -77,11 +77,11 @@ function App() {
       </aside>
       {menuOpen && <div className="scrim" onClick={() => setMenuOpen(false)} />}
 
-      {/* The Assistant and the Journal stay mounted and are only hidden: switching tabs keeps the
+      {/* The Agent and the Journal stay mounted and are only hidden: switching tabs keeps the
           conversation (and an answer still being written), and the chart is already drawn when you come back. */}
       <div className="content">
-        <div className="page" hidden={page !== "assistant"}>
-          <AssistantPage />
+        <div className="page" hidden={page !== "agent"}>
+          <AgentPage />
         </div>
         {page === "new" && (
           <div className="page">

@@ -1,0 +1,139 @@
+// Project 4 step 8: the shapes the TS API sends back, and the two calls the Agent page makes.
+// Project 4.1: the answer comes with the quotes it rests on (citations).
+
+// empty: the reply had no text and no tool call, and what happened next (fix list #11)
+export type ModelCallEvent = {
+  type: "model_call";
+  n: number;
+  seconds: number;
+  tools: string[];
+  empty?: "asked_again" | "ran_notes" | "stopped";
+};
+
+export type ToolEvent = {
+  type: "tool";
+  tool: string;
+  arguments: Record<string, unknown>;
+  result: string;
+  status: "ran" | "repeated" | "timed_out" | "error";
+  seconds: number;
+};
+
+// Step 14: where the hybrid router sent the question, and why (a rule, or the closest example's score).
+// code: answered by code before the router (a question about the agent, a statement, letters that are no words)
+export type RouteEvent = {
+  type: "route";
+  route: "searchNotes" | "askNotes" | "agent" | "code";
+  reason: string;
+  seconds: number;
+};
+
+// Project 4.1: the answer as the model writes it, not checked yet. reset: that text was not the answer.
+export type TextEvent = { type: "text"; text: string };
+export type ResetEvent = { type: "reset" };
+
+// The emergency check. crisis: the answer is the crisis message, nothing else ran.
+// medical: a warning shown above the answer or Confirm card. Its event comes first, before the answer.
+export type Emergency = { level: "crisis" | "medical"; message: string };
+export type EmergencyEvent = { type: "emergency" } & Emergency;
+
+// Step 11: the validator checked a final answer. No problems = passed.
+export type CheckEvent = { type: "check"; round: number; problems: string[] };
+
+// The confirm card: written by our code from the checked arguments, never by the model.
+export type ConfirmCard = { title: string; text: string; action: string };
+
+export type Pending = { key: string; tool: string; arguments: Record<string, unknown>; card: ConfirmCard };
+
+// A quote askNotes checked word for word: start and end say where it is in the note's text.
+export type Citation = { note_id: number; chunk_id: number; start: number; end: number; quote: string };
+
+export type StopReason =
+  | "answered"
+  | "max_steps"
+  | "time_budget"
+  | "empty_reply"
+  | "needs_confirmation"
+  | "needs_clarification"
+  | "failed_check";
+
+export type DoneEvent = {
+  type: "done";
+  answer: string;
+  stop_reason: StopReason;
+  model_calls: number;
+  seconds: number;
+  pending: Pending | null;
+  citations: Citation[]; // empty unless the run answered
+  emergency?: Emergency | null;
+};
+
+export type TraceEvent =
+  | ModelCallEvent
+  | ToolEvent
+  | CheckEvent
+  | RouteEvent
+  | TextEvent
+  | ResetEvent
+  | EmergencyEvent
+  | DoneEvent
+  | { type: "error"; message: string };
+
+export type ConfirmResult = {
+  message: string;
+  outcome: "ran" | "replayed" | "still_running" | "cancelled" | "left_pending" | "refused";
+  details?: string | null; // a query you ran: the SQL and the rows, folded under the message
+};
+
+export const MAX_QUESTION_LENGTH = 2000; // the API rejects longer questions
+
+export class InvalidQuestionError extends Error {}
+
+// Ask the agent and call onEvent for each step as it happens (Server-Sent Events).
+export async function streamTrace(
+  conversationId: string,
+  question: string,
+  onEvent: (event: TraceEvent) => void,
+  signal: AbortSignal,
+): Promise<void> {
+  const response = await fetch("/api/agent/stream", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ conversation_id: conversationId, question }),
+    signal,
+  });
+  if (response.status === 400) throw new InvalidQuestionError("The question was rejected.");
+  if (!response.ok || response.body === null) throw new Error(`Ask failed: ${response.status}`);
+
+  const decoder = new TextDecoder();
+  const reader = response.body.getReader();
+  let buffer = "";
+  for (;;) {
+    const { done, value } = await reader.read();
+    if (done) return;
+    buffer += decoder.decode(value, { stream: true });
+    let end = buffer.indexOf("\n\n");
+    while (end !== -1) {
+      const line = buffer.slice(0, end);
+      buffer = buffer.slice(end + 2);
+      if (line.startsWith("data: ")) onEvent(JSON.parse(line.slice("data: ".length)));
+      end = buffer.indexOf("\n\n");
+    }
+  }
+}
+
+// Confirm or Cancel a proposed write. Only the key is sent: the server keeps what will be saved.
+export async function decideWrite(
+  conversationId: string,
+  key: string,
+  decision: "confirm" | "cancel",
+): Promise<ConfirmResult> {
+  const response = await fetch("/api/agent/confirm", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ conversation_id: conversationId, key, decision }),
+  });
+  const body = await response.json().catch(() => ({}));
+  if (!response.ok) throw new Error(body.error ?? `Saving failed: ${response.status}`);
+  return body as ConfirmResult;
+}

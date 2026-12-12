@@ -16,7 +16,7 @@ from app.core.request_limits import StrictRequest
 
 # Project 2 endpoints. app/api.py plugs this router into the one FastAPI app.
 # Project 4.1 adds PUT /notes/{id}/fields: the Journal corrects the fields the model extracted.
-# /retrieve, /ask and /ask/stream are gone since Project 4.1: every question goes through the assistant,
+# /retrieve, /ask and /ask/stream are gone since Project 4.1: every question goes through the agent,
 # whose askNotes tool runs the same ask() code.
 router = APIRouter(tags=["ask notes"])
 

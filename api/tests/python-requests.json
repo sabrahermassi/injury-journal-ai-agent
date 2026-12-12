@@ -1,5 +1,5 @@
 {
-  "AssistantRequest": {
+  "AgentRequest": {
     "additionalProperties": false,
     "properties": {
       "conversation_id": {
@@ -19,7 +19,7 @@
       "conversation_id",
       "question"
     ],
-    "title": "AssistantRequest",
+    "title": "AgentRequest",
     "type": "object"
   },
   "ConfirmRequest": {

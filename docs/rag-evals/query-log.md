@@ -12,12 +12,12 @@
 | Column                       | Example                     | Meaning                                                          |
 | ---------------------------- | --------------------------- | ---------------------------------------------------------------- |
 | `request_id`                 | `3f2c…`                     | Unique id, also sent back in the `X-Request-ID` header           |
-| `feature`                    | `agent`                     | Which AI feature: `agent` (P4, every assistant question), `eval` (the harness). `search` (P1) and `ask_notes` (P2) rows came from `/search` and `/ask`, removed in Project 4.1 |
+| `feature`                    | `agent`                     | Which AI feature: `agent` (P4, every agent question), `eval` (the harness). `search` (P1) and `ask_notes` (P2) rows came from `/search` and `/ask`, removed in Project 4.1 |
 | `scope`                      | `in_scope`                  | The input check's label: `in_scope`, `out_of_scope`, `urgent` (a crisis: no search, no answer) |
 | `chunk_ids`, `scores`        | `{12,7,31}`, `{0.81,0.7,…}` | Retrieved chunks, best first, and their scores                   |
 | `dropped_by_threshold`       | `2`                         | How many chunks the 0.65 cutoff removed; 0 since Project 4.1 (no cutoff) |
 | `quote_check`                | `retried`                   | `passed` first time, `retried` (passed the second time), `failed` |
-| `outcome`                    | `answered`                  | `answered`, `refused` (a failed answer check, or the off-topic reply, from the model or from code: its `scope` is then `out_of_scope`), `not_found`, `error`, `timeout`, `needs_confirmation` (waiting for Run, Remember or Save), `needs_clarification` (waiting for the answer to a clarifying question). Never empty for an assistant question since Project 4.1 |
+| `outcome`                    | `answered`                  | `answered`, `refused` (a failed answer check, or the off-topic reply, from the model or from code: its `scope` is then `out_of_scope`), `not_found`, `error`, `timeout`, `needs_confirmation` (waiting for Run, Remember or Save), `needs_clarification` (waiting for the answer to a clarifying question). Never empty for an agent question since Project 4.1 |
 | `input_tokens`, `output_tokens` | `912`, `64`              | Ollama's `prompt_eval_count` and `eval_count`, summed over the request |
 | `retrieval_ms`, `generation_ms`, `total_ms` | `40`, `2300`, `3100` | Time spent searching, time the model spent writing, and the whole request |
 | `run_id`, `case_id`, `search_mode`, `k`, `hit`, `recall`, `reciprocal_rank` | | Eval rows only (from step 3). Empty for real questions |
@@ -49,7 +49,7 @@ flowchart LR
     Q --> S
 ```
 
-- **Start trace**: `/assistant/stream` starts a trace (before Project 4.1, `/ask` and `/ask/stream` did). It lives in a context variable, so deeper code can add to it without passing it through every function.
+- **Start trace**: `/agent/stream` starts a trace (before Project 4.1, `/ask` and `/ask/stream` did). It lives in a context variable, so deeper code can add to it without passing it through every function.
 - **Retrieve**: adds the chunk ids, scores, the number the threshold dropped, and the retrieval time.
 - **Model calls**: every Ollama call adds its token counts; answer calls add their time.
 - **Quote check**: adds `passed`, `retried` or `failed`, and the outcome.
@@ -90,9 +90,9 @@ FROM query_log WHERE run_id = '...' GROUP BY search_mode;
 
 Project 5's tracing extends this table instead of starting from zero.
 
-## Assistant questions
+## Agent questions
 
-Since Project 4.1, each assistant question writes one row with `feature = 'agent'`, and its id comes back in `X-Request-ID`. askNotes fills `scope`, `chunk_ids`, `scores` and `quote_check` on that row (if it runs twice in one question, the last call wins), and every model call adds its tokens. The `outcome` comes from how the run stopped: `answered`, `refused` (failed the answer check), `timeout`, `error`. It stays empty when the run stopped to ask the user (a save to confirm, a clarifying question). Clicking Confirm writes no row.
+Since Project 4.1, each agent question writes one row with `feature = 'agent'`, and its id comes back in `X-Request-ID`. askNotes fills `scope`, `chunk_ids`, `scores` and `quote_check` on that row (if it runs twice in one question, the last call wins), and every model call adds its tokens. The `outcome` comes from how the run stopped: `answered`, `refused` (failed the answer check), `timeout`, `error`. It stays empty when the run stopped to ask the user (a save to confirm, a clarifying question). Clicking Confirm writes no row.
 
 ## Not covered yet
 

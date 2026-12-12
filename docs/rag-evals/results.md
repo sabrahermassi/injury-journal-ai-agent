@@ -121,7 +121,7 @@ Worth the delay: **yes, for the MiniLM cross-encoder only**, because it is the o
 - **bge**: no gain in hit@5 (94%) and MRR drops to 0.75, mainly on paraphrase questions (88% against 95%). Bigger is not better on these notes. Dropped.
 - **Hybrid rows**: kept for the later steps that use hybrid; reranking on top of RRF has the same problem (MRR 0.73 to 0.68).
 - **Caveat**: MiniLM was picked from 3 rerankers on the same 80 questions it was scored on, so the real gain may be a little smaller. 4 questions is a clearer margin than step 7's 3.
-- **In the app since Project 4.1**: this step was the eval only. Project 4.1 made weighted 0.7 + MiniLM the search behind the assistant's askNotes tool ([best_search.py](../../app/ask_notes/best_search.py)), with no 0.65 cutoff, because MiniLM scores are on a different scale ([benchmark](../redesign/benchmark.md)).
+- **In the app since Project 4.1**: this step was the eval only. Project 4.1 made weighted 0.7 + MiniLM the search behind the agent's askNotes tool ([best_search.py](../../app/ask_notes/best_search.py)), with no 0.65 cutoff, because MiniLM scores are on a different scale ([benchmark](../redesign/benchmark.md)).
 
 ## Query rewriting (step 9)
 

@@ -36,9 +36,9 @@ from ollama import Client
 from psycopg import sql as psql
 from pydantic import BaseModel, Field
 
+from app.agent.database import QUOTED, UnsafeQueryError, clean, nulls_last
 from app.ask_notes.answer import MIN_SCORE
 from app.ask_notes.retrieve import RetrievedChunk, retrieve
-from app.assistant.database import QUOTED, UnsafeQueryError, clean, nulls_last
 from app.core.db import connect
 from app.core.env import require_env
 from app.rag_evals.retrievers import make_retriever

@@ -67,7 +67,7 @@ flowchart LR
 
 ## The input check
 
-Every question is checked before any search runs (`app/ask_notes/input_check.py`). The assistant runs
+Every question is checked before any search runs (`app/ask_notes/input_check.py`). The agent runs
 the emergency lists first, before its router and the agent.
 
 1. **Two strict lists, in plain code** (`emergency_level`). No skip rules: a note request or a question
@@ -83,17 +83,17 @@ the emergency lists first, before its router and the agent.
      911 in the US) shows on top, then the normal answer or Confirm card.
    - **Llama Guard** (only with `GUARD_MODEL` set), when neither list fired: self-harm in words the lists
      don't have ("I don't want to wake up tomorrow") gets the crisis message
-     ([details](../assistant/emergency-check.md#llama-guard)).
+     ([details](../agent/emergency-check.md#llama-guard)).
 2. **The model sorts the rest** into in scope or out of scope. It can't call a question urgent: the small
    model had little safety training and is easy to talk around, so it is never trusted to catch an
-   emergency ([what isn't relied on](../assistant/emergency-check.md#what-isnt-relied-on)). Out of scope gets "I can only answer questions about your
+   emergency ([what isn't relied on](../agent/emergency-check.md#what-isnt-relied-on)). Out of scope gets "I can only answer questions about your
    injury notes", unless a note is close in meaning (see Trade-offs).
 
 The lists can't be complete: a wording that isn't on them is missed. The test set is
 `eval/ask_notes/emergency_cases.json`: made-up phrasings labelled crisis, medical or normal, run by
 `tests/ask_notes/test_emergency_cases.py`. Done when every crisis and medical case is caught and at most 5%
 of normal ones get a warning. A case marked `until` is a known miss for a later layer: `"until": "classifier"` cases are
-caught by Llama Guard, which the tests fake ([emergency-check](../assistant/emergency-check.md)). `app/ask_notes/evaluation/input_check.py` prints both: the model's
+caught by Llama Guard, which the tests fake ([emergency-check](../agent/emergency-check.md)). `app/ask_notes/evaluation/input_check.py` prints both: the model's
 sorting on `eval/ask_notes/input_check.json` and the lists on the test set.
 
 ## Chunk size choice
@@ -140,13 +140,13 @@ uv run --env-file .env python -m app.ask_notes.evaluation.answers
 | Timeout + one retry on model calls                  | No timeout, or many retries          | A stuck model can't hang a request; a real outage fails fast with a clear 503                                                                                   |
 | Local Docker Postgres                               | A managed cloud database             | Free and easy now; backups are on you                                                                                                                           |
 | Threshold 0.65 plus "found: false" in the prompt    | Threshold only                       | Scores overlap (answerable 0.69–0.83, unanswerable 0.51–0.70), so the threshold blocks most cheaply and the model catches the rest; 8/8 refused, 15/16 answered |
-| Stream the answer, check quotes at the end          | Wait for the checked answer          | Text appears at once; it's labelled "not checked" and is replaced or cleared if its quotes fail. Removed with the Ask tab in 4.1. The assistant streams its own answers too, but its answer check is not a quote check: it checks numbers, links and save claims ([assistant](../assistant/README.md#how-it-works)). Only the quotes askNotes returns are checked against the notes, so a quote the model writes itself in its final answer is not |
+| Stream the answer, check quotes at the end          | Wait for the checked answer          | Text appears at once; it's labelled "not checked" and is replaced or cleared if its quotes fail. Removed with the Ask tab in 4.1. The agent streams its own answers too, but its answer check is not a quote check: it checks numbers, links and save claims ([agent](../agent/README.md#how-it-works)). Only the quotes askNotes returns are checked against the notes, so a quote the model writes itself in its final answer is not |
 | Two emergency lists first, then the model           | Model only, or one list with skip rules | Emergencies are caught instantly and can't be argued away. No skip rules: the old ones for notes and history questions let real emergencies through. A medical warning on a history question is a false alarm we accept |
 | Notes overrule the model's "out of scope"           | Trust the input check                | The small model blocked 9 real questions (6/20 → 14/20 after the fix); out-of-scope questions now cost one search                                               |
 
 **Since Project 4.1:** answers come from Project 3's search (weighted 0.7 + MiniLM, [best_search.py](../../app/ask_notes/best_search.py)) with no 0.65 cutoff: MiniLM's scores aren't cosine, and on 80 synthetic notes it got 47 of 66 answers right against 41 with the cutoff ([benchmark](../redesign/benchmark.md)). "Not in the notes" now comes from the model's `found: false` and the quote check. The 0.65 cosine check stays for overruling "out of scope", and for the agent's searchNotes list.
 
-**Ask tab removed in Project 4.1:** questions go through the assistant, whose askNotes tool runs the same `ask()`: input check, search, answer, quote check. The Ask page, `/retrieve`, `/ask`, `/ask/stream` and the streaming code are gone; they stay in the [p2-ask-notes tag](https://github.com/sabrahermassi/injury-journal-ai-agent/tree/p2-ask-notes).
+**Ask tab removed in Project 4.1:** questions go through the agent, whose askNotes tool runs the same `ask()`: input check, search, answer, quote check. The Ask page, `/retrieve`, `/ask`, `/ask/stream` and the streaming code are gone; they stay in the [p2-ask-notes tag](https://github.com/sabrahermassi/injury-journal-ai-agent/tree/p2-ask-notes).
 
 ## Run locally
 

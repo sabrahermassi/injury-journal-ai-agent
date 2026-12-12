@@ -10,7 +10,7 @@ flowchart TB
     UI["Web app"]
     API["TS API"]
 
-    subgraph P4["P4 Assistant"]
+    subgraph P4["P4 Agent"]
         direction LR
         P4U["Urgent check"] --> P4R["Router"] --> P4L["Tool loop"] --> P4C["Answer check"]
     end
@@ -64,13 +64,13 @@ flowchart TB
 
 Click a name for that part's README.
 
-- **Web app → TS API**: three pages (AI Assistant, New entry, Journal). The TS API is the only public entry and checks every request with Zod.
-- **[P4 Assistant](docs/assistant/README.md)**: what you talk to. **Urgent check**: a crisis gets only a crisis message; a medical emergency gets a warning on top of the answer. **Router**: clear search questions go straight to a tool. **Tool loop**: the model picks tools (search, ask, read-only SQL, calculator, saves after Confirm), with memory. **Answer check**: plain code checks the answer before you see it.
+- **Web app → TS API**: three pages (Ask your journal, New entry, Journal). The TS API is the only public entry and checks every request with Zod.
+- **[P4 Agent](docs/agent/README.md)**: what you talk to. **Urgent check**: a crisis gets only a crisis message; a medical emergency gets a warning on top of the answer. **Router**: clear search questions go straight to a tool. **Tool loop**: the model picks tools (search, ask, read-only SQL, calculator, saves after Confirm), with memory. **Answer check**: plain code checks the answer before you see it.
 - **[P2 Ask Notes](docs/ask-notes/README.md)**: **Chunk notes**: each note saved as small pieces with vectors. **Cited answer**: the model answers from the best 5 chunks. **Quote check**: every quote must appear word for word in the notes.
 - **[P3 RAG Evals](docs/rag-evals/README.md)**: **Fuse 70/30**: BM25 (exact words) and vector (meaning) merged. **MiniLM rerank**: a small model keeps the best 5. This is the search askNotes uses. **Golden evals**: 80 test questions, scored and judged. **Query log**: one row per question, ids and numbers only.
 - **[P1 Fields](docs/semantic-search/README.md)**: **Extract fields**: the model reads body part, severity, cause and date from each note. **Filters**: they narrow every search.
-- **[Journal pages](docs/journal/README.md)**: the two pages for your notes, without the assistant. **New entry**: write a note and fix the fields the model read. **Filter search**: your notes filtered in plain SQL (body part, minimum severity, dates), newest first, or, if you type text, the matching notes from P3's chosen search (BM25 + vector, then MiniLM), unrelated ones hidden. It calls no chat model. **Timeline**: a pain chart per body part.
-- **[Claude Desktop](docs/assistant/mcp-server.md)**: uses the three read tools over MCP; it can't save anything.
+- **[Journal pages](docs/journal/README.md)**: the two pages for your notes, without the agent. **New entry**: write a note and fix the fields the model read. **Filter search**: your notes filtered in plain SQL (body part, minimum severity, dates), newest first, or, if you type text, the matching notes from P3's chosen search (BM25 + vector, then MiniLM), unrelated ones hidden. It calls no chat model. **Timeline**: a pain chart per body part.
+- **[Claude Desktop](docs/agent/mcp-server.md)**: uses the three read tools over MCP; it can't save anything.
 - **Ollama** runs the models locally: `qwen2.5:3b` (answers, tools, fields, the eval judge) and `nomic-embed-text` (vectors).
 - **[Postgres + pgvector](docs/ask-notes/postgres-pgvector.md)**: notes, chunks, vectors, the query log, facts and confirmed writes.
 
@@ -81,8 +81,8 @@ Click a name for that part's README.
 | 1. Semantic search | Extract fields from messy notes, search by meaning with filters                  | ✅ done ([tag](https://github.com/sabrahermassi/injury-journal-ai-agent/tree/p1-semantic-search)) | [docs/semantic-search](docs/semantic-search/README.md) |
 | 2. Ask my notes    | Chunk long notes in Postgres + pgvector, answer questions with checked citations | ✅ done ([tag](https://github.com/sabrahermassi/injury-journal-ai-agent/tree/p2-ask-notes))       | [docs/ask-notes](docs/ask-notes/README.md)             |
 | 3. RAG evals       | Keyword + vector search, fusion, reranking, measured with hit rate and MRR       | ✅ done ([tag](https://github.com/sabrahermassi/injury-journal-ai-agent/tree/p3-rag-evals))       | [docs/rag-evals](docs/rag-evals/README.md)             |
-| 4. Assistant       | Tool loop with memory, confirmed writes, read-only text-to-SQL, answer checks, injection defenses, MCP server, hybrid router | ✅ done ([tag](https://github.com/sabrahermassi/injury-journal-ai-agent/tree/p4-assistant)) | [docs/assistant](docs/assistant/README.md)             |
-| 4.1 Re-architecture | Measure RAG against CAG, SQL and summaries on one person's journal, move the agent to the winner, new UI (Assistant, New entry, Journal), then system design and SLOs | in progress: RAG with P3's search won and is connected; new UI built | [docs/redesign](docs/redesign/benchmark.md), [docs/journal](docs/journal/README.md) |
+| 4. Agent       | Tool loop with memory, confirmed writes, read-only text-to-SQL, answer checks, injection defenses, MCP server, hybrid router | ✅ done ([tag](https://github.com/sabrahermassi/injury-journal-ai-agent/tree/p4-agent)) | [docs/agent](docs/agent/README.md)             |
+| 4.1 Re-architecture | Measure RAG against CAG, SQL and summaries on one person's journal, move the agent to the winner, new UI (Agent, New entry, Journal), then system design and SLOs | in progress: RAG with P3's search won and is connected; new UI built | [docs/redesign](docs/redesign/benchmark.md), [docs/journal](docs/journal/README.md) |
 | 4.2 Production RAG | Add medical PDFs, then make the app production-ready and live | planned |  |
 | 4.3 Real-world testing | Load test, simulated users, red team and chaos tests on the live app | planned |  |
 
@@ -124,18 +124,18 @@ uv run streamlit run app/rag_evals/ui.py                                # the de
 
 Right tools came out the same in every run. The saved files (`baseline.json`, `hybrid.json`) hold one run each: agent alone 2.62 s and 1.98 calls, hybrid 1.74 s and 1.20 calls. The table averages 3 back-to-back runs of each mode; those runs weren't saved.
 
-Prompt injection: 6 of 7 counted cases pass; the one fail can change the answer's text, but can't save or run SQL. The misses that are left, the trade-offs and what's next: [docs/assistant](docs/assistant/README.md).
+Prompt injection: 6 of 7 counted cases pass; the one fail can change the answer's text, but can't save or run SQL. The misses that are left, the trade-offs and what's next: [docs/agent](docs/agent/README.md).
 
 **Run it:**
 
 ```bash
-uv run --env-file .env python -m app.assistant.chat                         # chat in the terminal
-uv run --env-file .env python -m app.assistant.tool_choice --hybrid --compare eval/assistant/results/baseline.json
-uv run --env-file .env python -m app.assistant.injection_eval               # prompt injection eval
-uv run --env-file .env python -m app.assistant.mcp_server                   # MCP server, for Claude Desktop
+uv run --env-file .env python -m app.agent.chat                         # chat in the terminal
+uv run --env-file .env python -m app.agent.tool_choice --hybrid --compare eval/agent/results/baseline.json
+uv run --env-file .env python -m app.agent.injection_eval               # prompt injection eval
+uv run --env-file .env python -m app.agent.mcp_server                   # MCP server, for Claude Desktop
 ```
 
-In the web app, set `ASSISTANT_ROUTER=hybrid` in `.env` to turn the router on (default `agent`). [Connect Claude Desktop](docs/assistant/mcp-server.md).
+In the web app, set `AGENT_ROUTER=hybrid` in `.env` to turn the router on (default `agent`; the old name `ASSISTANT_ROUTER` still works if `AGENT_ROUTER` is not set). [Connect Claude Desktop](docs/agent/mcp-server.md).
 
 ## Folder structure
 

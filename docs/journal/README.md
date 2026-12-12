@@ -1,9 +1,9 @@
 # Journal (Project 4.1)
 
-The web app has three pages: AI Assistant, New entry and Journal. This doc covers two of them, **New
+The web app has three pages: Ask your journal, New entry and Journal. This doc covers two of them, **New
 entry** and **Journal**, both reading your notes from Postgres. New entry is where you write a note and
 check its fields; the Journal shows the pain timeline and searches your notes with filters in plain SQL. They replace Project 1's Search page, which read the
-old JSON file (`data/semantic_search/notes.json`) instead of the notes the assistant uses.
+old JSON file (`data/semantic_search/notes.json`) instead of the notes the agent uses.
 
 ## Files
 
@@ -19,14 +19,14 @@ old JSON file (`data/semantic_search/notes.json`) instead of the notes the assis
 
 - **Filters are plain SQL**: body part matches when it contains the text, any case ("knee" also finds
   "Right knee"); severity is a minimum (6 includes 7); From and To include both dates. No
-  language model guesses them, unlike the assistant's searchNotes, which has no date filter and reads the
+  language model guesses them, unlike the agent's searchNotes, which has no date filter and reads the
   filters from your words. A note without a date never matches a date filter.
 - **No notes show until your first search.** The page first opens with the chart and the filters; press
   Search. The results then stay, also when you leave the Journal and come back, until your next search.
 - **No text and no filter**: nothing is sent; the page says "Type something to search for, or pick a
   filter." Your newest notes are on the New entry page.
 - **No text, with filters**: the newest notes that pass them first, notes without a date last.
-- **Text**: the same search the assistant uses (`best_search`): BM25 and vector search fetch 50 chunks,
+- **Text**: the same search the agent uses (`best_search`): BM25 and vector search fetch 50 chunks,
   fused 0.3 / 0.7, then the MiniLM cross-encoder scores each chunk against your text. Filters apply first.
   Each note scores by its best chunk, best note first; the score shown is MiniLM's (higher = closer, not 0 to 1).
 - **Unrelated notes are hidden** (a relevance threshold): a note whose best chunk scores under `MIN_MATCH`

@@ -30,7 +30,7 @@ def test_nul_character_is_rejected_before_saving(saved: list[str]) -> None:
 
 
 def test_removed_question_endpoints_are_gone() -> None:
-    """Since Project 4.1 every question goes through /assistant/stream."""
+    """Since Project 4.1 every question goes through /agent/stream."""
     for path in ("/retrieve", "/ask", "/ask/stream"):
         assert client.post(path, json={"question": "knee"}).status_code == 404
 
