@@ -52,6 +52,8 @@ It waits for a client on stdin. You normally don't start it yourself: the client
 }
 ```
 
+   Already set up before the rename? Change `app.assistant.mcp_server` to `app.agent.mcp_server` in your
+   existing `injury-journal` entry. The old module is gone, so the tools do not load until you do.
 4. Quit Claude Desktop with Cmd+Q (closing the window leaves it running) and open it again. It reads
    the file only at start.
 5. Whether Claude asks before each tool call depends on its permission setting. In Auto mode it runs

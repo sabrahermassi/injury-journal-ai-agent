@@ -120,8 +120,13 @@ def for_trace(event: Event) -> Event:
 
 
 def use_hybrid() -> bool:
-    """Step 14: AGENT_ROUTER=hybrid puts the router in front of the agent. Default: the agent alone."""
-    return os.environ.get("AGENT_ROUTER", "agent").strip().lower() == "hybrid"
+    """Step 14: AGENT_ROUTER=hybrid puts the router in front of the agent. Default: the agent alone.
+
+    The old name ASSISTANT_ROUTER still works when AGENT_ROUTER is not set, so a `.env` from before the
+    rename keeps its choice.
+    """
+    value = os.environ.get("AGENT_ROUTER", "").strip() or os.environ.get("ASSISTANT_ROUTER", "").strip()
+    return (value or "agent").lower() == "hybrid"
 
 
 def answer(question: str, conversation: Conversation, emit: Any) -> AgentResult:
