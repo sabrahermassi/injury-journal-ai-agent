@@ -7,6 +7,7 @@ promises. After the baseline the questions never change; a new version goes in a
 import json
 from collections import Counter
 from pathlib import Path
+from typing import Any
 
 import pytest
 
@@ -40,8 +41,8 @@ def test_ids_and_questions_are_unique_and_every_case_names_its_source() -> None:
 
 
 @pytest.mark.parametrize("case", CASES, ids=[case["id"] for case in CASES])
-def test_each_case_has_the_fields_its_type_needs(case: dict[str, object]) -> None:
-    assert REQUIRED[str(case["type"])] <= case.keys()
+def test_each_case_has_the_fields_its_type_needs(case: dict[str, Any]) -> None:
+    assert REQUIRED[case["type"]] <= case.keys()
     assert set(case.get("expected_tools", [])) <= TOOLS
 
 
