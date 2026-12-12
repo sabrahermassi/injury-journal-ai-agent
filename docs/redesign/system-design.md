@@ -138,33 +138,33 @@ With 24 GB, keeping all four models loaded (the guard is optional) costs under 1
 ### Diagram
 
 ```mermaid
-flowchart LR
+flowchart TB
     W["Web"] --> T["TS API"]
     T --> F["FastAPI"]
+    C["MCP client"] --> MS["MCP server"]
     F --> E["Emergency"]
+    F --> J["Journal"]
+    F --> N["Save note"]
+    F --> I["Ingest"]
+    F --> RP["Report"]
     E --> R["Router, opt."]
     E --> A["Agent loop"]
     R --> A
     A --> TL["Tools"]
-    TL --> S["Best search"]
-    S --> M["MiniLM"]
-    C["MCP client"] --> MS["MCP server"]
     MS --> TL
-    F --> N["Save note"]
-    F --> I["Ingest"]
-    F --> J["Journal"]
-    F --> RP["Report"]
-    A --> O["Ollama"]
-    E -.-> O
+    TL --> S["Best search"]
+    J --> S
+    S --> M["MiniLM rerank"]
+    S --> O["Ollama"]
+    A --> O
     R --> O
-    S --> O
+    E -.-> O
     N --> O
     I --> O
-    S --> DB["Postgres"]
-    N --> DB
-    I --> DB
     I --> D["PDF files"]
-    J --> S
+    I --> DB["Postgres"]
+    N --> DB
+    S --> DB
     J --> DB
     RP --> DB
 ```
