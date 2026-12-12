@@ -120,9 +120,9 @@ uv run --env-file .env python -m app.ask_notes.evaluation.chunking_experiment
 
 | Correct with verified quotes | Wrong | Refused |
 | ---------------------------- | ----- | ------- |
-| **14/20**                    | 3/20  | 3/20    |
+| **15/20**                    | 4/20  | 1/20    |
 
-Refusals are safe failures (the quote check failed twice, or nothing close enough was found). The 3 wrong answers are small-model mistakes (it quoted the wrong sentence of the right note, or the wrong note): the next step is a reranker or a bigger model (Project 3).
+Refusals are safe failures (the quote check failed twice, or nothing close enough was found). The 4 wrong answers are small-model mistakes (for example a quote from the wrong sentence of the right note, or from the wrong note). The numbers are from the run after #82.
 
 ```bash
 uv run --env-file .env python -m app.ask_notes.evaluation.answers
