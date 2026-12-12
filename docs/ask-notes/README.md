@@ -55,7 +55,14 @@ flowchart LR
 
 - **Top chunks**: Project 3's search (BM25 and vector search fused, then the MiniLM reranker) keeps the 5 best chunks, with the same filters as Project 1. Until Project 4.1 this was pgvector alone with a 0.65 cutoff (see below).
 - **Prompt**: the numbered chunks and the question go to the LLM, with the rule "answer only from these".
-- **Check quotes**: plain code checks that every quote really appears in its chunk. If not, the app refuses.
+- **Check quotes**: plain code checks that every quote really appears in its chunk, and that the answer doesn't
+  mix in facts from a passage it didn't quote: 2 or more of its words found in an unquoted passage and not in a
+  quoted one, the question or a quoted note's date (compared by stem, so "walked" matches "walking"). Either
+  problem gets one retry with the reason, then the app refuses. Fix list #27: "How is my knee?" said "your knee
+  is fine" from an April note and added a blister from an October note, quoting only April. Words in no passage
+  are the model's own wording and pass: demanding every word be in a quote refused 11 of 20 test questions.
+- **Dates**: each passage starts with its note's date, and the prompt says the newest date wins when notes
+  disagree.
 - If the notes don't contain the answer, the model says so (`found: false`) and the app says "I could not find that in your notes".
 
 ## The input check
