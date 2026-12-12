@@ -1,6 +1,7 @@
 """Answer a question from the notes, with quotes that plain code checks word for word."""
 
 import logging
+import re
 from datetime import date
 
 from pydantic import BaseModel, ConfigDict, Field, ValidationError, model_validator
@@ -30,7 +31,9 @@ Otherwise return JSON: {"found": true, "quotes": [{"chunkId": 1, "text": "..."}]
 - quotes: FIRST, copy the exact sentences that answer the question, word for word, with the passage number as chunkId.
 - answer: THEN answer in one full sentence that says the same thing as the quotes. Never just "yes" or "no".
 If a quote says something did NOT happen, the answer must say it did not happen.
-Every quote must appear exactly in its passage."""
+Every quote must appear exactly in its passage.
+Each passage starts with its date. Passages can disagree: for how something is now, the newest date wins.
+Every fact in the answer must come from a passage you quote: quote each passage you use."""
 
 
 class Quote(BaseModel):
@@ -94,9 +97,64 @@ def find_bad_quotes(quotes: list[Quote], chunks: list[RetrievedChunk]) -> list[Q
     return bad
 
 
+# Fix list #27: "How is my knee?" said "your knee is fine" (an April note) and added a blister and sore thighs
+# (an October note), quoting only April. The quote check proves quotes are real; this catches an answer that
+# mixes in facts from a passage it didn't quote. Plain code, no model call. A word is flagged when it is in a
+# passage that wasn't quoted and not in a quoted passage, the question or a quoted note's date. Words in no
+# passage at all are the model's own wording ("treated", "cleaned") and are fine: a first version that
+# demanded every word be in a quote refused 11 of 20 test questions. Compared by stem ("walked", "walking").
+MIN_MIXED_WORDS = 2  # one shared word ("pain", "doctor") is common across notes; two or more is mixing
+SMALL_TEXT = """
+a an the and or but so if then than that this these those there here it its it's is are was were be been being
+am do does did done have has had having will would can could should may might must shall not no nor yes
+i i'm i've i'd me my mine you you're your yours we our us he she they them their his her him
+to of in on at by for with from about into over under up down out off as also too very just only still
+again more most less much many some any all both each every few one ones what which who whom whose when
+where why how while because after before during since until note notes journal wrote write written said
+say says according mention mentioned mentions passage passages quote quotes answer
+"""
+SMALL_WORDS = frozenset(SMALL_TEXT.split())
+WORD = re.compile(r"[a-z0-9]+(?:'[a-z]+)?")
+SUFFIXES = ("ing", "ed", "es", "s", "ly")
+
+
+def stem(word: str) -> str:
+    """A rough stem, enough to match "walked" and "walking", "knees" and "knee": not a dictionary."""
+    for suffix in SUFFIXES:
+        if word.endswith(suffix) and len(word) - len(suffix) >= 3:
+            word = word[: -len(suffix)]
+            break
+    return word[:5]
+
+
+def content_stems(text: str) -> set[str]:
+    return {stem(w) for w in WORD.findall(text.lower().replace("\u2019", "'")) if w not in SMALL_WORDS}
+
+
+def dated(day: date | None) -> str:
+    """'2026-10-19 (October 19, 2026)': both forms, so an answer may say either."""
+    return f"{day.isoformat()} ({day:%B} {day.day}, {day.year})" if day else "unknown"
+
+
+def mixed_in_words(answer: str, quotes: list[Quote], chunks: list[RetrievedChunk], question: str) -> list[str]:
+    """Words of the answer that come from a passage it didn't quote, in answer order. [] when fewer than
+    MIN_MIXED_WORDS: the answer sticks to its quoted passages."""
+    quoted = {q.chunk_id for q in quotes if 1 <= q.chunk_id <= len(chunks)}
+    used = [chunks[n - 1] for n in sorted(quoted)]
+    allowed = content_stems(" ".join([question, *(c.text for c in used), *(dated(c.note_date) for c in used)]))
+    elsewhere = content_stems(" ".join(c.text for n, c in enumerate(chunks, start=1) if n not in quoted))
+    mixed: list[str] = []
+    for word in WORD.findall(answer.lower().replace("\u2019", "'")):
+        root = stem(word)
+        if word not in SMALL_WORDS and root not in allowed and root in elsewhere and word not in mixed:
+            mixed.append(word)
+    return mixed if len(mixed) >= MIN_MIXED_WORDS else []
+
+
 def build_messages(question: str, chunks: list[RetrievedChunk]) -> list[dict[str, str]]:
-    """The system rules, then the numbered passages and the question last."""
-    passages = "\n\n".join(f"[{number}] {chunk.text}" for number, chunk in enumerate(chunks, start=1))
+    """The system rules, then the numbered passages, each with its note's date, and the question last."""
+    passages = "\n\n".join(f"[{number}] (dated {dated(chunk.note_date)}) {chunk.text}"
+                             for number, chunk in enumerate(chunks, start=1))
     return [
         {"role": "system", "content": SYSTEM},
         {"role": "user", "content": f"Passages:\n\n{passages}\n\nQuestion: {question}"},
@@ -222,16 +280,21 @@ def answer_from_chunks(question: str, chunks: list[RetrievedChunk]) -> AskResult
             if not result.found:
                 return log_result(AskResult(answer=NOT_FOUND, citations=[], refused=True))
             bad = find_bad_quotes(result.quotes, chunks)
-            if not bad:
+            extra = [] if bad else mixed_in_words(result.answer, result.quotes, chunks, question)
+            if not bad and not extra:
                 citations = make_citations(result.quotes, chunks)
                 answered = AskResult(answer=result.answer, citations=citations, refused=False)
                 return log_result(answered, "passed" if attempt == 1 else "retried")
-            problem = "These quotes are not word for word in their passage: " + "; ".join(
-                f'[{q.chunk_id}] "{q.text}"' for q in bad
-            )
+            if bad:
+                problem = "These quotes are not word for word in their passage: " + "; ".join(
+                    f'[{q.chunk_id}] "{q.text}"' for q in bad
+                )
+            else:
+                problem = (f"The answer uses facts from a passage you didn't quote ({', '.join(extra)}). Quote the "
+                           "sentence from that passage too, or leave those facts out.")
         logger.warning("answer attempt %s rejected", attempt)  # never log the question or note text
         messages = messages + [
             {"role": "assistant", "content": raw},
-            {"role": "user", "content": f"{problem} Fix it: copy quotes exactly from the passages. Return JSON only."},
+            {"role": "user", "content": f"{problem} Fix it, with every quote copied exactly from its passage. Return JSON only."},
         ]
     return log_result(AskResult(answer=REFUSAL, citations=[], refused=True), "failed")

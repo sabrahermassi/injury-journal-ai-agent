@@ -11,6 +11,7 @@ from app.ask_notes.answer import (
     ask,
     build_messages,
     find_bad_quotes,
+    mixed_in_words,
 )
 from app.ask_notes.retrieve import RetrievedChunk
 from app.semantic_search.search import SearchFilters
@@ -99,8 +100,71 @@ def test_quote_of_only_spaces_is_caught() -> None:
 def test_prompt_numbers_the_passages_and_puts_the_question_last() -> None:
     messages = build_messages("Did I need an X-ray?", CHUNKS)
     user = messages[1]["content"]
-    assert "[1] Saw Dr. Lambert" in user and "[2] The swelling" in user
+    assert "[1] (dated 2026-04-06 (April 6, 2026)) Saw Dr. Lambert" in user
+    assert "[2] (dated 2026-04-06 (April 6, 2026)) The swelling" in user
     assert user.endswith("Question: Did I need an X-ray?")
+    assert "the newest date wins" in messages[0]["content"]
+
+
+# --- the answer doesn't mix in facts from a passage it didn't quote (fix list #27) ---
+
+# The two made-up test notes from the knee case (eval/ask_notes/notes.json n05 and n20)
+APRIL = ("By the evening it was swollen on the outside, below the ankle bone, and there was some bruising starting. "
+         "I did rest, ice, compression and kept it up on two pillows. I could walk a little by the evening, limping, "
+         "so I don't think it's broken. The knee and back are completely fine, so of course it's the ankle now.")
+OCTOBER = ("The right knee started to pinch at around 17 km and got up to a 4 out of 10 by the finish. "
+           "After the race I had a big blister under my left foot and very sore thighs, a 6 out of 10 going down stairs.")
+KNEE = [
+    RetrievedChunk(chunk_id=1, note_id=5, position=0, start=0, end=len(APRIL), text=APRIL, score=0.9,
+                   body_part=None, severity=None, note_date=date(2026, 4, 2)),
+    RetrievedChunk(chunk_id=2, note_id=20, position=0, start=0, end=len(OCTOBER), text=OCTOBER, score=0.8,
+                   body_part=None, severity=None, note_date=date(2026, 10, 19)),
+]
+WALK = quote(1, "I could walk a little by the evening, limping")
+
+
+def test_the_knee_answer_mixing_in_the_october_note_is_caught() -> None:
+    answer = "Your knee is fine and you can walk a little, but you have a blister under your left foot and very sore thighs."
+    assert mixed_in_words(answer, [WALK], KNEE, "How is my knee?") == ["blister", "left", "foot", "sore", "thighs"]
+
+
+def test_quoting_both_notes_lets_the_answer_use_both() -> None:
+    answer = "In April your knee was fine; after the October race you had a blister under your left foot and sore thighs."
+    both = [quote(1, "The knee and back are completely fine"), quote(2, "I had a big blister under my left foot")]
+    assert mixed_in_words(answer, both, KNEE, "How is my knee?") == []
+
+
+@pytest.mark.parametrize("answer", [
+    "You could walk a little by the evening, limping.",          # the quote's own words
+    "You were walking a little by evening and treated it with rest and ice.",  # other forms, own wording
+    "On April 2, 2026 you could walk a little.",                 # the quoted note's date
+    "Your knee was completely fine then.",                       # from the quoted passage, not the quote
+    "You could walk a little, with some pain.",                  # "pain"-like single shared word: not mixing
+])
+def test_an_answer_that_sticks_to_its_quoted_passage_passes(answer: str) -> None:
+    assert mixed_in_words(answer, [WALK], KNEE, "How is my knee?") == []
+
+
+def test_one_word_shared_with_another_note_is_not_mixing() -> None:
+    assert mixed_in_words("You could walk a little; your thighs were okay.", [WALK], KNEE, "How?") == []
+
+
+def test_a_mixed_answer_is_retried_with_the_words_then_accepted(model: Prompts, monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setattr("app.ask_notes.answer.best_search", lambda q, m, f, k, u: KNEE)
+    mixed = reply("You could walk a little, with a blister under your left foot.", (1, "I could walk a little by the evening"))
+    good = reply("You could walk a little by the evening.", (1, "I could walk a little by the evening"))
+    fake_replies(monkeypatch, model, mixed, good)
+    result = ask("How is my knee?", "nomic-embed-text")
+    assert not result.refused and result.answer == "You could walk a little by the evening."
+    assert "passage you didn't quote (blister, left, foot)" in model[1][-1]["content"]
+
+
+def test_a_mixed_answer_twice_is_refused(model: Prompts, monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setattr("app.ask_notes.answer.best_search", lambda q, m, f, k, u: KNEE)
+    mixed = reply("You could walk a little, with a blister under your left foot.", (1, "I could walk a little by the evening"))
+    fake_replies(monkeypatch, model, mixed, mixed)
+    result = ask("How is my knee?", "nomic-embed-text")
+    assert result.refused and result.answer == REFUSAL
 
 
 # --- the whole flow ---
