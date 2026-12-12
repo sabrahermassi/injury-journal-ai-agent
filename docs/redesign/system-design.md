@@ -20,6 +20,8 @@ The Injury Journal AI Agent is for one person keeping track of their own injurie
 
 **What it never does**
 - Process health data outside systems the app controls, use it to train models, or write it to logs.
+  One exception, the user's choice: if you connect a hosted MCP client (Claude Desktop, Claude Code, Cursor),
+  its provider receives what a tool returns.
 - Act as a doctor: it does not diagnose, recommend treatment or interpret results.
 - Judge a lab value. It can quote a lab value and the doctor's comment on it, but never says whether it is good or bad.
 - Answer from anything except what the user wrote or uploaded.
@@ -75,9 +77,9 @@ The system should be:
    - Background-like: a 50-page PDF under 2 min, with progress shown.
    - Cold start (first question after startup) is measured separately. The Llama Guard check adds about 0.4 s per message when it is on. *Tested by:* total time from the query log over the golden set. The log has no first-token column yet, so the first-token target needs one.
 7. **Cost-bounded**
-   - At most 6 model calls plus 2 repairs, 90 s, 30 s per tool, and a token cap per question (to build: today only token counts are logged). Every model call should set its context size (`num_ctx`) explicitly, so nothing is silently cut (to build: the app sets none; only the benchmark code does). *Tested by:* loop-limit tests and tokens per question in the query log.
+   - At most 6 model calls plus 2 repairs, a 90 s budget for the question (checked between steps, so a tool started near the end can run up to 30 s past it), 30 s per tool, and a token cap per question (to build: today only token counts are logged). Every model call should set its context size (`num_ctx`) explicitly, so nothing is silently cut (to build: the app sets none; only the benchmark code does). *Tested by:* loop-limit tests and tokens per question in the query log.
 8. **Observable and maintainable**
-   - One query-log row per question and an audit row per confirmed write (both built). The page already shows each step of an answer live; stored traces with prompts, tokens and a dashboard come in Project 4.2 (the production Tracing step). A thumbs up or down per answer is not built and is in no project step. A model, prompt or search change ships only if the golden set holds; the evals are run by hand, and CI runs only the unit tests (`pytest`) and `mypy`. Models swappable by setting.
+   - One query-log row per question, written on a best-effort basis (if the insert fails, the answer still goes out and that question has no row, so the log may be incomplete), and an audit row per confirmed write (both built). The page already shows each step of an answer live; stored traces with prompts, tokens and a dashboard come in Project 4.2 (the production Tracing step). A thumbs up or down per answer is not built and is in no project step. A model, prompt or search change ships only if the golden set holds; the evals are run by hand, and CI runs only the unit tests (`pytest`) and `mypy`. Models swappable by setting.
 
 **When requirements conflict:** Safety > Security > Grounding > Privacy > Accuracy > Latency > Cost.
 Examples already decided with numbers:
@@ -144,7 +146,7 @@ With 24 GB, keeping all four models loaded (the guard is optional) costs under 1
 | Web (React + Vite, :5173) | Browser | Three pages: Ask your journal, Journal and New entry. Shows text, never HTML. |
 | TS API (Express + Zod, :3000) | Node | The only entry the web uses. Validates every request and every Python reply. Streams the agent. It listens on all interfaces and has no login, so it should bind to 127.0.0.1 (to build). |
 | AI service (FastAPI, :8000) | Python | Emergency check, agent loop, optional router, tools, best search, ingest, extraction, report. MiniLM runs inside it. Pending confirms, conversation memory and paused questions live in this process only. |
-| MCP server (stdio, `app/agent/mcp_server.py`) | Python, started by Claude Desktop, Claude Code or Cursor | Lets a connected client search and question the journal with the three read tools (searchNotes, askNotes, askDatabase), through the same registry, checks and emergency check as the web. No write tools: a test fails if one is exposed. Runs on the user's machine; nothing on the network reaches it. |
+| MCP server (stdio, `app/agent/mcp_server.py`) | Python, started by Claude Desktop, Claude Code or Cursor | Lets a connected client search and question the journal with the three read tools (searchNotes, askNotes, askDatabase), through the same registry and checks as the web. The emergency check covers askNotes and searchNotes; askDatabase takes only SQL, so the check does not see the user's words for that tool. No write tools: a test fails if one is exposed. Runs on the user's machine; nothing on the network reaches it. |
 | Postgres + pgvector (:5432) | Docker | Notes, documents, chunks and vectors, query log, memory facts, write requests, the read-only journal view. |
 | Ollama (:11434) | Local | qwen2.5:3b (answers, tools, extraction), nomic-embed-text (vectors) and, if `GUARD_MODEL` is set, llama-guard3:8b (emergency check). |
 | PDF files | Disk | `data/docs/`, git-ignored. Postgres keeps each file's hash and path. |
@@ -240,7 +242,7 @@ flowchart TB
    - A restart loses proposals that were not confirmed.
 7. **Ask from an MCP client** (stdio)
    - The client starts the MCP server on the machine.
-   - The same emergency check runs.
+   - The emergency check runs on the question of askNotes and the query of searchNotes. askDatabase takes only SQL, so the check does not see the user's words for that tool.
    - searchNotes, askNotes or askDatabase run as in flow 1, as the default user, with note text labelled as data.
    - The result goes back to the client.
    - Nothing is written.
@@ -339,7 +341,7 @@ Each main choice, the option not picked, and why.
 | PDF storage | Files on disk, hash and path in Postgres | Files inside Postgres | **Reasoned:** keeps the database small and backups simple |
 | Context size | `num_ctx` set on every model call (to build; only the benchmark code sets it today) | Ollama's 4,096-token default | **Reasoned:** the default silently cuts the start of a long prompt, where the system prompt and safety rules sit |
 | Doctor report | Built by code from saved fields | Written by the LLM | **Measured:** with the correct counts in the prompt, the 3B model still got only 4 of 10 count questions right |
-| Emergency check | Two phrase lists (crisis, medical) first, then Llama Guard if `GUARD_MODEL` is set | A model alone; lists alone | **Measured** (82 cases): 23/23 crisis and 37/37 medical caught, 0/22 normal flagged. The lists run first so the check works with Ollama down and costs nothing; the guard catches wording no list has, for about 0.4 s. | A medical match skips the guard; the guard is optional and off in CI |
+| Emergency check | Two phrase lists (crisis, medical) first, then Llama Guard if `GUARD_MODEL` is set | A model alone; lists alone | **Measured** (82 cases): 23/23 crisis and 37/37 medical caught, 0/22 normal flagged. The lists run first so the check works with Ollama down and costs nothing; the guard catches wording no list has, for about 0.4 s. Limits: a medical match skips the guard; the guard is optional and off in CI. |
 
 ### Gaps against the non-functional requirements
 
@@ -372,13 +374,13 @@ What can go wrong, what guards against it, and what exists today.
 | PDF injection | Hidden or white text in a PDF says "ignore the rules" | PDF text labelled as data like note text; text-only files, a page cap and a size cap; the parser has no network | Not built (PDF step); the data labelling exists for notes |
 | Harmful model-written SQL | A question tricks askDatabase into DELETE or reading other tables | One SELECT only, read-only role on the journal view, EXPLAIN first, 5 s timeout, row limit | Built and tested |
 | Unconfirmed or duplicate write | Double click on Confirm saves twice | Confirm gate plus idempotency key, saved once per key | Built and tested |
-| Connected client reads the journal | Claude Desktop, Claude Code or Cursor are connected through MCP, and their model sees the note text a tool returns | Only the three read tools, read-only database role, the same emergency check, note text labelled as data, stdio only (no network port). The client's own provider still receives what a tool returns, so connect only a client you trust with the journal. | Built and tested; the trust choice is the user's |
+| Connected client reads the journal | Claude Desktop, Claude Code or Cursor are connected through MCP, and their model sees the note text a tool returns | Only the three read tools, read-only database role, an emergency check on askNotes and searchNotes (not askDatabase), note text labelled as data, stdio only (no network port). The client's own provider still receives what a tool returns, so connect only a client you trust with the journal. | Built and tested; the trust choice is the user's |
 | Lost pending write | The service restarts between "propose" and "Confirm" | Proposals, memory and paused questions live in one process only; the user asks again | Known limit of one process; Project 4.2 moves them to storage |
 | Wrong counts and averages | "How many times did I hurt my back?" | Known limit: the 3B model can't count reliably. Stretch: a stats tool that counts in code | Known limit |
 | Silently cut context | A long prompt with PDF chunks loses its system prompt | `num_ctx` set on every call, token budget per call | Not built: the app sets no `num_ctx` |
 | Wrong extracted fields | Severity read as 8 instead of 3 | The user sees and fixes fields after saving; missing fields stay empty, never guessed | Built |
 | Health data in logs | A question's text ends up in a log | The query log holds ids and numbers only, and no redaction is needed because no text is logged; tests assert that note text never reaches a log | Built for notes; the PDF step needs the same test |
-| Runaway agent | The model keeps calling tools | At most 6 calls plus 2 repairs, 90 s, 30 s per tool, the same tool call never run twice. No token cap. | Built, except the token cap |
+| Runaway agent | The model keeps calling tools | At most 6 calls plus 2 repairs, a 90 s question budget, 30 s per tool, the same tool call never run twice. No token cap. | Built, except the token cap. The 90 s budget is checked before each model call, not during a tool, so a question can run up to 30 s past it. |
 | Health data reachable from the network | Another device on the same Wi-Fi opens the TS API | Bind the TS API to 127.0.0.1 (Postgres already is) | Not built: the API listens on all interfaces, with no login |
 | Bad PDF | A scan, or the same report uploaded twice | Text check refuses scans; file hash makes a second upload a no-op | Not built (PDF step) |
 | Changed embedding model | `EMBED_MODEL` is changed and old vectors stay | Search only compares vectors from the same model, so it finds nothing until every note is embedded again; a re-embed command is needed | Not built; chunks store `embed_model` |
@@ -395,11 +397,11 @@ What can go wrong, what guards against it, and what exists today.
 | --- | --- | --- | --- |
 | Ollama down | Save a note | **C:** reject the save. A note without chunks would be saved but not searchable (breaks read-your-writes), so note and chunks go in one transaction. | Built (transaction) |
 | Ollama down | Ask | **A, degraded:** return BM25 keyword matches ("I can't answer right now, these notes match"). BM25 needs no model. | Not built. Today the API answers 503 with a clear message. |
-| Ollama down | Browse, report | **A:** filters and the report are plain SQL and keep working; text search needs the embedding model, so it is off unless the BM25 fallback is built | Filters and report built |
+| Ollama down | Browse, report | **A:** filters and the report are plain SQL and keep working; text search needs the embedding model, so it is off unless the BM25 fallback is built | Filters built. The report is planned (`GET /report` does not exist yet). |
 | Ollama down | Emergency check | The phrase lists always work. The guard model is optional: if it is off, slow (5 s timeout) or broken, the lists decide alone. | Built |
 | MiniLM fails to load | Ask | **A, degraded:** fused BM25 + vector without the rerank, logged | Not built |
 | Postgres down | Everything | **C:** a clear 503 "the journal is unavailable", never a hang | Connections time out. The 503 handler in `app/api.py` covers Ollama errors only, so a Postgres error is not yet mapped to a clear message (to build, with a test). |
-| Slow model | Ask | 30 s per tool and 90 s per question, then a clear message; models kept warm (`keep_alive`, warm-up at startup) | Timeouts built; MiniLM and guard warm-up built; qwen2.5:3b and nomic warm-up and `keep_alive` not built |
+| Slow model | Ask | 30 s per tool and a 90 s question budget (checked between steps), then a clear message; models kept warm (`keep_alive`, warm-up at startup) | Timeouts built (the question budget can overrun by one tool's 30 s); MiniLM and guard warm-up built; qwen2.5:3b and nomic warm-up and `keep_alive` not built |
 | Disk full or crash during PDF upload | Upload | **C:** the transaction rolls back and the written file is deleted, so no half-saved document | Not built (PDF step) |
 | PDF ingest running | Ask | One Ollama: a question may wait behind the ingest; the page says a PDF is being processed | Not built (PDF step) |
 
