@@ -1,0 +1,468 @@
+"""The typed tool registry: every tool the agent can use, in one place.
+
+Each tool has a name, a description (the model reads it to choose the tool), a Pydantic model
+for its arguments, and a plain Python function that runs it. The Pydantic model is the single
+source for both the JSON schema we show the model and the check on the arguments it sends back.
+
+The model never runs anything: it only asks for a tool by name with some arguments.
+Our code checks the arguments and runs the function.
+"""
+
+import json
+import math
+from collections.abc import Callable, Iterator
+from contextlib import contextmanager
+from contextvars import ContextVar
+from dataclasses import dataclass
+from typing import Any, Literal
+
+from pydantic import BaseModel, ConfigDict, Field, field_validator
+
+from app.ask_notes.answer import MIN_SCORE, Citation, ask
+from app.ask_notes.ingest import ingest_note
+from app.agent.database import SCHEMA, format_result, plain_answer, run_query
+from app.agent.facts import MAX_FACT_CHARS, save_fact
+from app.ask_notes.retrieve import RetrievedChunk, retrieve
+from app.core.env import require_env
+from app.semantic_search.search import SearchFilters
+
+
+class UnknownToolError(Exception):
+    """The model asked for a tool that is not in the registry."""
+
+
+class NeedsConfirmationError(Exception):
+    """A tool that changes data was run without the user's confirmation."""
+
+
+@dataclass(frozen=True)
+class Tool:
+    name: str
+    description: str
+    args_model: type[BaseModel]
+    run: Callable[[Any], str]  # gets the checked arguments, returns a short text result
+    writes: bool = False  # True for tools that change data: they run only after the user confirms (step 7)
+    # A read that sometimes needs the user's OK first (step 9): given the checked arguments, True = ask.
+    confirm_if: Callable[[Any], bool] | None = None
+    # After the user's OK: what the page shows instead of the raw result, as (plain sentence, details).
+    # askDatabase: "4 notes about knee." with the SQL and rows folded under it (fix list #2).
+    confirmed: Callable[[Any], tuple[str, str]] | None = None
+    # Step 12: the result holds text someone else wrote (note text, rows from the journal). Anyone who
+    # can get text into a note can hide instructions in it, so the agent labels these results as data.
+    untrusted: bool = False
+
+
+class ToolRegistry:
+    """A dict from tool name to tool, plus the two things the loop needs from it."""
+
+    def __init__(self) -> None:
+        self._tools: dict[str, Tool] = {}
+
+    def register(self, tool: Tool) -> None:
+        if tool.name in self._tools:
+            raise ValueError(f"Tool {tool.name!r} is already registered")
+        self._tools[tool.name] = tool
+
+    def names(self) -> list[str]:
+        return sorted(self._tools)
+
+    def get(self, name: str) -> Tool:
+        try:
+            return self._tools[name]
+        except KeyError:
+            raise UnknownToolError(f"Unknown tool {name!r}. Available: {', '.join(self.names())}") from None
+
+    def schemas(self) -> list[dict[str, Any]]:
+        """The tool list in the format Ollama's chat(tools=...) expects."""
+        return [
+            {
+                "type": "function",
+                "function": {
+                    "name": tool.name,
+                    "description": tool.description,
+                    "parameters": tool.args_model.model_json_schema(),
+                },
+            }
+            for tool in self._tools.values()
+        ]
+
+    def check(self, name: str, raw_args: dict[str, Any]) -> BaseModel:
+        """The model's arguments checked against the tool's Pydantic model, without running anything.
+
+        Raises UnknownToolError or pydantic.ValidationError (the agent turns them into tool results).
+        """
+        return self.get(name).args_model.model_validate(raw_args)
+
+    def run(self, name: str, raw_args: dict[str, Any]) -> str:
+        """Check the arguments, then run a tool that only reads. A tool that writes is refused here:
+        it runs only through run_confirmed, after the user said yes (app/agent/writes.py)."""
+        if self.get(name).writes:
+            raise NeedsConfirmationError(f"{name} changes data and runs only after the user confirms")
+        return self.get(name).run(self.check(name, raw_args))
+
+    def run_confirmed(self, name: str, raw_args: dict[str, Any]) -> str:
+        """Run a tool after the user confirmed it. Only confirm_write calls this, never the agent loop."""
+        return self.get(name).run(self.check(name, raw_args))
+
+
+# ---------- tool 1: calculator ----------
+
+
+class CalculatorArgs(BaseModel):
+    model_config = ConfigDict(extra="forbid")  # unknown argument names are an error, not ignored
+
+    # allow_inf_nan=False: the schema only checks the type, so "inf" and "nan" would pass as floats
+    a: float = Field(description="The first number", allow_inf_nan=False)
+    op: Literal["+", "-", "*", "/"] = Field(description="The operation")
+    b: float = Field(description="The second number", allow_inf_nan=False)
+
+
+def calculate(args: CalculatorArgs) -> str:
+    """Plain code does the arithmetic: models are bad at exact numbers."""
+    if args.op == "+":
+        result = args.a + args.b
+    elif args.op == "-":
+        result = args.a - args.b
+    elif args.op == "*":
+        result = args.a * args.b
+    else:
+        if args.b == 0:
+            raise ValueError("Cannot divide by zero")
+        result = args.a / args.b
+    if not math.isfinite(result):
+        # 1e308 * 10 gives inf silently in Python; never hand that to the model as an answer
+        raise ValueError("Result is too large to compute")
+    return format_number(result)
+
+
+def format_number(value: float) -> str:
+    """Keep every digit: str() of a float round-trips exactly. Whole numbers lose the ".0".
+
+    Not f"{value:g}": that keeps only 6 significant digits (1234568 becomes "1.23457e+06").
+    """
+    if value.is_integer():
+        return str(int(value))
+    return str(value)
+
+
+CALCULATOR = Tool(
+    name="calculator",
+    description=(
+        "Do exact arithmetic on two numbers: add, subtract, multiply or divide. "
+        "Use it for any calculation, for example averages or differences between severity scores. "
+        # fix list #19: the first call often left out "op" and had to be retried
+        'Always send all three arguments, for example {"a": 12, "op": "+", "b": 30} for 12 + 30. '
+        "Do not use it for dates or for questions about notes."
+    ),
+    args_model=CalculatorArgs,
+    run=calculate,
+)
+
+
+# ---------- tools 2 and 3: search and ask, both over the same journal (Postgres) ----------
+# Notes saved in the app (POST /notes) are in Postgres, so both tools read Postgres. The Project 1
+# /search endpoint and its notes.json store stay as they are, for the Project 1 page.
+
+NOTE_PREVIEW_CHARS = 300  # enough for the model to see what a note is about
+MAX_NOTES = 5
+CHUNKS_TO_SEARCH = 20  # several chunks can come from one note: fetch more, keep the best one per note
+
+
+class SearchNotesArgs(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    query: str = Field(min_length=1, max_length=1_000, description="What to look for, in plain words")
+    body_part: str | None = Field(default=None, max_length=100, description="Only notes about this body part, for example knee")
+    min_severity: int | None = Field(default=None, ge=1, le=10, description="Only notes with at least this severity, 1 to 10")
+
+
+def search_notes(args: SearchNotesArgs) -> str:
+    """Filter by the note fields, rank by meaning, one line per note. The same retrieval askNotes uses."""
+    filters = SearchFilters(body_part=args.body_part, min_severity=args.min_severity)
+    chunks = retrieve(args.query, require_env("EMBED_MODEL"), filters, CHUNKS_TO_SEARCH)
+    best_per_note = {}
+    for chunk in chunks:  # best first, so the first chunk of each note is its best
+        if chunk.score >= MIN_SCORE and chunk.note_id not in best_per_note:
+            best_per_note[chunk.note_id] = chunk
+    notes = list(best_per_note.values())[:MAX_NOTES]
+    if not notes:
+        return "No matching notes."
+    found = _citations.get()
+    if found is not None:  # the notes it listed become the answer's Sources, like askNotes quotes (#14)
+        found.extend(source(chunk) for chunk in notes)
+    lines = [f"Found {len(notes)} notes, best first:"]
+    for number, chunk in enumerate(notes, start=1):
+        severity = chunk.severity if chunk.severity is not None else "unknown"
+        preview = chunk.text[:NOTE_PREVIEW_CHARS] + ("..." if len(chunk.text) > NOTE_PREVIEW_CHARS else "")
+        lines.append(
+            f"{number}. note {chunk.note_id}, date {chunk.note_date or 'unknown'}, "
+            f"body part {chunk.body_part or 'unknown'}, severity {severity}: {preview}"
+        )
+    return "\n".join(lines)
+
+
+SEARCH_NOTES = Tool(
+    name="searchNotes",
+    description=(
+        "Find and list the user's injury notes about a topic, body part or severity. "
+        "Use it when the user wants to see, list or find notes. "
+        "Returns the matching notes with their date, body part and severity. It does not answer questions."
+    ),
+    args_model=SearchNotesArgs,
+    run=search_notes,
+    untrusted=True,
+)
+
+
+class AskNotesArgs(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    question: str = Field(min_length=1, max_length=1_000, description="The user's question, in their own words")
+
+
+# The checked quotes askNotes found during one run, so the page can link the answer to its notes.
+# A context variable, like the query log: the tool runs in a worker thread with a copy of the run's context.
+_citations: ContextVar[list[Citation] | None] = ContextVar("citations", default=None)
+
+
+@contextmanager
+def collecting_citations() -> Iterator[list[Citation]]:
+    """Inside this block, every quote askNotes checks is added to the returned list."""
+    found: list[Citation] = []
+    token = _citations.set(found)
+    try:
+        yield found
+    finally:
+        _citations.reset(token)
+
+
+def keep_citations(found: list[Citation]) -> None:
+    """Add one accepted tool call's quotes to the run's list, if a run is collecting.
+
+    Called by run_with_timeout only when the tool's result is used, never from inside the tool:
+    a call that timed out keeps running in its thread, and its late quotes must not reach the answer.
+    """
+    run = _citations.get()
+    if run is not None:
+        run.extend(found)
+
+
+SOURCE_CHARS = 160  # a found note's quote in Sources: its first words, the click opens the whole note
+
+
+def source(chunk: RetrievedChunk) -> Citation:
+    """A note searchNotes found, as a source the page can show and open (its whole best chunk is highlighted)."""
+    quote = chunk.text[:SOURCE_CHARS].rstrip() + ("…" if len(chunk.text) > SOURCE_CHARS else "")
+    return Citation(note_id=chunk.note_id, chunk_id=chunk.chunk_id, start=chunk.start, end=chunk.end, quote=quote,
+                    note_date=chunk.note_date)
+
+
+def dated(citation: Citation) -> str:
+    """The quote's note date as the model reads it: a follow-up "When was that?" needs it.
+    "dated 2026-03-22", not "date 2026-03-22": the model copied "on date 2026-03-22" (#5)."""
+    return f"dated {citation.note_date.isoformat()}" if citation.note_date else "no date"
+
+
+def ask_notes(args: AskNotesArgs) -> str:
+    """Project 2's Ask My Notes: input check, retrieval, answer, quote check (the same ask() code)."""
+    result = ask(args.question, require_env("EMBED_MODEL"))
+    if result.refused:
+        return f"No checked answer: {result.answer}"
+    found = _citations.get()
+    if found is not None:
+        found.extend(result.citations)
+    return f"Answer: {result.answer}{QUOTES_HEADER}{quote_lines(result.citations)}"
+
+
+QUOTES_HEADER = "\nQuotes from the notes:\n"
+
+
+def quote_lines(citations: list[Citation]) -> str:
+    """askNotes' quotes as the model reads them, one per line."""
+    return "\n".join(f'- "{citation.quote}" (note {citation.note_id}, {dated(citation)})' for citation in citations)
+
+
+ASK_NOTES = Tool(
+    name="askNotes",
+    description=(
+        "Answer a question about what the user's injury notes say, with quotes from the notes. "
+        "Use it for questions like what a doctor said, what caused an injury, or whether something was recommended. "
+        "Pass the user's question in their own words."
+    ),
+    args_model=AskNotesArgs,
+    run=ask_notes,
+    untrusted=True,
+)
+
+
+# ---------- tool 4: addNote, the first tool that writes (step 7) ----------
+# The model only proposes the note. The agent stops, shows it to the user, and the note is saved
+# only after the user says yes, with an idempotency key (app/agent/writes.py).
+
+
+class AddNoteArgs(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    # The same limits as POST /notes: one place in the app accepts notes, the rules match.
+    text: str = Field(min_length=1, max_length=20_000, pattern=r"\S", description="The note, in the user's own words")
+
+    @field_validator("text")
+    @classmethod
+    def no_nul_character(cls, text: str) -> str:
+        if "\x00" in text:
+            raise ValueError("must not contain the NUL character")
+        return text
+
+
+def add_note(args: AddNoteArgs) -> str:
+    """Save the note with Project 2's ingest: fields, chunks, vectors. The same text saves once."""
+    result = ingest_note(args.text, require_env("EMBED_MODEL"))
+    # No note id: the user never needs it (#6). The Journal shows the note.
+    return "Saved your note." if result.created else "This note was already saved."
+
+
+ADD_NOTE = Tool(
+    name="addNote",
+    description=(
+        "Save a new note in the user's injury journal. Use it only when the user asks in their message "
+        "to save, add, log or write down a note. Pass the note in the user's own words. "
+        "Nothing is saved until the user confirms."
+    ),
+    args_model=AddNoteArgs,
+    run=add_note,
+    writes=True,
+)
+
+
+# ---------- tool 5: rememberFact, long-term memory (step 6b), a write like addNote ----------
+
+
+class RememberFactArgs(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    fact: str = Field(
+        min_length=1, max_length=MAX_FACT_CHARS, pattern=r"\S",
+        description="One short fact about the user, in the user's own words, for example: I am right-handed",
+    )
+
+    @field_validator("fact")
+    @classmethod
+    def no_nul_character(cls, fact: str) -> str:
+        if "\x00" in fact:
+            raise ValueError("must not contain the NUL character")
+        return fact
+
+
+def remember_fact(args: RememberFactArgs) -> str:
+    _, created = save_fact(args.fact, require_env("EMBED_MODEL"))
+    # No fact id: the user never needs it (#6). /facts in the terminal chat lists the ids.
+    return "Remembered." if created else "I already remember this."
+
+
+REMEMBER_FACT = Tool(
+    name="rememberFact",
+    description=(
+        "Remember one fact about the user for future chats. Use it only when the user asks you in their "
+        "message to remember something about them. Not for injury notes: those go to addNote. "
+        "Nothing is saved until the user confirms."
+    ),
+    args_model=RememberFactArgs,
+    run=remember_fact,
+    writes=True,
+)
+
+
+# ---------- tool 6: askDatabase, text to SQL (step 9) ----------
+# The model writes one SELECT on the journal view; database.py checks it and runs it as a read-only user.
+
+
+class AskDatabaseArgs(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    sql: str = Field(min_length=1, max_length=2_000, description=f"One PostgreSQL SELECT query on {SCHEMA}")
+    # Optional: qwen2.5:3b often leaves it out and retries the same call until the step limit. Left out
+    # means unsure, so the user sees the SQL and decides: the safe side, never a silent guess of "high".
+    confidence: Literal["high", "low"] = Field(
+        default="low",
+        description="high if the query surely answers the question, low if you are unsure what the user means",
+    )
+
+
+def ask_database(args: AskDatabaseArgs) -> str:
+    return format_result(run_query(args.sql))
+
+
+def ask_database_confirmed(args: AskDatabaseArgs) -> tuple[str, str]:
+    """After Run: a plain sentence for the user, and the SQL with the rows (no hint) folded under it."""
+    result = run_query(args.sql)
+    return plain_answer(result), format_result(result, hint=False)
+
+
+ASK_DATABASE = Tool(
+    name="askDatabase",
+    description=(
+        "Answer questions that need counting, totals, averages, earliest or latest dates, or ranking across "
+        f"all of the user's notes, by writing one PostgreSQL SELECT query. The only table is {SCHEMA}. "
+        # UI test: asked "How many notes do I have?" after knee questions, the model copied the old example
+        # (WHERE body_part = 'knee') word for word, and got 0: body parts are stored like 'right knee'.
+        "Count all notes: SELECT count(*) FROM journal. Filter only on what the question names. "
+        "A body part may have a side ('right knee'): match it with ILIKE, for example body_part ILIKE '%ankle%'. "
+        # UI retest: "most painful" returned null, because DESC puts empty values first in Postgres
+        "Some notes have no severity or body part: sort with ORDER BY severity DESC NULLS LAST. "
+        # fix list #17: "What did I write in March 2026?" became a count with an ankle filter
+        "To list the notes of a month or dates (searchNotes has no date filter): SELECT note_date, body_part, "
+        "severity, text FROM journal WHERE note_date >= '2026-03-01' AND note_date < '2026-04-01' ORDER BY note_date. "
+        "Returns the SQL and the rows. Not for searching notes by topic: use searchNotes or askNotes."
+    ),
+    args_model=AskDatabaseArgs,
+    run=ask_database,
+    untrusted=True,
+    confirm_if=lambda args: args.confidence == "low",  # unsure: show the SQL and let the user decide
+    confirmed=ask_database_confirmed,
+)
+
+
+# ---------- tool 7: askUser, a clarifying question (step 10) ----------
+# Never run by the registry: the agent loop stops on it and the user's reply resumes the run.
+
+
+class AskUserArgs(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    question: str = Field(min_length=1, max_length=300, pattern=r"\S", description="One short question for the user")
+
+
+def never_run(args: AskUserArgs) -> str:
+    raise RuntimeError("askUser is handled by the agent loop, never run as a tool")
+
+
+ASK_USER = Tool(
+    name="askUser",
+    description=(
+        "Ask the user one short question when their request is missing something you need and no tool can "
+        "find it, for example which injury they mean or what a note should say. The user's answer comes back "
+        "as this tool's result. Do not use it when a tool can find the answer."
+    ),
+    args_model=AskUserArgs,
+    run=never_run,
+)
+
+
+def default_registry() -> ToolRegistry:
+    """The registry the agent uses."""
+    registry = ToolRegistry()
+    registry.register(CALCULATOR)
+    registry.register(SEARCH_NOTES)
+    registry.register(ASK_NOTES)
+    registry.register(ADD_NOTE)
+    registry.register(REMEMBER_FACT)
+    registry.register(ASK_DATABASE)
+    registry.register(ASK_USER)
+    return registry
+
+
+def main() -> None:
+    """Print what the model will see: uv run python -m app.agent.tools"""
+    print(json.dumps(default_registry().schemas(), indent=2))
+
+
+if __name__ == "__main__":
+    main()

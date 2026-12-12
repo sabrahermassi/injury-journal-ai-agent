@@ -5,7 +5,7 @@ GET  /journal/body-parts   the body parts in this user's notes, for the dropdown
 GET  /journal/timeline     severity over time per body part, from the saved fields (no note text)
 
 They replace Project 1's /search and /body-parts, which read the old JSON file, not the Postgres notes
-the assistant uses. Note text goes to the user's own page only, never to the logs.
+the agent uses. Note text goes to the user's own page only, never to the logs.
 """
 
 from fastapi import APIRouter

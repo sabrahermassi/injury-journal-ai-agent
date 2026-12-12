@@ -78,7 +78,7 @@ Best per kind of question (right / asked):
 
 - **Today's search loses answers.** Project 3's chosen search (rag-best) gets 6 more right than the plain
   vector search with the 0.65 cutoff, with the same model and prompt. Project 3 measured this search but it was
-  never connected to the app: `app/assistant/tools.py`, `app/ask_notes/answer.py` and `app/ask_notes/router.py`
+  never connected to the app: `app/agent/tools.py`, `app/ask_notes/answer.py` and `app/ask_notes/router.py`
   all still call the plain `retrieve()`.
 - **rag-best and cag are level.** 47 and 46 out of 66 is one question apart. cag sends 15 times the tokens (~5,870 against ~390),
   and its prompt grows with every note: at about 430 tokens a month (measured on the real journal), it

@@ -6,8 +6,8 @@ from typing import Self
 import psycopg
 import pytest
 
+from app.agent.database import UnsafeQueryError
 from app.ask_notes.retrieve import RetrievedChunk
-from app.assistant.database import UnsafeQueryError
 from app.redesign import compare
 from app.redesign.compare import (
     GoldenCase,

@@ -4,10 +4,10 @@ from contextlib import asynccontextmanager
 from fastapi import FastAPI, Request
 from fastapi.responses import JSONResponse
 
+from app.agent.router import router as agent_router
 from app.ask_notes import guard
 from app.ask_notes.best_search import warm_up
 from app.ask_notes.router import router as ask_notes_router
-from app.assistant.router import router as assistant_router
 from app.core.model_call import ModelUnavailableError
 from app.core.request_limits import BodySizeLimit
 from app.journal.router import router as journal_router
@@ -29,7 +29,7 @@ app = FastAPI(title="Injury AI service", lifespan=lifespan)
 app.add_middleware(BodySizeLimit)  # refuse huge bodies before they are read
 app.include_router(semantic_search_router)
 app.include_router(ask_notes_router)
-app.include_router(assistant_router)
+app.include_router(agent_router)
 app.include_router(journal_router)
 
 

@@ -1,6 +1,6 @@
 """Project 3 step 1: each question writes one query log row. Answers stay exactly the same.
 
-Since Project 4.1 questions come through the assistant: its askNotes tool runs ask() inside the agent's
+Since Project 4.1 questions come through the agent: its askNotes tool runs ask() inside the agent's
 trace (feature "agent"). These tests run the real askNotes tool inside such a trace, with fake models.
 """
 
@@ -9,9 +9,9 @@ from datetime import date
 
 import pytest
 
+from app.agent.tools import AskNotesArgs, ask_notes
 from app.ask_notes.answer import MIN_SCORE
 from app.ask_notes.retrieve import RetrievedChunk
-from app.assistant.tools import AskNotesArgs, ask_notes
 from app.core import query_log
 from app.core.model_call import ModelUnavailableError
 from app.core.query_log import QueryTrace
@@ -49,7 +49,7 @@ def only_trace(saved: list[QueryTrace]) -> QueryTrace:
 
 
 def ask_through_the_agent(question: str) -> str:
-    """What the assistant does: the askNotes tool inside the question's trace."""
+    """What the agent does: the askNotes tool inside the question's trace."""
     with query_log.tracing("agent"):
         return ask_notes(AskNotesArgs(question=question))
 

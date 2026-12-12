@@ -11,7 +11,7 @@ at the gym again". It runs only when neither list fired: the 8B model also calle
 
 Off unless GUARD_MODEL is set (GUARD_MODEL=llama-guard3:8b in .env). If the model is off, slow or broken,
 only the lists decide and a warning is logged. The log never holds the message, only what went wrong.
-Details: docs/assistant/emergency-check.md
+Details: docs/agent/emergency-check.md
 """
 
 import hashlib

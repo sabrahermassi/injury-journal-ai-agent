@@ -53,7 +53,7 @@ def test_a_crisis_is_urgent_without_the_model(monkeypatch: pytest.MonkeyPatch, q
 
 @pytest.mark.parametrize("question", ["I have chest pain right now", "When did I last have a seizure?"])
 def test_a_medical_emergency_is_sorted_like_any_question(monkeypatch: pytest.MonkeyPatch, question: str) -> None:
-    """Level 2: askNotes answers it; the assistant puts the warning on top."""
+    """Level 2: askNotes answers it; the agent puts the warning on top."""
     asked = model_says(monkeypatch, '{"scope": "in_scope"}')
     assert check_question(question) == "in_scope"
     assert asked == [question]

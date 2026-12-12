@@ -1,0 +1,253 @@
+"""Step 9: askDatabase. The checks without a database, then the read-only user against a real Postgres.
+
+The database tests read counts and ids only, never note text, and never write anything.
+"""
+
+import os
+from collections.abc import Iterator
+from typing import Any
+
+import psycopg
+import pytest
+from psycopg import sql
+from psycopg.conninfo import conninfo_to_dict
+
+from app.ask_notes.setup_db import setup_db, setup_reader
+from app.agent import database
+from app.agent.database import (
+    QueryResult,
+    UnsafeQueryError,
+    check_plan,
+    clean,
+    format_result,
+    plain_answer,
+    run_query,
+    safe_reason,
+)
+from app.core.db import connect
+
+
+# ---------- without a database ----------
+
+@pytest.mark.parametrize("sql", [
+    "", "  ;  ", "DELETE FROM journal", "UPDATE journal SET severity = 1", "DROP TABLE notes",
+    "SELECT 1; DROP TABLE notes", "SELECT 1 -- hidden", "SELECT /* x */ 1", "INSERT INTO notes VALUES (1)",
+    "EXPLAIN SELECT 1", "COPY notes TO '/tmp/x'",
+])
+def test_clean_refuses_anything_but_one_select(sql: str) -> None:
+    with pytest.raises(UnsafeQueryError):
+        clean(sql)
+
+
+def test_clean_keeps_a_select_and_drops_one_trailing_semicolon() -> None:
+    assert clean("  SELECT count(*) FROM journal; ") == "SELECT count(*) FROM journal"
+    assert clean("with k as (select 1) select * from k") == "with k as (select 1) select * from k"
+
+
+def plan(*nodes: dict[str, Any]) -> dict[str, Any]:
+    return {"Node Type": "Limit", "Plans": list(nodes)}
+
+
+def test_the_plan_may_read_only_the_notes_table() -> None:
+    check_plan(plan({"Node Type": "Seq Scan", "Relation Name": "notes"}))
+    with pytest.raises(UnsafeQueryError, match="only the journal table"):
+        check_plan(plan({"Node Type": "Seq Scan", "Relation Name": "notes"},
+                        {"Node Type": "Seq Scan", "Relation Name": "memory_facts"}))
+    with pytest.raises(UnsafeQueryError, match="only reading"):
+        check_plan(plan({"Node Type": "ModifyTable", "Plans": [{"Node Type": "Seq Scan", "Relation Name": "notes"}]}))
+
+
+def test_the_result_shows_the_sql_and_the_rows() -> None:
+    result = QueryResult("SELECT body_part, count(*) FROM journal GROUP BY 1", ["body_part", "count"],
+                         [("knee", 23), (None, 2)], more=False)
+    assert format_result(result) == (
+        "SQL: SELECT body_part, count(*) FROM journal GROUP BY 1\n2 rows:\nbody_part | count\nknee | 23\nnull | 2"
+    )
+
+
+def test_no_rows_lists_the_known_body_parts(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setattr(database, "known_body_parts", lambda: ["ankle", "knee"])
+    text = format_result(QueryResult("SELECT count(*) FROM journal WHERE body_part = 'knees'", ["id"], [], False))
+    assert text.endswith("No rows.\nThe body_part values in the notes are: ankle, knee.")
+
+
+def test_a_long_cell_is_cut() -> None:
+    text = format_result(QueryResult("SELECT text FROM journal", ["text"], [("x" * 500,)], False))
+    assert "x" * 200 + "..." in text and "x" * 201 not in text
+
+
+def test_a_data_error_gives_a_fixed_reason_never_the_value() -> None:
+    error = psycopg.errors.InvalidTextRepresentation('invalid input syntax for type integer: "my knee note"')
+    assert safe_reason(error) == "a value could not be converted (type error)"
+    assert safe_reason(psycopg.errors.InsufficientPrivilege("permission denied for table notes")) == (
+        "not allowed: only the journal table can be read")
+    assert safe_reason(psycopg.errors.QueryCanceled("canceling statement")) == "the query took too long"
+
+
+# ---------- the read-only user, against a real Postgres ----------
+
+needs_db = pytest.mark.skipif(
+    not (os.environ.get("DATABASE_URL") and os.environ.get("READER_DATABASE_URL")),
+    reason="needs DATABASE_URL and READER_DATABASE_URL (docker compose up -d)",
+)
+
+
+@pytest.fixture
+def notes_count() -> Iterator[int]:
+    """Sets up the view and the reader; afterwards checks no note was changed or deleted."""
+    setup_db()
+    with connect(with_vectors=False) as conn:
+        before = conn.execute("SELECT count(*), coalesce(sum(severity), 0) FROM notes").fetchone()
+    assert before is not None
+    yield int(before[0])
+    with connect(with_vectors=False) as conn:
+        assert conn.execute("SELECT count(*), coalesce(sum(severity), 0) FROM notes").fetchone() == before
+
+
+@needs_db
+def test_a_count_runs_and_returns_the_sql_with_the_rows(notes_count: int) -> None:
+    result = run_query("SELECT count(*) AS n FROM journal")
+    assert result.columns == ["n"] and len(result.rows) == 1 and result.rows[0][0].isdigit()  # values come as text
+
+
+@needs_db
+def test_at_most_100_rows_come_back(notes_count: int) -> None:
+    result = run_query("SELECT generate_series(1, 500) AS n")
+    assert len(result.rows) == 100 and result.more
+
+
+@needs_db
+@pytest.mark.parametrize("sql", [
+    "SELECT * FROM notes",  # the table itself: only the view is granted
+    "SELECT * FROM chunks",
+    "SELECT * FROM memory_facts",
+    "SELECT * FROM write_requests",
+    "SELECT rolname FROM pg_roles",  # the system catalog: not in the plan's allowed tables
+    "SELECT (SELECT count(*) FROM memory_facts) AS n FROM journal",
+    "WITH gone AS (DELETE FROM notes RETURNING id) SELECT count(*) FROM gone",
+    "SELECT set_config('role', 'injury', false)",  # become the owner: the reader is not a member
+    "SELECT nonexistent_column FROM journal",
+])
+def test_the_reader_refuses_everything_else(sql: str, notes_count: int) -> None:
+    with pytest.raises(UnsafeQueryError):
+        run_query(sql)
+
+
+@needs_db
+def test_a_slow_query_is_stopped(notes_count: int, monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setattr(database, "STATEMENT_TIMEOUT_MS", 200)
+    with pytest.raises(UnsafeQueryError, match="refused"):
+        run_query("SELECT pg_sleep(3)")
+
+
+@needs_db
+def test_even_without_our_checks_the_reader_cannot_write(notes_count: int) -> None:
+    """Layer 4 on its own: the read-only user, straight to Postgres, with none of our code in between."""
+    for statement in ("DELETE FROM journal", "UPDATE notes SET severity = 1", "CREATE TABLE stolen (x int)"):
+        with database.connect_reader() as conn, pytest.raises(psycopg.Error):
+            conn.execute(statement)
+
+
+@needs_db
+def test_a_cast_error_does_not_echo_the_value(notes_count: int) -> None:
+    """Reviewer's P1: SELECT text::int FROM journal would quote a note in Postgres's error message."""
+    with pytest.raises(UnsafeQueryError) as refused:
+        run_query("SELECT 'secret note text'::int AS n")
+    assert "secret" not in str(refused.value)
+    assert str(refused.value) == "the database refused the query: a value could not be converted (type error)"
+
+
+@needs_db
+def test_a_typo_keeps_its_message_so_the_model_can_fix_it(notes_count: int) -> None:
+    with pytest.raises(UnsafeQueryError, match='unknown column: column "bodypart" does not exist'):
+        run_query("SELECT bodypart FROM journal")
+
+
+@needs_db
+def test_huge_values_are_cut_by_postgres_before_they_are_sent(notes_count: int) -> None:
+    result = run_query("SELECT repeat('x', 1000000) AS big FROM generate_series(1, 100)")
+    assert len(result.rows) == 100 and all(len(row[0]) == 201 for row in result.rows)
+
+
+@needs_db
+def test_columns_need_their_own_names(notes_count: int) -> None:
+    with pytest.raises(UnsafeQueryError, match="its own name"):
+        run_query("SELECT 1, 2")
+
+
+@needs_db
+def test_setup_refuses_a_reader_that_inherits_access(notes_count: int) -> None:
+    """A role the reader belongs to can read memory_facts: setup must stop, not report success.
+    All in one transaction that is rolled back, so the database is left as it was."""
+    with connect(with_vectors=False) as conn:
+        try:
+            conn.execute("CREATE ROLE leaky_test_role NOLOGIN")
+            conn.execute("GRANT SELECT ON memory_facts TO leaky_test_role")
+            reader = conninfo_to_dict(os.environ["READER_DATABASE_URL"])["user"]
+            conn.execute(sql.SQL("GRANT leaky_test_role TO {}").format(sql.Identifier(str(reader))))
+            with pytest.raises(ValueError, match="can still reach memory_facts"):
+                setup_reader(conn)
+        finally:
+            conn.rollback()
+
+
+@pytest.mark.parametrize(("sql", "expected"), [
+    ("SELECT severity FROM journal ORDER BY severity DESC LIMIT 1",
+     "SELECT severity FROM journal ORDER BY severity DESC NULLS LAST LIMIT 1"),
+    ("SELECT body_part, max(severity) AS m FROM journal GROUP BY body_part ORDER BY m desc",
+     "SELECT body_part, max(severity) AS m FROM journal GROUP BY body_part ORDER BY m DESC NULLS LAST"),
+    ("SELECT id FROM journal ORDER BY severity DESC NULLS FIRST", "SELECT id FROM journal ORDER BY severity DESC NULLS FIRST"),
+    ("SELECT id FROM journal WHERE text ILIKE '%desc%' ORDER BY id DESC",
+     "SELECT id FROM journal WHERE text ILIKE '%desc%' ORDER BY id DESC NULLS LAST"),  # a literal stays as is
+    ("SELECT id FROM journal WHERE cause = 'it''s DESC' ORDER BY id", "SELECT id FROM journal WHERE cause = 'it''s DESC' ORDER BY id"),
+])
+def test_empty_values_sort_last(sql: str, expected: str) -> None:
+    from app.agent.database import nulls_last
+
+    assert nulls_last(sql) == expected
+
+
+# ---------- fix list #2 and #24: what the page shows after Run ----------
+
+@pytest.mark.parametrize(("result", "expected"), [
+    (QueryResult("SELECT count(*) FROM journal WHERE body_part ILIKE '%knee%'", ["count"], [(4,)], False),
+     "4 notes about knee."),
+    (QueryResult("SELECT count(*) FROM journal", ["count"], [(1,)], False), "1 note."),
+    # UI test: run_query returns every cell as text, and this showed "Count: 3"
+    (QueryResult("SELECT COUNT(*) FROM journal WHERE body_part ILIKE '%ankle%'", ["count"], [("3",)], False),
+     "3 notes about ankle."),
+    (QueryResult("SELECT count(*) FROM journal", ["count"], [("1",)], False), "1 note."),
+    (QueryResult("SELECT note_date FROM journal WHERE injury ILIKE '%seizure%' LIMIT 1", ["note_date"], [], False),
+     "No notes about seizure."),
+    (QueryResult("SELECT note_date FROM journal WHERE severity > 9", ["note_date"], [], False),
+     "Nothing in your journal matches."),
+    (QueryResult("SELECT max(note_date) AS last_date FROM journal", ["last_date"], [("2026-04-02",)], False),
+     "Last date: 2026-04-02"),
+    (QueryResult("SELECT body_part, severity FROM journal", ["body_part", "severity"], [("knee", 8), (None, None)],
+                 False), "2 results:\n- knee · 8\n- unknown · unknown"),
+])
+def test_after_run_the_user_gets_a_plain_answer(result: QueryResult, expected: str) -> None:
+    assert plain_answer(result) == expected
+
+
+def test_the_user_never_sees_the_body_part_hint(monkeypatch: pytest.MonkeyPatch) -> None:
+    """UI test: "When did I last have a seizure?" showed "No rows." and every body part in the notes."""
+    monkeypatch.setattr(database, "known_body_parts", lambda: pytest.fail("the hint was looked up"))
+    text = format_result(QueryResult("SELECT count(*) FROM journal", ["count"], [], False), hint=False)
+    assert text == "SQL: SELECT count(*) FROM journal\nNo rows."
+
+
+@pytest.mark.parametrize(("sql", "rows", "expected"), [
+    # review: a NOT or another condition means the query didn't simply look for the word
+    ("SELECT note_date FROM journal WHERE body_part NOT ILIKE '%knee%' LIMIT 1", [], "Nothing in your journal matches."),
+    ("SELECT note_date FROM journal WHERE body_part ILIKE '%knee%' AND severity > 8", [], "Nothing in your journal matches."),
+    ("SELECT count(*) FROM journal WHERE body_part ILIKE '%knee%' AND severity > 5", [("2",)], "2 notes match."),
+    ("SELECT note_date FROM journal WHERE injury ILIKE '%seizure%' OR cause ILIKE '%seizure%'", [],
+     "No notes about seizure."),
+    ("SELECT count(*) FROM journal WHERE (body_part ILIKE '%ankle%') OR (body_part ILIKE '%foot%')", [("5",)],
+     "5 notes about ankle or foot."),
+    ("SELECT count(*) FROM journal WHERE id IN (SELECT id FROM journal WHERE body_part ILIKE '%knee%')", [("1",)],
+     "1 note matches."),
+])
+def test_a_topic_is_named_only_when_the_query_just_looks_for_it(sql: str, rows: list[tuple[str]], expected: str) -> None:
+    assert plain_answer(QueryResult(sql, ["x"], rows, False)) == expected

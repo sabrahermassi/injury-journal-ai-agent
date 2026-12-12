@@ -9,9 +9,9 @@ from app.core.db import connect
 
 SCHEMA_PATH = Path(__file__).with_name("schema.sql")
 QUERY_LOG_PATH = Path(__file__).parents[1] / "core" / "query_log.sql"  # Project 3: one row per question
-WRITE_REQUESTS_PATH = Path(__file__).parents[1] / "assistant" / "write_requests.sql"  # Project 4: confirmed writes
-MEMORY_FACTS_PATH = Path(__file__).parents[1] / "assistant" / "memory_facts.sql"  # Project 4: long-term facts
-JOURNAL_VIEW_PATH = Path(__file__).parents[1] / "assistant" / "journal_view.sql"  # Project 4: what askDatabase reads
+WRITE_REQUESTS_PATH = Path(__file__).parents[1] / "agent" / "write_requests.sql"  # Project 4: confirmed writes
+MEMORY_FACTS_PATH = Path(__file__).parents[1] / "agent" / "memory_facts.sql"  # Project 4: long-term facts
+JOURNAL_VIEW_PATH = Path(__file__).parents[1] / "agent" / "journal_view.sql"  # Project 4: what askDatabase reads
 
 
 def setup_db() -> None:

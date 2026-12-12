@@ -1,7 +1,7 @@
 """Project 4.1: the Journal tab. This user's notes from Postgres, filtered exactly by their saved fields.
 
 No chat model: the filters are plain SQL, so "knee, severity 6+, in March" returns exactly those notes.
-Without text, the newest notes come first. With text, the notes come from the same search the assistant
+Without text, the newest notes come first. With text, the notes come from the same search the agent
 uses (best_search: BM25 + vector, then the MiniLM cross-encoder), with the same filters. Each note
 scores by its best chunk, and notes MiniLM scores below MIN_MATCH are dropped. Text that shares no word
 with any note and that MiniLM finds nothing close to ("zzqx") lists nothing.

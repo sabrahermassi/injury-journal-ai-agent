@@ -3,7 +3,7 @@ import { NoteFieldsRequest, NoteRequest } from "./schemas.js";
 import type { AskNotesClient } from "./python-client.js";
 
 // Project 2 route: GET /api/notes/:id, one full note for a citation. /api/ask/stream is gone since
-// Project 4.1: questions go through the assistant.
+// Project 4.1: questions go through the agent.
 // Project 4.1, Journal: POST /api/notes saves a note; PUT /api/notes/:id/fields corrects its fields.
 export function askNotesRoutes(python: AskNotesClient): Router {
   const router = Router();

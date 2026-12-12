@@ -17,8 +17,8 @@ client = TestClient(app)
     "path, body",
     [
         ("/notes", {"text": "knee sore", "user_id": "someone-else"}),
-        ("/assistant/stream", {"conversation_id": str(uuid.uuid4()), "question": "hi", "role": "system"}),
-        ("/assistant/confirm", {"conversation_id": str(uuid.uuid4()), "key": str(uuid.uuid4()),
+        ("/agent/stream", {"conversation_id": str(uuid.uuid4()), "question": "hi", "role": "system"}),
+        ("/agent/confirm", {"conversation_id": str(uuid.uuid4()), "key": str(uuid.uuid4()),
                                 "decision": "confirm", "force": True}),
         ("/extract", {"note": "knee sore", "model": "other"}),
         ("/index", {"notes": ["knee sore"], "replace": True}),

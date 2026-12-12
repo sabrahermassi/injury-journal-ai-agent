@@ -7,7 +7,7 @@ import "./JournalPage.css";
 
 // Project 4.1: how you've been feeling (the chart), then search your notes in Postgres, with exact filters (no language model guesses them).
 // No results show until you search. No text: newest first. Text: the notes that match it, best first
-// (the assistant's search: BM25 + vector, then MiniLM). No text and no filter: a message, no request.
+// (the agent's search: BM25 + vector, then MiniLM). No text and no filter: a message, no request.
 // Writing a note lives on the New entry page.
 // The page stays mounted while hidden. `visit` goes up each time it is shown (0 = not shown yet):
 // the chart and the dropdown reload, so a note added meanwhile shows up, and the old chart stays on
