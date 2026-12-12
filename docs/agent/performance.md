@@ -77,6 +77,8 @@ Also recorded, with no target: retrieval and generation time, only for the quest
 
 - **One script runs the golden set** (`python -m app.agent.golden_run`) and writes one results file in `eval/agent/results/`. It uses the same function as the web page, so the emergency check, memory and streaming are all included.
 - **Total time and tokens** come from the run's query log trace (`total_ms`, `input_tokens`, `output_tokens`), the numbers the endpoint writes to the `query_log` table. The script also saves each run as a `query_log` row (feature `eval`, with the run id and case id). `retrieval_ms` and `generation_ms` are set only when the answer goes through `askNotes`, so they are not used for targets.
+- **Warm-up:** one throwaway question runs first, so loading the search models (about 8 s) is not counted in the first real question.
+- **Database questions** stop at a card with the SQL and wait for the user's Run. The script presses Run (a read changes nothing) and grades the result. It never confirms a write.
 - **TTFT** is not in the log. The script times the first text event of the stream instead, so no schema change is needed.
 - **Grading:**
   - Exact checks where possible: tool name, refusal flag, emergency flag, confirm flag.

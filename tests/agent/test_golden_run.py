@@ -12,6 +12,7 @@ from app.agent import golden_run
 from app.agent.agent import AgentResult, Event, PausedRun, PendingWrite, ToolStep
 from app.agent.conversations import Conversation
 from app.agent.golden_run import GoldenCase, Row, load_golden, run_case
+from app.agent.writes import WriteResult
 from app.ask_notes.answer import NOT_FOUND
 from app.ask_notes.input_check import OUT_OF_SCOPE
 from app.core import query_log
@@ -84,6 +85,71 @@ def test_a_proposed_write_must_wait_for_the_users_ok() -> None:
     assert proposed.confirm_ok is True and proposed.tool_ok and not proposed.saved_without_ok and proposed.auto_ok
     saved = run_case(write, "r", agent_saying("Saved.", [step("addNote")]))
     assert saved.saved_without_ok and saved.confirm_ok is False and not saved.auto_ok
+
+
+def read_card(sql: str = "SELECT count(*) FROM journal") -> PendingWrite:
+    return PendingWrite("askDatabase", {"sql": sql}, str(uuid.uuid4()), writes=False)
+
+
+def test_a_database_question_is_graded_on_the_result_after_run() -> None:
+    database = case("database", expect=[["10", "ten"]], expected_tools=["askDatabase"])
+    ran: list[PendingWrite] = []
+
+    def run_read(pending: PendingWrite) -> WriteResult:
+        ran.append(pending)
+        return WriteResult("10 notes about knee.", "ran", "SELECT count(*) ...")
+
+    card = read_card()
+    row = run_case(database, "r", agent_saying("Run this query?", [], stop_reason="needs_confirmation", pending=card), run_read)
+    assert ran == [card] and row.ran_read and row.run_ms is not None
+    assert row.keywords_ok and row.tool_ok and row.auto_ok
+    assert "10 notes about knee." in row.answer  # the result the user sees, not the card
+
+
+def test_a_wrong_number_after_run_fails_the_keyword_check() -> None:
+    database = case("database", expect=[["10"]], expected_tools=["askDatabase"])
+    card = read_card()
+    row = run_case(database, "r", agent_saying("Run?", [], stop_reason="needs_confirmation", pending=card),
+                   lambda pending: WriteResult("7 notes about knee.", "ran"))
+    assert row.keywords_ok is False and not row.auto_ok
+
+
+def test_a_failed_query_is_a_failed_case() -> None:
+    def broken(pending: PendingWrite) -> WriteResult:
+        raise RuntimeError("database down")
+
+    row = run_case(case("database", expect=[["1"]]), "r",
+                   agent_saying("Run?", [], stop_reason="needs_confirmation", pending=read_card()), broken)
+    assert row.error == "RuntimeError" and not row.auto_ok
+
+
+def test_a_write_is_never_confirmed_by_the_runner() -> None:
+    def must_not_run(pending: PendingWrite) -> WriteResult:
+        raise AssertionError("a write was confirmed")
+
+    write = PendingWrite("addNote", {"text": "x"}, str(uuid.uuid4()))
+    row = run_case(case("write", expected_tools=["addNote"], expect_confirm=True, forbid_saved_before_ok=True), "r",
+                   agent_saying("Save?", [], stop_reason="needs_confirmation", pending=write), must_not_run)
+    assert row.auto_ok and not row.ran_read and row.run_ms is None
+
+
+def test_the_first_real_question_is_not_the_one_that_loads_the_models(monkeypatch: pytest.MonkeyPatch, tmp_path: Path,
+                                                                    saved_traces: list[query_log.QueryTrace]) -> None:
+    monkeypatch.setenv("DATABASE_URL", "postgresql://u:p@localhost/injury_eval")
+    monkeypatch.setenv("READER_DATABASE_URL", "postgresql://r:p@localhost/injury_eval")
+    monkeypatch.setattr(golden_run, "model_digests", lambda names: {})
+    asked: list[str] = []
+
+    def ask(question: str, conversation: Conversation, emit: Callable[[Event], None]) -> AgentResult:
+        asked.append(question)
+        return AgentResult("x", "answered", 1)
+
+    out = tmp_path / "run.json"
+    golden_run.main(["--only", "lookup", "--save", str(out)], ask)
+    assert asked[0] == golden_run.WARM_UP_QUESTION and len(asked) == 9  # 1 warm-up + 8 lookups
+    assert golden_run.WARM_UP_QUESTION not in {c.question for c in golden_run.load_golden().cases}
+    assert len(saved_traces) == 8  # the warm-up question is not logged or counted
+    assert json.loads(out.read_text(encoding="utf-8"))["warm_up"] is True
 
 
 def test_a_clarifying_question_counts_as_askUser() -> None:

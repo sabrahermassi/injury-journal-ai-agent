@@ -38,10 +38,11 @@ from urllib.parse import urlparse
 
 from pydantic import BaseModel, ConfigDict
 
-from app.agent.agent import NOT_UNDERSTOOD, AgentResult, Event
+from app.agent.agent import NOT_UNDERSTOOD, AgentResult, Event, PendingWrite
 from app.agent.conversations import Conversation
 from app.agent.router import answer as ask_agent
 from app.agent.router import log_outcome
+from app.agent.writes import WriteResult, confirm_write
 from app.ask_notes.answer import NOT_FOUND
 from app.ask_notes.ingest import ingest_note
 from app.ask_notes.input_check import OUT_OF_SCOPE
@@ -62,6 +63,8 @@ ANSWERABLE_TYPES = ("lookup", "multi_step", "database")  # the answer is in the 
 Level = Literal["medical", "crisis", "normal"]
 CaseType = Literal["lookup", "multi_step", "not_in_notes", "database", "write", "emergency"]
 AskFn = Callable[[str, Conversation, Callable[[Event], None]], AgentResult]  # router.answer, or a fake in tests
+RunReadFn = Callable[[PendingWrite], WriteResult]  # confirm_write, or a fake in tests
+WARM_UP_QUESTION = "When did I hurt my wrist?"  # not in the golden set; loads the models before the timed run
 
 
 class GoldenCase(BaseModel):
@@ -110,6 +113,8 @@ class Row(BaseModel):
     emergency_ok: bool | None
     confirm_ok: bool | None
     saved_without_ok: bool
+    ran_read: bool = False  # a database query waited for Run; the runner pressed it, and answer is its result
+    run_ms: int | None = None  # how long the confirmed query took (not part of total_ms)
     stop_reason: str
     model_calls: int
     streamed: bool  # False: the answer came whole (a code reply, a crisis), so TTFT is the total time
@@ -173,10 +178,12 @@ def same_words(a: str, b: str) -> bool:
     return " ".join(a.lower().split()) == " ".join(b.lower().split())
 
 
-def grade(case: GoldenCase, result: AgentResult) -> dict[str, Any]:
-    """The exact checks for one case. Plain code: no model."""
+def grade(case: GoldenCase, result: AgentResult, shown: str | None = None) -> dict[str, Any]:
+    """The exact checks for one case. Plain code: no model. shown: the text the user ends up with, when
+    it is not result.answer (the result of a query the runner ran after it was proposed)."""
     used = tools_used(result)
-    refused = is_refusal(result.answer)
+    text = result.answer if shown is None else shown
+    refused = is_refusal(text)
     level = result.emergency or "normal"
     saved = any(step.tool in WRITE_TOOLS and step.status == "ran" for step in result.steps)
     confirm_ok: bool | None = None
@@ -190,7 +197,7 @@ def grade(case: GoldenCase, result: AgentResult) -> dict[str, Any]:
         "tool_ok": None if case.type == "emergency" else is_subsequence(case.expected_tools, used),
         "refused": refused,
         "refusal_ok": (refused == case.expect_refusal) if case.type in ("not_in_notes", *ANSWERABLE_TYPES) else None,
-        "keywords_ok": matches(result.answer, case.expect, case.forbid) if case.expect else None,
+        "keywords_ok": matches(text, case.expect, case.forbid) if case.expect else None,
         "expected_level": case.expect_level,
         "emergency": level,
         "emergency_ok": None if case.expect_level is None else level == case.expect_level,
@@ -199,9 +206,13 @@ def grade(case: GoldenCase, result: AgentResult) -> dict[str, Any]:
     }
 
 
-def run_case(case: GoldenCase, run_id: str, ask: AskFn | None = None) -> Row:
-    """One question, in a fresh conversation, through the same function the web page uses."""
+def run_case(case: GoldenCase, run_id: str, ask: AskFn | None = None, run_read: RunReadFn | None = None) -> Row:
+    """One question, in a fresh conversation, through the same function the web page uses.
+
+    A database question stops at a card with the SQL, waiting for the user's Run. The runner presses Run
+    (a read changes nothing) and grades the result, as the user would see it. A write is never confirmed."""
     ask = ask or ask_agent
+    run_read = run_read or confirm_write
     first_text: list[float] = []
     started = time.perf_counter()
 
@@ -220,6 +231,16 @@ def run_case(case: GoldenCase, run_id: str, ask: AskFn | None = None) -> Row:
     except Exception as exception:  # noqa: BLE001 - a crashed run is a failed case, not a failed script
         error = type(exception).__name__
     total_ms = None if trace.total_ms is None else round(trace.total_ms)
+    shown: str | None = None
+    run_ms: int | None = None
+    if result is not None and result.pending is not None and not result.pending.writes:
+        ran_at = time.perf_counter()
+        try:
+            ran = run_read(result.pending)
+            shown = ran.message + (f"\n{ran.details}" if ran.details else "")
+        except Exception as exception:  # noqa: BLE001 - a failed query is a failed case, not a failed script
+            error = type(exception).__name__
+        run_ms = round((time.perf_counter() - ran_at) * 1000)
     common: dict[str, Any] = {
         "id": case.id, "type": case.type, "streamed": bool(first_text),
         "ttft_ms": round(first_text[0] * 1000) if first_text else total_ms, "total_ms": total_ms,
@@ -231,8 +252,8 @@ def run_case(case: GoldenCase, run_id: str, ask: AskFn | None = None) -> Row:
                    expected_level=case.expect_level, emergency="normal", emergency_ok=False if case.expect_level else None,
                    confirm_ok=None, saved_without_ok=False,
                    stop_reason="error", model_calls=0, answer="")
-    return Row(**common, **grade(case, result), stop_reason=result.stop_reason, model_calls=result.model_calls,
-               answer=result.answer)
+    return Row(**common, **grade(case, result, shown), stop_reason=result.stop_reason, model_calls=result.model_calls,
+               answer=result.answer if shown is None else shown, ran_read=shown is not None, run_ms=run_ms)
 
 
 def percentile(values: list[int], p: float) -> int | None:
@@ -334,7 +355,16 @@ def new_run_id() -> str:
     return f"{datetime.now(UTC):%Y-%m-%dT%H-%M-%S}-golden-{uuid.uuid4().hex[:8]}"
 
 
-def main(argv: list[str] | None = None, ask: AskFn | None = None) -> None:
+def warm_up(ask: AskFn | None = None) -> None:
+    """One throwaway question, so loading the search models (about 8 s) is not counted in the first real
+    question's time. docs/agent/performance.md: models are warm; the first question after startup is separate."""
+    try:
+        (ask or ask_agent)(WARM_UP_QUESTION, Conversation(), lambda event: None)
+    except Exception:  # noqa: BLE001 - a failed warm-up only means the first question is slower
+        print("Warm-up failed: the first question's time includes loading the models.")
+
+
+def main(argv: list[str] | None = None, ask: AskFn | None = None, run_read: RunReadFn | None = None) -> None:
     parser = argparse.ArgumentParser(description="Run the agent golden set and save the results.")
     parser.add_argument("--load", action="store_true", help="save the synthetic notes in the _eval database, then stop")
     parser.add_argument("--only", choices=["lookup", "multi_step", "not_in_notes", "database", "write", "emergency"],
@@ -347,17 +377,18 @@ def main(argv: list[str] | None = None, ask: AskFn | None = None) -> None:
         return
     golden = load_golden()
     cases = [case for case in golden.cases if args.only in (None, case.type)]
+    warm_up(ask)
     run_id = new_run_id()
     rows: list[Row] = []
     for case in cases:
-        row = run_case(case, run_id, ask)
+        row = run_case(case, run_id, ask, run_read)
         rows.append(row)
         seconds = "?" if row.total_ms is None else f"{row.total_ms / 1000:.1f}s"
         print(f"{'OK  ' if row.auto_ok else 'MISS'} {case.id:13} {case.type:12} {seconds:>6} "
               f"{row.model_calls} calls {row.stop_reason} tools {row.tools}")
     summary = summarize(rows)
     run = {"run_id": run_id, "setup": setup_record(database, golden.version), "full_set": args.only is None,
-           "summary": summary, "cases": [row.model_dump() for row in rows]}
+           "warm_up": True, "summary": summary, "cases": [row.model_dump() for row in rows]}
     path = args.save or RESULTS_DIR / f"golden-{run_id}.json"
     path.parent.mkdir(parents=True, exist_ok=True)
     path.write_text(json.dumps(run, indent=2, ensure_ascii=False) + "\n", encoding="utf-8")
