@@ -18,7 +18,9 @@ that they are fixed once and then stay fixed.
 
 A fixed list of questions with the expected answer or action, run against the synthetic notes (no real health data).
 
-- **File:** `eval/agent/golden.json` (built in the next step; each case names the older eval case it came from).
+- **File:** `eval/agent/golden.json`. Each case names the older eval case it came from, or says it is new.
+- **Notes:** the 80 synthetic notes in `eval/redesign/notes`, saved under the user `synthetic` (`python -m app.redesign.synthetic`). Never real notes.
+- **Check:** `tests/agent/test_golden.py` checks the counts and the fields. No model runs in it.
 - **Size:** 39 questions.
 - **Never changed after the baseline.** New questions go in a new version of the set.
 
