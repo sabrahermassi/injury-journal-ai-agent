@@ -19,7 +19,7 @@ that they are fixed once and then stay fixed.
 A fixed list of questions with the expected answer or action, run against the synthetic notes (no real health data).
 
 - **File:** `eval/agent/golden.json`. Each case names the older eval case it came from, or says it is new.
-- **Notes:** the 80 synthetic notes in `eval/redesign/notes`, saved under the user `synthetic` (`python -m app.redesign.synthetic`). Never real notes.
+- **Notes:** the 80 synthetic notes in `eval/redesign/notes`. Never real notes. The agent reads only the user `demo`, so the runner saves them as `demo` in a separate database whose name ends in `_eval`, and stops if it is pointed at any other database.
 - **Check:** `tests/agent/test_golden.py` checks the counts and the fields. No model runs in it.
 - **Size:** 39 questions.
 - **Never changed after the baseline.** New questions go in a new version of the set.
@@ -75,8 +75,8 @@ Also recorded, with no target: retrieval and generation time, only for the quest
 
 ## How each metric is measured
 
-- **One script runs the golden set** and writes one results file in `eval/agent/results/`.
-- **Total time and tokens** come from the `query_log` (`total_ms`, `input_tokens`, `output_tokens`). `retrieval_ms` and `generation_ms` are set only when the answer goes through `askNotes`, so they are not used for targets.
+- **One script runs the golden set** (`python -m app.agent.golden_run`) and writes one results file in `eval/agent/results/`. It uses the same function as the web page, so the emergency check, memory and streaming are all included.
+- **Total time and tokens** come from the run's query log trace (`total_ms`, `input_tokens`, `output_tokens`), the numbers the endpoint writes to the `query_log` table. The script also saves each run as a `query_log` row (feature `eval`, with the run id and case id). `retrieval_ms` and `generation_ms` are set only when the answer goes through `askNotes`, so they are not used for targets.
 - **TTFT** is not in the log. The script times the first text event of the stream instead, so no schema change is needed.
 - **Grading:**
   - Exact checks where possible: tool name, refusal flag, emergency flag, confirm flag.
