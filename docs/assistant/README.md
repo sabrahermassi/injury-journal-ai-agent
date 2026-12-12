@@ -50,7 +50,8 @@ flowchart TB
   ([details](../ask-notes/README.md#the-input-check)). A crisis (self-harm, suicide, overdose) gets only the
   crisis message: no model call, no tool, nothing saved, and it is not kept in memory. A medical emergency
   sends an `emergency` event first, so the page shows the warning at once, then runs as usual; the `done`
-  event carries it too (`emergency`: level and message). Your reply to a clarifying question is checked too.
+  event carries it too (`emergency`: level and message). The answer under it may never remove or contradict
+  it ([the answer keeps the warning](emergency-check.md#the-answer-keeps-the-warning)). Your reply to a clarifying question is checked too.
   The terminal chat prints the warning before the answer and keeps a crisis out of memory, and the MCP server
   runs the same check ([mcp-server](mcp-server.md#security)). With `GUARD_MODEL` set, Llama Guard checks for
   self-harm when neither list fired. All the layers, the guard's categories and the limits:

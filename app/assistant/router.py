@@ -30,9 +30,15 @@ from pydantic import BaseModel, Field, field_validator
 from starlette.concurrency import run_in_threadpool
 
 from app.ask_notes.answer import Citation
-from app.ask_notes.input_check import OUT_OF_SCOPE, emergency_level, emergency_message
+from app.ask_notes.input_check import (
+    OUT_OF_SCOPE,
+    emergency_level,
+    emergency_message,
+    undoes_warning,
+)
 from app.ask_notes.router import reject_nul
 from app.assistant.agent import (
+    FAILED_CHECK,
     NOT_UNDERSTOOD,
     AgentResult,
     Event,
@@ -152,6 +158,10 @@ def answer(question: str, conversation: Conversation, emit: Any) -> AgentResult:
                 remembered = for_memory(result.answer, result.stop_reason)
         result.citations = unique(found)
         result.emergency = level
+        if level == "medical" and result.stop_reason == "answered" and undoes_warning(result.answer):
+            # a direct route's answer skips the agent's checks: it may still never undo the warning above it
+            result.answer, result.stop_reason, result.citations = FAILED_CHECK, "failed_check", []
+            remembered = for_memory(result.answer, result.stop_reason)
         if result.stop_reason == "answered":
             remembered = with_sources(remembered, result.citations)
     except Exception:

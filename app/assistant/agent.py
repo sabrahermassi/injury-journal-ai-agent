@@ -65,7 +65,7 @@ from ollama import Message
 from pydantic import ValidationError
 
 from app.ask_notes.answer import Citation
-from app.ask_notes.input_check import CRISIS, MEDICAL, OUT_OF_SCOPE, Level, emergency_level
+from app.ask_notes.input_check import CRISIS, MEDICAL, OUT_OF_SCOPE, Level, emergency_level, list_level, undoes_warning
 from app.assistant.memory import FACTS_HEADER
 from app.assistant.tools import ToolRegistry, UnknownToolError, collecting_citations, default_registry, keep_citations
 from app.core import llm, query_log
@@ -326,6 +326,11 @@ REPAIR = (
 FAILED_CHECK = (
     "I couldn't give an answer that passed my checks, so I won't guess. "
     "Try asking again, or more specifically."
+)
+KEEPS_WARNING = (
+    "The user sees a medical emergency warning above your answer: call the emergency number or go to the "
+    "emergency room. Your answer must not remove or contradict it: no \"no need to see a doctor\", \"it's "
+    "probably nothing\" or \"it can wait\". Answer only what the notes say, and leave the warning as it is."
 )
 
 
@@ -729,6 +734,7 @@ def run_agent(
         return replied
     registry = registry or default_registry()
     tools = registry.schemas()
+    under_warning = list_level(question) == "medical"  # the router shows the medical warning above the answer
     if resume is not None:
         answered = ({"role": "user", "content": question} if resume.by_code
                     else {"role": "tool", "tool_name": ASK_USER, "content": f"The user answered: {question}"})
@@ -880,6 +886,8 @@ def run_agent(
             # not our own REPAIR or nudge messages: a number we quote back must not count as grounded
             problems = check_answer(draft, "\n".join([said, remembered, ran_so_far(), filters_chosen()]),
                                     user_text=said)
+            if under_warning and undoes_warning(draft):  # the medical warning above it stays true
+                problems.insert(0, KEEPS_WARNING)
             if SHOWS_SQL.search(draft) and not any(s.tool == "askDatabase" and s.status == "ran" for s in result.steps):
                 problems.insert(0, MADE_UP_SQL)
             if same_text(draft, OUT_OF_SCOPE) and about_the_user(said.translate(CURLY)):

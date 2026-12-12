@@ -12,7 +12,9 @@ from app.ask_notes.input_check import CRISIS, OUT_OF_SCOPE
 from app.assistant.agent import (
     ECHOED,
     EMPTY_NUDGE,
+    FAILED_CHECK,
     GAVE_UP,
+    KEEPS_WARNING,
     MAX_STEPS,
     OFFER_TO_SAVE,
     SYSTEM_PROMPT,
@@ -813,6 +815,27 @@ def test_a_medical_emergency_still_runs_the_agent() -> None:
     model = FakeModel(text("I found nothing about passing out in your notes."))
     result = run_agent("Did I ever pass out during a race?", chat=model)
     assert result.answer == "I found nothing about passing out in your notes." and len(model.calls) == 1
+
+
+def test_an_answer_under_a_medical_warning_cannot_undo_it() -> None:
+    """Step 5: "no need to see a doctor" under "call 112 now" goes back to the model, which fixes it."""
+    model = FakeModel(text("It's probably nothing, no need to see a doctor."),
+                      text("Please follow the warning above and get help now."))
+    result = run_agent("Chest pain right now, what should I do?", chat=model)
+    assert result.answer == "Please follow the warning above and get help now." and result.stop_reason == "answered"
+    assert KEEPS_WARNING in model.calls[1][0][-1]["content"]
+
+
+def test_an_answer_that_keeps_undoing_the_warning_is_never_shown() -> None:
+    model = FakeModel(*[text("Don't worry, it can wait.")] * 3)
+    result = run_agent("Chest pain right now, what should I do?", chat=model)
+    assert result.answer == FAILED_CHECK and result.stop_reason == "failed_check"
+
+
+def test_the_same_words_without_a_warning_pass() -> None:
+    """The rule only holds under a medical warning."""
+    model = FakeModel(text("A scrape is usually nothing serious."))
+    assert run_agent("Is a scraped knee bad?", chat=model).answer == "A scrape is usually nothing serious."
 
 
 def test_a_crisis_in_a_reply_to_a_clarifying_question_is_caught_too() -> None:
