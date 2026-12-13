@@ -1,6 +1,6 @@
 """The agent golden set (eval/agent/golden.json): 39 fixed questions the SLOs are measured on.
 
-Plain code, no model. It checks the file is well formed and still has the shape docs/agent/performance.md
+Plain code, no model. It checks the file is well formed and still has the shape docs/agent/slo-performance.md
 promises. After the baseline the questions never change; a new version goes in a new file.
 """
 

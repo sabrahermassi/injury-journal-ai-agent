@@ -1,6 +1,6 @@
 """Project 4.1, SLO step 3: run the agent golden set and save one results file.
 
-eval/agent/golden.json holds 39 fixed questions (docs/agent/performance.md). This runs each one through the
+eval/agent/golden.json holds 39 fixed questions (docs/agent/slo-performance.md). This runs each one through the
 same code the web page uses (router.answer: emergency check, memory, hybrid router if AGENT_ROUTER=hybrid,
 streaming) and records, per question:
 
@@ -357,7 +357,7 @@ def new_run_id() -> str:
 
 def warm_up(ask: AskFn | None = None) -> None:
     """One throwaway question, so loading the search models (about 8 s) is not counted in the first real
-    question's time. docs/agent/performance.md: models are warm; the first question after startup is separate."""
+    question's time. docs/agent/slo-performance.md: models are warm; the first question after startup is separate."""
     try:
         (ask or ask_agent)(WARM_UP_QUESTION, Conversation(), lambda event: None)
     except Exception:  # noqa: BLE001 - a failed warm-up only means the first question is slower
