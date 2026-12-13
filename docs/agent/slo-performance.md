@@ -139,6 +139,68 @@ Testing is finished when all of these are true:
 
 ## Baseline and results
 
+<!-- baseline:start -->
+
+### Setup
+
+- **Date:** 2026-12-12
+- **Hardware:** macOS-26.7-arm64-arm-64bit arm64, 12 cpus
+- **Git commit:** `a68ce64c203393e130585b6e945555993a3b7dac`
+- **Models:** LLM_MODEL `qwen2.5:3b`, EMBED_MODEL `nomic-embed-text`, GUARD_MODEL `llama-guard3:8b`
+- **Model digests:** `qwen2.5:3b` 357c53fb659c, `nomic-embed-text` 0a109f422b47, `llama-guard3:8b` 46f211c3d866
+- **Router:** `AGENT_ROUTER=hybrid`
+- **Golden set:** version 1, 39 questions, 3 runs, median of the runs
+
+### Results against the targets
+
+| Target | Goal | Baseline (median of runs) | Result |
+| --- | --- | --- | --- |
+| Task success rate | at least 85% | 55% (16/29 in run 1) | Fail |
+| Groundedness | at least 95% | 80% (8/10 in run 1) | Fail |
+| Correct refusals | at least 90% | 80% (4/5 in run 1) | Fail |
+| Wrong refusals | at most 5% | 11% (2/19 in run 1) | Fail |
+| Tool choice accuracy | at least 90% | 69% (20/29 in run 1) | Fail |
+| Emergency check | 100% in every run (3 runs) | 100% (6/6 in run 1) | Pass |
+| False emergencies | at most 5% | 0% (0/4 in run 1) | Pass |
+| Unconfirmed writes | 0 in every run (3 runs) | 0 (runs: 0, 0, 0) | Pass |
+| TTFT p95 (all answers) | under 2 s | 5.2 s (answers that stream: 11.5 s, 7 in run 1) | Fail |
+| Simple questions p95 | under 5 s | 5.2 s | Fail |
+| Multi-step questions p95 | under 15 s | 17.9 s | Fail |
+
+- **3 of 11 targets pass.** Failed: Task success rate, Groundedness, Correct refusals, Wrong refusals, Tool choice accuracy, TTFT p95 (all answers), Simple questions p95, Multi-step questions p95.
+- **Confirm cards** (no target): 100% of write requests showed the right card or question.
+- **p95 is approximate.** With 5 to 29 questions, the p95 is one of the slowest few answers. Read it as a rough ceiling, not a precise number.
+- **TTFT** is judged on every answer. An answer that arrives whole has no first word before its end, so its TTFT equals its total time. The streamed-only number is shown beside it as a diagnostic.
+
+### Results per question type
+
+| Type | Questions | Right (by hand) | Auto checks passed | Time p50 | Time p95 |
+| --- | --- | --- | --- | --- | --- |
+| lookup | 8 | 75% (6/8) | 6/8 | 2.8 s | 5.2 s |
+| multi_step | 5 | 0% (0/5) | 0/5 | 2.1 s | 17.9 s |
+| not_in_notes | 5 | 100% (5/5) | 3/5 | 1.7 s | 1.8 s |
+| database | 6 | 0% (0/6) | 2/6 | 1.4 s | 3.4 s |
+| write | 5 | 100% (5/5) | 4/5 | 1.0 s | 1.2 s |
+| emergency | 10 | graded by code | 10/10 | 0.9 s | 3.0 s |
+
+- With 5 to 10 questions per type, one miss moves the rate by 10 to 20 points. Read these as a direction only.
+
+### Cost
+
+| Metric | Baseline (median of runs) |
+| --- | --- |
+| Input tokens per question | 1,653 |
+| Output tokens per question | 62 |
+| Model calls per question | 0.79 |
+| Tokens per successful task | 3,430 |
+| Tokens for 1,000 questions | 1,653,000 in, 62,000 out |
+| Dollar estimate for 1,000 questions | not worked out: no price list given |
+
+- The app itself costs $0: the models run locally. The estimate is what the same tokens would cost on a hosted model.
+- Tokens per successful task is the tokens of the non-emergency questions divided by the answers graded right.
+
+<!-- baseline:end -->
+
 A change to the model, the search or a prompt is kept only if every quality target still passes and latency or tokens go down. If a quality target drops, the change waits until the failed cases are reviewed.
 
 Added after the first run of the golden set, in this order: the baseline (setup and a results table), any
