@@ -98,3 +98,33 @@ def test_a_slow_whole_reply_fails_ttft_even_when_streamed_replies_are_fast(tmp_p
 def test_runs_from_different_hardware_are_flagged(tmp_path: Path) -> None:
     files = [run_file(tmp_path, "a.json"), run_file(tmp_path, "b.json", hardware="Other, x86, 4 cpus")]
     assert "the runs differ in hardware" in report.render(files, None, None)
+
+
+def test_machine_is_added_to_the_hardware_line(tmp_path: Path) -> None:
+    files = [run_file(tmp_path, "a.json")]
+    assert "- **Hardware:** Mac M4, 24 GB, Mac, arm64, 10 cpus" in report.render(files, None, None, "Mac M4, 24 GB")
+    assert "- **Hardware:** Mac, arm64, 10 cpus" in report.render(files, None, None)
+
+
+def test_compare_lists_what_got_better_and_worse(tmp_path: Path) -> None:
+    before = [run_file(tmp_path, f"b{n}.json", right=False) for n in "abc"]
+    after = [run_file(tmp_path, f"a{n}.json", simple_p95=3000) for n in "abc"]
+    text = report.compare(before, after)
+    assert "| Task success rate | at least 85% | 75% (3/4 in run 1) | 100% (4/4 in run 1) | Pass |" in text
+    assert "- **Better:** Task success 75% → 100%." in text
+    assert "- **Worse:** none." in text
+    assert "Simple p95 4.0 s → 3.0 s" in text
+
+
+def test_compare_flags_a_rate_that_got_worse_and_an_unconfirmed_write(tmp_path: Path) -> None:
+    before = [run_file(tmp_path, f"b{n}.json") for n in "abc"]
+    after = [run_file(tmp_path, f"a{n}.json", right=False, saved=1) for n in "abc"]
+    text = report.compare(before, after)
+    assert "- **Worse:** Task success 100% → 75%, Unconfirmed writes 0 → more than 0." in text
+
+
+def test_main_prints_the_comparison_with_before(tmp_path: Path) -> None:
+    shown: list[str] = []
+    old, new = run_file(tmp_path, "old.json"), run_file(tmp_path, "new.json")
+    report.main([str(new), "--before", str(old)], show=shown.append)
+    assert "| Target | Goal | Before | After | Result now |" in shown[0]

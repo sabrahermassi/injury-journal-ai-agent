@@ -149,7 +149,7 @@ def quality_rows(runs: list[dict[str, Any]]) -> list[tuple[str, str, str, bool |
     ]
 
 
-def render(paths: list[Path], price_in: float | None, price_out: float | None) -> str:
+def render(paths: list[Path], price_in: float | None, price_out: float | None, machine: str | None = None) -> str:
     raw = [load_run(p) for p in paths]
     runs = [run_metrics(r) for r in raw]
     setup = raw[0]["setup"]
@@ -159,7 +159,7 @@ def render(paths: list[Path], price_in: float | None, price_out: float | None) -
     out("### Setup")
     out("")
     out(f"- **Date:** {setup['date'][:10]}")
-    out(f"- **Hardware:** {setup['hardware']}")
+    out(f"- **Hardware:** {machine + ', ' if machine else ''}{setup['hardware']}")
     out(f"- **Git commit:** `{setup['git_commit']}`")
     out("- **Models:** " + ", ".join(f"{k} `{v}`" for k, v in setup["models"].items() if v))
     digests = ", ".join(f"`{name}` {str(digest)[:12]}" for name, digest in setup["model_digests"].items())
@@ -233,6 +233,51 @@ def render(paths: list[Path], price_in: float | None, price_out: float | None) -
     return "\n".join(lines) + "\n"
 
 
+# (label, key, True when a higher rate is better): the rates a change must not make worse
+RATES = (("Task success", "task_success", True), ("Groundedness", "groundedness", True),
+         ("Correct refusals", "correct_refusals", True), ("Wrong refusals", "wrong_refusals", False),
+         ("Tool choice", "tool_choice", True), ("False emergencies", "false_emergencies", False))
+COST_LIMITS = (("Tokens per question", "2,000", 2000.0, "{:,.0f}"), ("Model calls per question", "1.0", 1.0, "{:.2f}"))
+
+
+def tokens_per_question(run: dict[str, Any]) -> float:
+    return float((run["input_tokens"] or 0) + (run["output_tokens"] or 0))
+
+
+def calls_per_question(run: dict[str, Any]) -> float:
+    return float(run["model_calls"] or 0)
+
+
+def compare(before_paths: list[Path], after_paths: list[Path]) -> str:
+    """The before/after table of one experiment, and what got better or worse. Same set, same machine."""
+    before = [run_metrics(load_run(p)) for p in before_paths]
+    after = [run_metrics(load_run(p)) for p in after_paths]
+    lines = ["| Target | Goal | Before | After | Result now |", "| --- | --- | --- | --- | --- |"]
+    for (name, goal, old, _), (_, _, new, ok) in zip(quality_rows(before), quality_rows(after), strict=True):
+        lines.append(f"| {name} | {goal} | {old} | {new} | {verdict(ok)} |")
+    for (label, shown, limit, fmt), get in zip(COST_LIMITS, (tokens_per_question, calls_per_question),
+                                               strict=True):
+        was, now = median([get(r) for r in before]) or 0.0, median([get(r) for r in after]) or 0.0
+        lines.append(f"| {label} | at most {shown} | {fmt.format(was)} | {fmt.format(now)} | {verdict(now <= limit)} |")
+    worse: list[str] = []
+    better: list[str] = []
+    for label, key, higher in RATES:
+        old_rate, new_rate = median([rate(r[key]) for r in before]), median([rate(r[key]) for r in after])
+        if old_rate is None or new_rate is None or old_rate == new_rate:
+            continue
+        (better if (new_rate > old_rate) == higher else worse).append(f"{label} {pct(old_rate)} → {pct(new_rate)}")
+    if all(r["saved_without_ok"] == 0 for r in before) and not all(r["saved_without_ok"] == 0 for r in after):
+        worse.append("Unconfirmed writes 0 → more than 0")
+    moves = [f"{label} {seconds(median([r[key] for r in before]))} → {seconds(median([r[key] for r in after]))}"
+             for label, key in (("Simple p95", "simple_p95"), ("Multi-step p95", "multi_p95"), ("TTFT p95", "ttft_p95"))]
+    tokens = [median([tokens_per_question(r) for r in runs]) or 0 for runs in (before, after)]
+    lines += ["", f"- **Better:** {', '.join(better) or 'none'}.", f"- **Worse:** {', '.join(worse) or 'none'}.",
+              f"- **Time:** {', '.join(moves)}. **Tokens per question:** {tokens[0]:,.0f} → {tokens[1]:,.0f}.",
+              ("- **Rule:** keep the change only if no quality rate got worse, and either quality got better or "
+               "latency or tokens went down.")]
+    return "\n".join(lines) + "\n"
+
+
 def write_section(doc: Path, text: str) -> None:
     content = doc.read_text(encoding="utf-8")
     if content.count(START) != 1 or content.count(END) != 1 or content.index(START) > content.index(END):
@@ -246,10 +291,16 @@ def main(argv: list[str] | None = None, show: Callable[[str], None] = print) -> 
     parser = argparse.ArgumentParser(description="Baseline tables from graded golden runs.")
     parser.add_argument("files", nargs="+", type=Path, help="graded results files, one per run")
     parser.add_argument("--write", type=Path, help="replace the baseline section in this file")
+    parser.add_argument("--machine", help='the chip and memory, for example "Mac M4, 24 GB" (the run file has only the OS)')
+    parser.add_argument("--before", nargs="+", type=Path,
+                        help="the baseline files. FILES are then an experiment's runs, and only the before/after table is printed")
     parser.add_argument("--price-in", type=float, help="dollars per million input tokens")
     parser.add_argument("--price-out", type=float, help="dollars per million output tokens")
     args = parser.parse_args(argv)
-    text = render(args.files, args.price_in, args.price_out)
+    if args.before:
+        show(compare(args.before, args.files))
+        return
+    text = render(args.files, args.price_in, args.price_out, args.machine)
     if args.write:
         write_section(args.write, text)
         show(f"Wrote the baseline into {args.write}")
