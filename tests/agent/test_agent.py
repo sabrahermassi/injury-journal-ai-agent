@@ -1329,8 +1329,13 @@ def test_error_summary_names_the_bad_field_and_never_the_value() -> None:
     from app.agent.tools import AskDatabaseArgs
 
     with pytest.raises(ValidationError) as caught:
-        AskDatabaseArgs.model_validate({"sql": "SELECT secret_value FROM journal", "extra_field": "x", "confidence": "maybe"})
+        AskDatabaseArgs.model_validate({"my sensitive injury text": "x"})
     summary = error_summary(caught.value)
-    assert summary.startswith("ValidationError (") and "extra_field" in summary and "confidence" in summary
-    assert "secret_value" not in summary
+    assert summary == "ValidationError (sql: missing; unknown argument: extra_forbidden)"
+    assert "sensitive" not in summary
+
+    with pytest.raises(ValidationError) as caught:
+        AskDatabaseArgs.model_validate({"sql": "SELECT secret_value FROM journal", "extra_field": "x"})
+    summary = error_summary(caught.value)
+    assert "secret_value" not in summary and "extra_field" not in summary
     assert error_summary(ValueError("boom")) == "ValueError"

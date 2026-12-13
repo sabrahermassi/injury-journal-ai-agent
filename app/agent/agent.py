@@ -668,10 +668,14 @@ def error_result(name: str, error: Exception) -> str:
 
 
 def error_summary(error: Exception) -> str:
-    """For the log: the error's class, and for bad arguments the field and the reason (never the value)."""
+    """For the log: the error's class, and for bad arguments the top-level field and the kind of problem.
+    Never a value, and never a key the model made up: an unknown argument is logged as a fixed label."""
     if isinstance(error, ValidationError):
-        fields = "; ".join(f"{'.'.join(str(part) for part in p['loc']) or 'arguments'}: {p['msg']}" for p in error.errors())
-        return f"ValidationError ({fields[:MAX_ERROR_CHARS]})"
+        problems = []
+        for problem in error.errors():
+            field = "unknown argument" if problem["type"] == "extra_forbidden" else str(problem["loc"][0] if problem["loc"] else "arguments")
+            problems.append(f"{field}: {problem['type']}")
+        return f"ValidationError ({'; '.join(problems)[:MAX_ERROR_CHARS]})"
     return type(error).__name__
 
 
