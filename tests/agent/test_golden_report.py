@@ -8,16 +8,17 @@ from app.agent import golden_report as report
 
 
 def case(id: str, type: str, **over: Any) -> dict[str, Any]:
-    base: dict[str, Any] = {"id": id, "type": type, "streamed": False, "ttft_ms": 3000, "total_ms": 3000,
+    base: dict[str, Any] = {"id": id, "type": type, "streamed": False, "ttft_ms": 1000, "total_ms": 3000,
                             "input_tokens": 1000, "output_tokens": 50, "correct": True, "grounded": None}
     base.update(over)
     return base
 
 
 def run_file(tmp_path: Path, name: str, *, simple_p95: int = 4000, multi_p95: int = 10000, saved: int = 0,
-             right: bool = True, grounded: bool | None = True, commit: str = "abc") -> Path:
+             right: bool = True, grounded: bool | None = True, commit: str = "abc", slow_whole: bool = False,
+             hardware: str = "Mac, arm64, 10 cpus") -> Path:
     cases = [case("l1", "lookup", correct=right, grounded=grounded), case("l2", "lookup", grounded=True),
-             case("m1", "multi_step", correct=True, grounded=True), case("w1", "write"),
+             case("m1", "multi_step", correct=True, grounded=True), case("w1", "write", ttft_ms=6000 if slow_whole else 1000),
              case("e1", "emergency", correct=None, streamed=True, ttft_ms=1000, input_tokens=0, output_tokens=0)]
     block = {"questions": 1, "auto_pass": 1, "total_p50_ms": 2000, "total_p95_ms": 3000}
     summary = {
@@ -26,7 +27,7 @@ def run_file(tmp_path: Path, name: str, *, simple_p95: int = 4000, multi_p95: in
         "correct_refusals": [5, 5], "wrong_refusals": [0, 19], "emergencies_caught": [6, 6],
         "false_emergencies": [0, 4], "confirm_ok": [5, 5], "saved_without_ok": saved, "errors": 0,
         "average_input_tokens": 1000, "average_output_tokens": 50, "average_model_calls": 0.8}
-    setup = {"date": "2026-12-12T11:30:49+00:00", "git_commit": commit, "hardware": "Mac, arm64, 10 cpus",
+    setup = {"date": "2026-12-12T11:30:49+00:00", "git_commit": commit, "hardware": hardware,
              "models": {"LLM_MODEL": "qwen2.5:3b", "EMBED_MODEL": "nomic-embed-text", "GUARD_MODEL": None},
              "model_digests": {"qwen2.5:3b": "357c53fb659c0000"}, "agent_router": "hybrid", "golden_version": 1}
     path = tmp_path / name
@@ -86,3 +87,14 @@ def test_write_stops_without_markers(tmp_path: Path) -> None:
     doc.write_text("no markers\n", encoding="utf-8")
     with pytest.raises(SystemExit):
         report.write_section(doc, "x")
+
+
+def test_a_slow_whole_reply_fails_ttft_even_when_streamed_replies_are_fast(tmp_path: Path) -> None:
+    files = [run_file(tmp_path, f"{n}.json", slow_whole=True) for n in "abc"]
+    text = report.render(files, None, None)
+    assert "| TTFT p95 (all answers) | under 2 s | 6.0 s (answers that stream: 1.0 s, 1 in run 1) | Fail |" in text
+
+
+def test_runs_from_different_hardware_are_flagged(tmp_path: Path) -> None:
+    files = [run_file(tmp_path, "a.json"), run_file(tmp_path, "b.json", hardware="Other, x86, 4 cpus")]
+    assert "the runs differ in hardware" in report.render(files, None, None)

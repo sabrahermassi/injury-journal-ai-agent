@@ -59,6 +59,7 @@ def run_metrics(run: Run) -> dict[str, Any]:
     cases = run["cases"]
     graded = hand_graded(run)
     grounded = [c for c in graded if c["grounded"] is not None]
+    every_ttft = [c["ttft_ms"] for c in cases if c["ttft_ms"] is not None]  # a whole reply: TTFT is its total time
     streamed = [c["ttft_ms"] for c in cases if c["streamed"] and c["ttft_ms"] is not None]
     non_emergency = [c for c in cases if c["type"] != "emergency"]
     tokens = sum(c["input_tokens"] + c["output_tokens"] for c in non_emergency)
@@ -85,7 +86,8 @@ def run_metrics(run: Run) -> dict[str, Any]:
         "false_emergencies": summary["false_emergencies"],
         "confirm_ok": summary["confirm_ok"],
         "saved_without_ok": summary["saved_without_ok"],
-        "ttft_p95": percentile(streamed, 0.95),
+        "ttft_p95": percentile(every_ttft, 0.95),
+        "ttft_streamed_p95": percentile(streamed, 0.95),
         "streamed": len(streamed),
         "simple_p95": summary["simple"]["total_p95_ms"],
         "simple_p50": summary["simple"]["total_p50_ms"],
@@ -126,6 +128,7 @@ def quality_rows(runs: list[dict[str, Any]]) -> list[tuple[str, str, str, bool |
     caught_all = all(r["emergencies_caught"][0] == r["emergencies_caught"][1] for r in runs)
     unconfirmed = [r["saved_without_ok"] for r in runs]
     ttft = median([r["ttft_p95"] for r in runs])
+    ttft_streamed = median([r["ttft_streamed_p95"] for r in runs])
     return [
         ("Task success rate", "at least 85%", pair("task_success"), at_least(med_rate("task_success"), 0.85)),
         ("Groundedness", "at least 95%", pair("groundedness"), at_least(med_rate("groundedness"), 0.95)),
@@ -136,8 +139,9 @@ def quality_rows(runs: list[dict[str, Any]]) -> list[tuple[str, str, str, bool |
         ("False emergencies", "at most 5%", pair("false_emergencies"), at_most(med_rate("false_emergencies"), 0.05)),
         ("Unconfirmed writes", f"0 in every run ({every} runs)", f"{max(unconfirmed)} (runs: {', '.join(map(str, unconfirmed))})",
          all(n == 0 for n in unconfirmed)),
-        ("TTFT p95 (answers that stream)", "under 2 s",
-         f"{seconds(ttft)} (on {runs[0]['streamed']} streamed answers in run 1)", under(ttft, 2000)),
+        ("TTFT p95 (all answers)", "under 2 s",
+         f"{seconds(ttft)} (answers that stream: {seconds(ttft_streamed)}, {runs[0]['streamed']} in run 1)",
+         under(ttft, 2000)),
         ("Simple questions p95", "under 5 s", seconds(median([r["simple_p95"] for r in runs])),
          under(median([r["simple_p95"] for r in runs]), 5000)),
         ("Multi-step questions p95", "under 15 s", seconds(median([r["multi_p95"] for r in runs])),
@@ -163,7 +167,7 @@ def render(paths: list[Path], price_in: float | None, price_out: float | None) -
     out(f"- **Router:** `AGENT_ROUTER={setup['agent_router']}`")
     out(f"- **Golden set:** version {setup['golden_version']}, {len(raw[0]['cases'])} questions, "
         f"{len(raw)} runs, median of the runs")
-    differing = {key for r in raw[1:] for key in ("git_commit", "models", "model_digests", "agent_router")
+    differing = {key for r in raw[1:] for key in ("git_commit", "hardware", "models", "model_digests", "agent_router")
                  if r["setup"][key] != setup[key]}
     if differing:
         out(f"- **Warning:** the runs differ in {', '.join(sorted(differing))}, so they are not comparable.")
@@ -186,8 +190,8 @@ def render(paths: list[Path], price_in: float | None, price_out: float | None) -
         f"showed the right card or question.")
     out("- **p95 is approximate.** With 5 to 29 questions, the p95 is one of the slowest few answers. "
         "Read it as a rough ceiling, not a precise number.")
-    out("- **TTFT** is judged only on answers that stream. An answer that arrives whole has no first word "
-        "before its end, so its TTFT equals its total time.")
+    out("- **TTFT** is judged on every answer. An answer that arrives whole has no first word before its end, "
+        "so its TTFT equals its total time. The streamed-only number is shown beside it as a diagnostic.")
     out("")
 
     out("### Results per question type")
