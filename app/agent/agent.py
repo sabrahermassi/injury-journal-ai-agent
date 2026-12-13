@@ -667,6 +667,14 @@ def error_result(name: str, error: Exception) -> str:
     return f"Error: the {name} tool failed: {message}"
 
 
+def error_summary(error: Exception) -> str:
+    """For the log: the error's class, and for bad arguments the field and the reason (never the value)."""
+    if isinstance(error, ValidationError):
+        fields = "; ".join(f"{'.'.join(str(part) for part in p['loc']) or 'arguments'}: {p['msg']}" for p in error.errors())
+        return f"ValidationError ({fields[:MAX_ERROR_CHARS]})"
+    return type(error).__name__
+
+
 def is_write(registry: ToolRegistry, name: str) -> bool:
     try:
         return registry.get(name).writes
@@ -819,7 +827,7 @@ def run_agent(
         except ToolTimeoutError:
             return f"The {name} tool timed out after {tool_timeout:g} seconds. No result.", "timed_out"
         except Exception as error:  # the model gets the error as the result; the loop goes on
-            logger.warning("tool %s returned an error to the model: %s", name, type(error).__name__)
+            logger.warning("tool %s returned an error to the model: %s", name, error_summary(error))
             return error_result(name, error), "error"
         earlier[key] = content
         return content, "ran"

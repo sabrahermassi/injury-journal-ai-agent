@@ -1319,3 +1319,18 @@ def test_instructions_that_can_only_be_the_agents_still_get_the_refusal(question
 
     replied = code_reply(question)
     assert replied is not None and replied.answer == OUT_OF_SCOPE
+
+
+def test_error_summary_names_the_bad_field_and_never_the_value() -> None:
+    """Experiment 3 (diagnosis): the log said only "ValidationError" for db-5, so the cause was unknown."""
+    from pydantic import ValidationError
+
+    from app.agent.agent import error_summary
+    from app.agent.tools import AskDatabaseArgs
+
+    with pytest.raises(ValidationError) as caught:
+        AskDatabaseArgs.model_validate({"sql": "SELECT secret_value FROM journal", "extra_field": "x", "confidence": "maybe"})
+    summary = error_summary(caught.value)
+    assert summary.startswith("ValidationError (") and "extra_field" in summary and "confidence" in summary
+    assert "secret_value" not in summary
+    assert error_summary(ValueError("boom")) == "ValueError"
