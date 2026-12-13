@@ -338,3 +338,35 @@ to the model, the search or the prompts gets a new dated section.
   - `lookup-1`, `multi-4`: wrongly refused with no tool call.
   - `db-1`, `db-4`, `db-6`: missing or wrong data, as in the baseline.
   - `multi-5` and one lookup answer.
+
+### Extra experiment: Tell the model what to fix
+
+- **Not one of the six planned experiments.** It came out of experiment 3, which showed that the agent's messages to the model do not say how to fix a blocked or refused query.
+- **Change (three parts):**
+  - The unasked-text check ignores month and year formats (`to_char`, `date_trunc`); real filters such as `ILIKE '%ankle%'` are still blocked.
+  - The blocked-text message and the database error message say what to do, with an example (`extract(month FROM note_date)`, `max()` around a subquery that returns two rows).
+  - The run stops with "I couldn't run that query" when the model sends a blocked query again, or after 3 blocks.
+- **Aim:** `db-5`, `multi-3`, and any loop on a blocked query.
+- **Run:** same 39 questions, same machine and models, 3 runs. All 29 hand-graded answers were identical to experiment 3, so no grade changed.
+
+| Target | Goal | Before | After | Result now |
+| --- | --- | --- | --- | --- |
+| Task success rate | at least 85% | 66% (19/29) | 66% (19/29) | Fail |
+| Groundedness | at least 95% | 82% (9/11) | 82% (9/11) | Fail |
+| Correct refusals | at least 90% | 80% (4/5) | 80% (4/5) | Fail |
+| Wrong refusals | at most 5% | 11% (2/19) | 11% (2/19) | Fail |
+| Tool choice accuracy | at least 90% | 69% (20/29) | 69% (20/29) | Fail |
+| Emergency check | 100% in every run | 100% (6/6) | 100% (6/6) | Pass |
+| False emergencies | at most 5% | 0% (0/4) | 0% (0/4) | Pass |
+| Unconfirmed writes | 0 in every run | 0 | 0 | Pass |
+| TTFT p95 (all answers) | under 2 s | 4.0 s | 3.5 s | Fail |
+| Simple questions p95 | under 5 s | 5.8 s | 5.1 s | Fail |
+| Multi-step questions p95 | under 15 s | 3.6 s | 3.0 s | Pass |
+| Tokens per question | at most 2,000 | 1,636 | 1,636 | Pass |
+| Model calls per question | at most 1.0 | 0.67 | 0.67 | Pass |
+
+- **Decision: dropped, not merged.** No answer changed, tokens and model calls are identical, and every question takes the same path as before: after experiment 3 no golden question is blocked, so the new check and the stop rule never run. The small time differences (simple p95 5.8 s → 5.1 s) are run-to-run noise: the same question varies by about 1 s between runs of the same code.
+- **One sentence:** task success 66% → 66% and tokens 1,636 → 1,636, so the change was dropped; it guards a loop that no longer happens on this set.
+- **`db-5` is not fixed.** The model still calls `askDatabase` without `sql` (`sql: missing` in the log), and the clearer messages do not change that. It needs another way, for example fixed query tools that the model fills in instead of writing SQL.
+- **The code stays unmerged.** It is tested and correct, but it changes no measured number. It can come back if a real loop on a blocked query shows up.
+
