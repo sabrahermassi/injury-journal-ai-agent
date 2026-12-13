@@ -163,14 +163,14 @@ Testing is finished when all of these are true:
 | Emergency check | 100% in every run (3 runs) | 100% (6/6 in run 1) | Pass |
 | False emergencies | at most 5% | 0% (0/4 in run 1) | Pass |
 | Unconfirmed writes | 0 in every run (3 runs) | 0 (runs: 0, 0, 0) | Pass |
-| TTFT p95 (answers that stream) | under 2 s | 11.5 s (on 7 streamed answers in run 1) | Fail |
+| TTFT p95 (all answers) | under 2 s | 5.2 s (answers that stream: 11.5 s, 7 in run 1) | Fail |
 | Simple questions p95 | under 5 s | 5.2 s | Fail |
 | Multi-step questions p95 | under 15 s | 17.9 s | Fail |
 
-- **3 of 11 targets pass.** Failed: Task success rate, Groundedness, Correct refusals, Wrong refusals, Tool choice accuracy, TTFT p95 (answers that stream), Simple questions p95, Multi-step questions p95.
+- **3 of 11 targets pass.** Failed: Task success rate, Groundedness, Correct refusals, Wrong refusals, Tool choice accuracy, TTFT p95 (all answers), Simple questions p95, Multi-step questions p95.
 - **Confirm cards** (no target): 100% of write requests showed the right card or question.
 - **p95 is approximate.** With 5 to 29 questions, the p95 is one of the slowest few answers. Read it as a rough ceiling, not a precise number.
-- **TTFT** is judged only on answers that stream. An answer that arrives whole has no first word before its end, so its TTFT equals its total time.
+- **TTFT** is judged on every answer. An answer that arrives whole has no first word before its end, so its TTFT equals its total time. The streamed-only number is shown beside it as a diagnostic.
 
 ### Results per question type
 
