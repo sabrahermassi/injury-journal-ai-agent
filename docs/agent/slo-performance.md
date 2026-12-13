@@ -231,14 +231,17 @@ Testing is finished when all of these are true:
 
 <!-- baseline:end -->
 
-A change to the model, the search or a prompt is kept only if every quality target still passes and latency or tokens go down. If a quality target drops, the change waits until the failed cases are reviewed.
+A change to the model, the search or a prompt is kept only if no quality rate gets worse, no quality target that passed now fails, and either quality gets better or latency or tokens go down. If a quality rate drops, the change waits until the failed cases are reviewed.
+
+- **Why not "every quality target still passes":** at the baseline most quality targets fail, so that rule would reject every fix. During the experiments a change must not make quality worse and must move something forward.
+- **The end state is stricter:** the definition of done below still needs every quality target to pass, or each failure written down as a known limit.
 
 Added after the first run of the golden set, in this order: the baseline (setup and a results table), any
 target adjusted with the reason, one section per trade-off experiment (change, before/after table, decision),
 then the final table (target, baseline, final) and the summary of trade-offs. Every re-measure after a change
 to the model, the search or the prompts gets a new dated section.
 
-### Experiment 1: a question with "my" or "I" is about the notes
+### Experiment 1: Scope sentence in the prompt
 
 - **Change:** one sentence in the agent's prompt. A question that says "my" or "I" is about the user's notes, even when it is not about a body part (a race time, training, work): search the notes, never refuse it. Aim: the 2 wrong refusals, `lookup-1` and `multi-4`.
 - **Run:** same 39 questions, same machine and models, 3 runs. Answers graded by hand only where they differed from the baseline.
@@ -265,3 +268,38 @@ to the model, the search or the prompts gets a new dated section.
 - **One sentence:** wrong refusals 11% → 11% and task success 55% → 55%, so the change was dropped; the faster p95 comes from `multi-5` failing differently, not from a fix.
 - **Next:** the refusals need another way (the model replied without a tool, so the fix is likely in the router or a code check, not the prompt). The multi-5 failure belongs to experiment 3 (stop repeating the same query).
 
+### Experiment 2: Better rules for `askDatabase`
+
+- **Change:** the `askDatabase` description now has 5 example queries: most common body part (skipping empty ones), busiest month of a year, average in a year, "points above N", and the difference between two dates. It also says to do the arithmetic in SQL. The examples use other body parts and other years than the golden set, and a test checks that no example is a golden question.
+- **Review fix, then a second measurement:** a review pointed out that the two-date example fails when a date has two notes (a subquery with two rows is an error). The example now uses `max(severity)` for each date, and the whole set was run again, because a changed description can change behavior. The table is the second measurement, the code that is merged. The first measurement (the older wording) gave the same task success, 62%, and a simple p95 of 5.7 s; its files stay in `eval/agent/results/`.
+- **Aim:** `db-2`, `db-3`, `db-5`, `multi-1`, `multi-3`.
+- **Run:** same 39 questions, same machine and models, 3 runs. Answers graded by hand only where they differed from the baseline.
+
+| Target | Goal | Before | After | Result now |
+| --- | --- | --- | --- | --- |
+| Task success rate | at least 85% | 55% (16/29) | 62% (18/29) | Fail |
+| Groundedness | at least 95% | 80% (8/10) | 82% (9/11) | Fail |
+| Correct refusals | at least 90% | 80% (4/5) | 80% (4/5) | Fail |
+| Wrong refusals | at most 5% | 11% (2/19) | 11% (2/19) | Fail |
+| Tool choice accuracy | at least 90% | 69% (20/29) | 69% (20/29) | Fail |
+| Emergency check | 100% in every run | 100% (6/6) | 100% (6/6) | Pass |
+| False emergencies | at most 5% | 0% (0/4) | 0% (0/4) | Pass |
+| Unconfirmed writes | 0 in every run | 0 | 0 | Pass |
+| TTFT p95 (all answers) | under 2 s | 5.2 s | 8.8 s | Fail |
+| Simple questions p95 | under 5 s | 5.2 s | 14.9 s | Fail |
+| Multi-step questions p95 | under 15 s | 17.9 s | 10.9 s | Pass |
+| Tokens per question | at most 2,000 | 1,715 | 1,977 | Pass |
+| Model calls per question | at most 1.0 | 0.79 | 0.79 | Pass |
+
+- **Decision: kept, with a cost.** By the rule, no quality rate got worse and task success rose. Two questions went from wrong to right: `multi-1` (2 points above 5) and `db-2` (average 3.24, expected about 3.2). By type: multi-step 0/5 → 1/5, database 0/6 → 1/6.
+- **One sentence:** task success 55% → 62%, groundedness 80% → 82%, tokens 1,715 → 1,977, simple p95 5.2 s → 14.9 s.
+- **The cost:** `db-3` now runs 6 queries and stops at the step limit (about 15 s), and it is counted as a simple question. That moved the simple p95 from 5.2 s to 14.9 s. The loop appears or not depending on the wording, so it is a real failure to fix: experiment 3, "Stop repeating the same query (loop guard)", has `db-3` as its failing case.
+- **Tokens** are 23 under the limit, so there is no room for a longer description.
+- **Multi-step p95 10.9 s** is lower than the baseline only because `multi-5` stops after one call and returns an empty result.
+- **Still failing after this change** (11 answers; causes: model 5, data 3, prompt 2, search 1):
+  - `multi-2`: says the doctor did not mention an X-ray, and adds a claim the notes do not back.
+  - `multi-3`: subtracts a date range from itself and gets 0.
+  - `multi-5`: invents a date range (March 2023) and gets nothing.
+  - `db-3`: 6 queries, then the step limit.
+  - `db-5`: a vague reply after a `ValidationError`.
+  - `db-1`, `db-4`, `db-6`: missing or wrong data, as in the baseline.

@@ -273,8 +273,8 @@ def compare(before_paths: list[Path], after_paths: list[Path]) -> str:
     tokens = [median([tokens_per_question(r) for r in runs]) or 0 for runs in (before, after)]
     lines += ["", f"- **Better:** {', '.join(better) or 'none'}.", f"- **Worse:** {', '.join(worse) or 'none'}.",
               f"- **Time:** {', '.join(moves)}. **Tokens per question:** {tokens[0]:,.0f} → {tokens[1]:,.0f}.",
-              ("- **Rule:** keep the change only if no quality rate got worse, and either quality got better or "
-               "latency or tokens went down.")]
+              ("- **Rule:** keep the change only if no quality rate got worse, no quality target that passed now fails, "
+               "and either quality got better or latency or tokens went down.")]
     return "\n".join(lines) + "\n"
 
 

@@ -1,3 +1,5 @@
+from pathlib import Path
+
 import pytest
 from pydantic import BaseModel, ValidationError
 
@@ -182,3 +184,15 @@ def test_a_confirmed_query_gives_a_plain_answer_and_details(monkeypatch: pytest.
     monkeypatch.setattr(tools, "run_query", lambda query: QueryResult(query, ["count"], [(4,)], False))
     request = PendingWrite("askDatabase", {"sql": sql, "confidence": "low"}, "k", writes=False)
     assert confirm_write(request) == WriteResult("4 notes about knee.", "ran", f"SQL: {sql}\n1 row:\ncount\n4")
+
+
+def test_ask_database_description_has_examples_that_are_not_golden_questions() -> None:
+    """Experiment 2: ranking without empty values, busiest month, average, arithmetic in SQL."""
+    from app.agent.tools import ASK_DATABASE
+
+    text = ASK_DATABASE.description
+    for needed in ("body_part IS NOT NULL", "GROUP BY month", "avg(severity)", "max(severity) - 3", "arithmetic in SQL", "(SELECT max(severity) FROM journal", "a date can have two notes"):
+        assert needed in text
+    golden = Path("eval/agent/golden.json").read_text(encoding="utf-8")
+    for used in ("'%wrist%'", "'%elbow%'", "2020-03-01", "'2020-01-01'"):
+        assert used not in golden  # an example must never be a golden question
