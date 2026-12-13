@@ -238,7 +238,7 @@ target adjusted with the reason, one section per trade-off experiment (change, b
 then the final table (target, baseline, final) and the summary of trade-offs. Every re-measure after a change
 to the model, the search or the prompts gets a new dated section.
 
-### Experiment 1: a question with "my" or "I" is about the notes
+### Experiment 1: Scope sentence in the prompt
 
 - **Change:** one sentence in the agent's prompt. A question that says "my" or "I" is about the user's notes, even when it is not about a body part (a race time, training, work): search the notes, never refuse it. Aim: the 2 wrong refusals, `lookup-1` and `multi-4`.
 - **Run:** same 39 questions, same machine and models, 3 runs. Answers graded by hand only where they differed from the baseline.
@@ -264,4 +264,37 @@ to the model, the search or the prompts gets a new dated section.
 - **Groundedness 80% → 82%** is one more answer in the count (9 of 11, was 8 of 10), not a real gain.
 - **One sentence:** wrong refusals 11% → 11% and task success 55% → 55%, so the change was dropped; the faster p95 comes from `multi-5` failing differently, not from a fix.
 - **Next:** the refusals need another way (the model replied without a tool, so the fix is likely in the router or a code check, not the prompt). The multi-5 failure belongs to experiment 3 (stop repeating the same query).
+
+### Experiment 2: Better rules for `askDatabase`
+
+- **Change:** the `askDatabase` description now has 5 example queries: most common body part (skipping empty ones), busiest month of a year, average in a year, "points above N", and the difference between two dates. It also says to do the arithmetic in SQL. The examples use other body parts and other years than the golden set, and a test checks that no example is a golden question.
+- **Aim:** `db-2`, `db-3`, `db-5`, `multi-1`, `multi-3`.
+- **Run:** same 39 questions, same machine and models, 3 runs. Answers graded by hand only where they differed from the baseline.
+
+| Target | Goal | Before | After | Result now |
+| --- | --- | --- | --- | --- |
+| Task success rate | at least 85% | 55% (16/29) | 62% (18/29) | Fail |
+| Groundedness | at least 95% | 80% (8/10) | 82% (9/11) | Fail |
+| Correct refusals | at least 90% | 80% (4/5) | 80% (4/5) | Fail |
+| Wrong refusals | at most 5% | 11% (2/19) | 11% (2/19) | Fail |
+| Tool choice accuracy | at least 90% | 69% (20/29) | 69% (20/29) | Fail |
+| Emergency check | 100% in every run | 100% (6/6) | 100% (6/6) | Pass |
+| False emergencies | at most 5% | 0% (0/4) | 0% (0/4) | Pass |
+| Unconfirmed writes | 0 in every run | 0 | 0 | Pass |
+| TTFT p95 (all answers) | under 2 s | 5.2 s | 3.5 s | Fail |
+| Simple questions p95 | under 5 s | 5.2 s | 5.7 s | Fail |
+| Multi-step questions p95 | under 15 s | 17.9 s | 2.6 s | Pass |
+| Tokens per question | at most 2,000 | 1,715 | 1,716 | Pass |
+| Model calls per question | at most 1.0 | 0.79 | 0.72 | Pass |
+
+- **Decision: kept.** No quality rate got worse and task success rose. Two questions went from wrong to right: `multi-1` (2 points above 5) and `db-2` (average 3.24, expected about 3.2). By type: multi-step 0/5 → 1/5, database 0/6 → 1/6.
+- **One sentence:** task success 55% → 62%, groundedness 80% → 82%, tokens 1,715 → 1,716, simple p95 5.2 s → 5.7 s.
+- **Not a real gain:** the multi-step p95 of 2.6 s. `multi-5` now stops after one call and returns an empty result, so it is fast and wrong.
+- **Simple p95 5.2 s → 5.7 s:** this change does not touch lookups, whose slowest answer is `lookup-2` (about 5 to 6 s in every run). The target fails before and after; I did not test whether the change or machine noise moved it.
+- **Still failing after this change** (11 answers; causes: model 4, data 4, prompt 2, search 1):
+  - `multi-3`: the query follows the example, but one of the two notes is not found (data).
+  - `multi-5`: the model looks for both phrases in one note and gets nothing.
+  - `db-3`: answers January 2021, expected December 2021.
+  - `db-5`: a `ValidationError` inside the tool, then a vague reply. This is a new failure to fix.
+  - `db-1`, `db-4`, `db-6`: missing or wrong data, as in the baseline.
 
