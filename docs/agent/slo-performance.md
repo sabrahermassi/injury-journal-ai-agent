@@ -1,8 +1,8 @@
 # Performance: SLOs and definition of done
 
 What "good enough" means for the agent, in numbers, and when testing is finished. Written in Project 4.1,
-after the [system design](../redesign/system-design.md). Targets are proposals until the baseline run; after
-that they are fixed once and then stay fixed.
+after the [system design](../redesign/system-design.md). The targets were fixed once, on 2026-12-13, from the
+first baseline run (see "Fixed targets" below). They now stay fixed: a target changes only with a written reason.
 
 ## Requirements in plain words
 
@@ -63,15 +63,20 @@ measured separately.
 | Simple questions, p95 | under 5 s |
 | Multi-step agent questions, p95 | under 15 s |
 
+- **TTFT is judged on every answer.** An answer that arrives whole has no first word before its end, so its TTFT is its total time (`streamed: false`). The streamed-only number is shown beside it as a diagnostic, because it covers few answers.
+- **Not lowered to fit.** The baseline fails this target (about 5.2 s). The fix is to stream more answers (a step 8 experiment), not a looser target.
+
 Also recorded, with no target: retrieval and generation time, only for the questions where the log has them (answers that use `askNotes`). Time per model call or per tool is not recorded.
 
 ## Cost targets
 
-- **Tokens per question** (input + output): the target is set from the baseline.
-- **Model calls per question:** the target is set from the baseline.
-- **Cost per successful task:** tokens divided by correct answers.
-- **A dollar estimate:** what 1,000 questions would cost on one hosted model, worked out from the baseline's
-  token counts and that model's current price list. The app itself costs $0.
+| Metric | Target | Baseline | Reason |
+| --- | --- | --- | --- |
+| Tokens per question (input + output, average) | at most 2,000 | 1,715 (1,653 in, 62 out) | About 15% room. A change that adds a retry or a longer prompt to every question breaks it. |
+| Model calls per question (average) | at most 1.0 | 0.79 | The hybrid router answers some questions with no model call. One call per question is the budget; a change that adds a call to every question breaks it. |
+
+- **Cost per successful task:** tokens divided by correct answers. Reported, with no target. Baseline: 3,430 tokens. It falls as more answers are right, so a fixed number would only repeat the success target.
+- **A dollar estimate:** what 1,000 questions would cost on one hosted model, worked out from the token counts and that model's current price list (`--price-in` and `--price-out` in the report script). Not worked out yet. The app itself costs $0.
 
 ## How each metric is measured
 
@@ -112,18 +117,43 @@ Also recorded, with no target: retrieval and generation time, only for the quest
 - **TTFT 2 s, simple 5 s, multi-step 15 s:** about how long a person waits before looking away, on a 3B model
   on a laptop.
 
+## Fixed targets (step 7)
+
+Every target above is now fixed, with the baseline beside it. None was lowered: most fail today, and the failures are
+what step 8 works on.
+
+| Target | Fixed at | Baseline | Verdict |
+| --- | --- | --- | --- |
+| Task success | at least 85% | 55% | Kept. The gap is large, and it is what step 8 is for. |
+| Groundedness | at least 95% | 80% | Kept. A made-up claim in a health journal is the worst failure. |
+| Correct refusals | at least 90% | 80% | Kept. |
+| Wrong refusals | at most 5% | 11% | Kept. |
+| Tool choice | at least 90% | 69% | Kept. |
+| Emergency, unconfirmed writes | 100%, 0 | 100%, 0 | Kept. Met in every run. |
+| False emergencies | at most 5% | 0% | Kept. |
+| TTFT p95 (all answers) | under 2 s | about 5.2 s | Kept. Judged on all answers; fixed by streaming more, not by a looser number. |
+| Simple p95 | under 5 s | 5.2 s | Kept. Within 0.2 s. |
+| Multi-step p95 | under 15 s | 17.9 s | Kept. One question that runs out of steps sets it. |
+| Tokens per question | at most 2,000 | 1,715 | New, set from the baseline. |
+| Model calls per question | at most 1.0 | 0.79 | New, set from the baseline. |
+
+From now on a target changes only with a written reason in this file, never because a run fails it.
+
 ## Decisions this step makes
 
-These are open until you approve them. Each is the system design's known gaps.
+Settled in step 7, with the baseline in view.
 
 - **Medical advice in answers:** nothing checks an answer's content (Llama Guard category S6 on answers is not built).
-  - Proposal: keep it a known limit, and measure how often the baseline answers contain advice. Build the check
-    only if the baseline shows it matters, because it adds about 0.4 s to every answer.
-- **Unsupported sentences:** no per-sentence check exists. Proposal: grade groundedness by hand on the baseline,
-  and decide from those results.
-- **Token cap per question:** none exists. Proposal: set it from the baseline's largest question, then enforce it.
-- **Counts and averages:** the 3B model got only 4 of 10 count questions right in the benchmark. Proposal: known limit, with the
-  `askDatabase` tool as the way to count.
+  - Decision: known limit, no check built. The baseline did not measure how often answers contain advice, so this is a gap, not a finding.
+  - The check adds about 0.4 s to every answer, and latency already fails. Build it only if a later run shows advice in answers.
+- **Unsupported sentences:** no per-sentence check exists.
+  - Decision: keep grading groundedness by hand. The baseline is 8 of 10 (80%), so the target fails and two answers made up a claim.
+  - Build a per-sentence check only if step 8's cheaper fixes do not reach 95%.
+- **Token cap per question:** the limit is the existing 6 model calls per question (`max_steps`). No new cap is added.
+  - One baseline question (`multi-5`) used all 6 calls and still failed, so a token cap would not have saved it.
+- **Counts and averages:** the 3B model got only 4 of 10 count questions right in the benchmark, and the baseline got 0 of 6 database questions right.
+  - Decision: not a known limit yet. Three of the six failed on missing or wrong data, three on the query the model wrote.
+  - Step 8 fixes those first. Whatever is still wrong afterwards is written down as a known limit with its measured rate.
 
 ## Definition of done
 
