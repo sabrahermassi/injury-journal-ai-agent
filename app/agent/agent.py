@@ -667,6 +667,18 @@ def error_result(name: str, error: Exception) -> str:
     return f"Error: the {name} tool failed: {message}"
 
 
+def error_summary(error: Exception) -> str:
+    """For the log: the error's class, and for bad arguments the top-level field and the kind of problem.
+    Never a value, and never a key the model made up: an unknown argument is logged as a fixed label."""
+    if isinstance(error, ValidationError):
+        problems = []
+        for problem in error.errors():
+            field = "unknown argument" if problem["type"] == "extra_forbidden" else str(problem["loc"][0] if problem["loc"] else "arguments")
+            problems.append(f"{field}: {problem['type']}")
+        return f"ValidationError ({'; '.join(problems)[:MAX_ERROR_CHARS]})"
+    return type(error).__name__
+
+
 def is_write(registry: ToolRegistry, name: str) -> bool:
     try:
         return registry.get(name).writes
@@ -819,7 +831,7 @@ def run_agent(
         except ToolTimeoutError:
             return f"The {name} tool timed out after {tool_timeout:g} seconds. No result.", "timed_out"
         except Exception as error:  # the model gets the error as the result; the loop goes on
-            logger.warning("tool %s returned an error to the model: %s", name, type(error).__name__)
+            logger.warning("tool %s returned an error to the model: %s", name, error_summary(error))
             return error_result(name, error), "error"
         earlier[key] = content
         return content, "ran"

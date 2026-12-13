@@ -191,8 +191,21 @@ def test_ask_database_description_has_examples_that_are_not_golden_questions() -
     from app.agent.tools import ASK_DATABASE
 
     text = ASK_DATABASE.description
-    for needed in ("body_part IS NOT NULL", "GROUP BY month", "avg(severity)", "max(severity) - 3", "arithmetic in SQL", "(SELECT max(severity) FROM journal", "a date can have two notes"):
+    needed_in_text = ("body_part IS NOT NULL", "extract(month FROM note_date)", "avg(severity)", "max(severity) - 3",
+                      "arithmetic in SQL", "(SELECT max(severity) FROM journal", "a date can have two notes")
+    for needed in needed_in_text:
         assert needed in text
     golden = Path("eval/agent/golden.json").read_text(encoding="utf-8")
     for used in ("'%wrist%'", "'%elbow%'", "2020-03-01", "'2020-01-01'"):
         assert used not in golden  # an example must never be a golden question
+
+
+def test_the_month_example_is_not_blocked_by_the_unasked_filter_check() -> None:
+    """Experiment 3: the model copied the example, and the check refused 'YYYY-MM' six times in a row."""
+    from app.agent.agent import unasked_filters
+    from app.agent.tools import ASK_DATABASE
+
+    start = ASK_DATABASE.description.index("Busiest month of a year: ") + len("Busiest month of a year: ")
+    example = ASK_DATABASE.description[start:ASK_DATABASE.description.index(" LIMIT 1.", start) + len(" LIMIT 1")]
+    assert example.startswith("SELECT extract(month FROM note_date)")
+    assert unasked_filters(example, "In which month of 2020 did I write the most notes?") == []
