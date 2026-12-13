@@ -75,14 +75,23 @@ Also recorded, with no target: retrieval and generation time, only for the quest
 
 ## How each metric is measured
 
+| What | Measured by | In each run's file |
+| --- | --- | --- |
+| Quality, exact parts | The script | Tool choice, refusals, emergency level, confirm card, unconfirmed writes, keyword match |
+| Quality, answer correctness and groundedness | You, by hand | Empty `correct`, `grounded` and `cause` fields for you to fill |
+| Latency | The script | Time to first word (TTFT) and total time, p50 and p95, overall and per type |
+| Cost | The script, from the query log | Input tokens, output tokens and model calls per question |
+
 - **One script runs the golden set** (`python -m app.agent.golden_run`) and writes one results file in `eval/agent/results/`. It uses the same function as the web page, so the emergency check, memory and streaming are all included.
 - **Total time and tokens** come from the run's query log trace (`total_ms`, `input_tokens`, `output_tokens`), the numbers the endpoint writes to the `query_log` table. The script also saves each run as a `query_log` row (feature `eval`, with the run id and case id). `retrieval_ms` and `generation_ms` are set only when the answer goes through `askNotes`, so they are not used for targets.
 - **Warm-up:** one throwaway question runs first, so loading the search models (about 8 s) is not counted in the first real question.
 - **Database questions** stop at a card with the SQL and wait for the user's Run. The script presses Run (a read changes nothing) and grades the result. It never confirms a write.
 - **TTFT** is not in the log. The script times the first text event of the stream instead, so no schema change is needed.
+  An answer that arrives whole (a code reply, a direct route, a crisis message) has no stream: its TTFT is its total time, and the file marks it `streamed: false`.
 - **Grading:**
-  - Exact checks where possible: tool name, refusal flag, emergency flag, confirm flag.
-  - Manual grading for answer correctness and for groundedness. No model grades the answers.
+  - Exact checks where possible: tool name (in order), refusal flag, emergency flag, confirm flag, a write saved before the user's OK, and a keyword check.
+  - The keyword check looks for each expected word group in the answer (one word per group is enough) and for none of the forbidden words. It is a first look: a keyword hit does not prove the answer is right, so answers are then graded by hand.
+  - Manual grading for answer correctness and for groundedness: you fill `correct` and `grounded` in the results file, and one `cause` for each failed case. No model grades the answers.
 - **Runs:** 3 runs, and the median of each metric is kept, because the model's answers vary between runs.
   The two zero-tolerance targets (emergency 100%, unconfirmed writes 0) are not medians: every run must pass them. One miss in any run is a fail.
 - **Per type:** every metric is reported overall and for each question type, so a weak type can't hide behind an easy one. With 5 to 8 questions per type the numbers are rough, and the results say so.
