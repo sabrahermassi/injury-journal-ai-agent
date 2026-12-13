@@ -191,7 +191,7 @@ def test_ask_database_description_has_examples_that_are_not_golden_questions() -
     from app.agent.tools import ASK_DATABASE
 
     text = ASK_DATABASE.description
-    for needed in ("body_part IS NOT NULL", "GROUP BY month", "avg(severity)", "max(severity) - 3", "arithmetic in SQL"):
+    for needed in ("body_part IS NOT NULL", "GROUP BY month", "avg(severity)", "max(severity) - 3", "arithmetic in SQL", "(SELECT max(severity) FROM journal", "a date can have two notes"):
         assert needed in text
     golden = Path("eval/agent/golden.json").read_text(encoding="utf-8")
     for used in ("'%wrist%'", "'%elbow%'", "2020-03-01", "'2020-01-01'"):

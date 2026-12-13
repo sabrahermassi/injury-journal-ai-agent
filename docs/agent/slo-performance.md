@@ -231,7 +231,10 @@ Testing is finished when all of these are true:
 
 <!-- baseline:end -->
 
-A change to the model, the search or a prompt is kept only if every quality target still passes and latency or tokens go down. If a quality target drops, the change waits until the failed cases are reviewed.
+A change to the model, the search or a prompt is kept only if no quality rate gets worse, no quality target that passed now fails, and either quality gets better or latency or tokens go down. If a quality rate drops, the change waits until the failed cases are reviewed.
+
+- **Why not "every quality target still passes":** at the baseline most quality targets fail, so that rule would reject every fix. During the experiments a change must not make quality worse and must move something forward.
+- **The end state is stricter:** the definition of done below still needs every quality target to pass, or each failure written down as a known limit.
 
 Added after the first run of the golden set, in this order: the baseline (setup and a results table), any
 target adjusted with the reason, one section per trade-off experiment (change, before/after table, decision),

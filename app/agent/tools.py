@@ -422,9 +422,10 @@ ASK_DATABASE = Tool(
         "AND note_date >= '2020-01-01' AND note_date < '2021-01-01'. "
         "How many points above 3 is the worst wrist note: SELECT max(severity) - 3 FROM journal "
         "WHERE body_part ILIKE '%wrist%'. "
-        "How many points did the elbow drop between two dates: SELECT (SELECT severity FROM journal "
-        "WHERE body_part ILIKE '%elbow%' AND note_date = '2020-03-01') - (SELECT severity FROM journal "
+        "How many points did the elbow drop between two dates: SELECT (SELECT max(severity) FROM journal "
+        "WHERE body_part ILIKE '%elbow%' AND note_date = '2020-03-01') - (SELECT max(severity) FROM journal "
         "WHERE body_part ILIKE '%elbow%' AND note_date = '2020-04-01'). "
+        "Use max() for each date: a date can have two notes, and a plain subquery with two rows is an error. "
         "Do the arithmetic in SQL, and answer with the number. "
         "Returns the SQL and the rows. Not for searching notes by topic: use searchNotes or askNotes."
     ),
