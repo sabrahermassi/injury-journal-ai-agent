@@ -416,7 +416,9 @@ ASK_DATABASE = Tool(
         # than the golden set, so the test questions are never the examples.
         "Examples. Most common body part: SELECT body_part, count(*) FROM journal WHERE body_part IS NOT NULL "
         "GROUP BY body_part ORDER BY count(*) DESC LIMIT 1. "
-        "Busiest month of a year: SELECT to_char(note_date, 'YYYY-MM') AS month, count(*) FROM journal "
+        # No text value like 'YYYY-MM' here: the agent refuses a query with a text value the question does not
+        # mention, and the model copied that example 6 times in the golden run (db-3).
+        "Busiest month of a year: SELECT extract(month FROM note_date) AS month, count(*) FROM journal "
         "WHERE note_date >= '2020-01-01' AND note_date < '2021-01-01' GROUP BY month ORDER BY count(*) DESC LIMIT 1. "
         "Average in a year: SELECT avg(severity) FROM journal WHERE severity IS NOT NULL "
         "AND note_date >= '2020-01-01' AND note_date < '2021-01-01'. "
