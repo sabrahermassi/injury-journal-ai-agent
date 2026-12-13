@@ -411,6 +411,21 @@ ASK_DATABASE = Tool(
         # fix list #17: "What did I write in March 2026?" became a count with an ankle filter
         "To list the notes of a month or dates (searchNotes has no date filter): SELECT note_date, body_part, "
         "severity, text FROM journal WHERE note_date >= '2026-03-01' AND note_date < '2026-04-01' ORDER BY note_date. "
+        # Experiment 2: the baseline's database questions failed on rankings (the empty body part came first),
+        # on "most notes in a month", on averages, and on arithmetic. Examples use other body parts and years
+        # than the golden set, so the test questions are never the examples.
+        "Examples. Most common body part: SELECT body_part, count(*) FROM journal WHERE body_part IS NOT NULL "
+        "GROUP BY body_part ORDER BY count(*) DESC LIMIT 1. "
+        "Busiest month of a year: SELECT to_char(note_date, 'YYYY-MM') AS month, count(*) FROM journal "
+        "WHERE note_date >= '2020-01-01' AND note_date < '2021-01-01' GROUP BY month ORDER BY count(*) DESC LIMIT 1. "
+        "Average in a year: SELECT avg(severity) FROM journal WHERE severity IS NOT NULL "
+        "AND note_date >= '2020-01-01' AND note_date < '2021-01-01'. "
+        "How many points above 3 is the worst wrist note: SELECT max(severity) - 3 FROM journal "
+        "WHERE body_part ILIKE '%wrist%'. "
+        "How many points did the elbow drop between two dates: SELECT (SELECT severity FROM journal "
+        "WHERE body_part ILIKE '%elbow%' AND note_date = '2020-03-01') - (SELECT severity FROM journal "
+        "WHERE body_part ILIKE '%elbow%' AND note_date = '2020-04-01'). "
+        "Do the arithmetic in SQL, and answer with the number. "
         "Returns the SQL and the rows. Not for searching notes by topic: use searchNotes or askNotes."
     ),
     args_model=AskDatabaseArgs,
