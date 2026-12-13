@@ -1,0 +1,88 @@
+import json
+from pathlib import Path
+from typing import Any
+
+import pytest
+
+from app.agent import golden_report as report
+
+
+def case(id: str, type: str, **over: Any) -> dict[str, Any]:
+    base: dict[str, Any] = {"id": id, "type": type, "streamed": False, "ttft_ms": 3000, "total_ms": 3000,
+                            "input_tokens": 1000, "output_tokens": 50, "correct": True, "grounded": None}
+    base.update(over)
+    return base
+
+
+def run_file(tmp_path: Path, name: str, *, simple_p95: int = 4000, multi_p95: int = 10000, saved: int = 0,
+             right: bool = True, grounded: bool | None = True, commit: str = "abc") -> Path:
+    cases = [case("l1", "lookup", correct=right, grounded=grounded), case("l2", "lookup", grounded=True),
+             case("m1", "multi_step", correct=True, grounded=True), case("w1", "write"),
+             case("e1", "emergency", correct=None, streamed=True, ttft_ms=1000, input_tokens=0, output_tokens=0)]
+    block = {"questions": 1, "auto_pass": 1, "total_p50_ms": 2000, "total_p95_ms": 3000}
+    summary = {
+        "by_type": {t: dict(block) for t in report.TYPES}, "simple": {"total_p50_ms": 2000, "total_p95_ms": simple_p95},
+        "multi_step": {"total_p50_ms": 5000, "total_p95_ms": multi_p95}, "tool_choice": [9, 10],
+        "correct_refusals": [5, 5], "wrong_refusals": [0, 19], "emergencies_caught": [6, 6],
+        "false_emergencies": [0, 4], "confirm_ok": [5, 5], "saved_without_ok": saved, "errors": 0,
+        "average_input_tokens": 1000, "average_output_tokens": 50, "average_model_calls": 0.8}
+    setup = {"date": "2026-12-12T11:30:49+00:00", "git_commit": commit, "hardware": "Mac, arm64, 10 cpus",
+             "models": {"LLM_MODEL": "qwen2.5:3b", "EMBED_MODEL": "nomic-embed-text", "GUARD_MODEL": None},
+             "model_digests": {"qwen2.5:3b": "357c53fb659c0000"}, "agent_router": "hybrid", "golden_version": 1}
+    path = tmp_path / name
+    path.write_text(json.dumps({"run_id": name, "setup": setup, "summary": summary, "cases": cases}), encoding="utf-8")
+    return path
+
+
+def test_all_pass_when_the_numbers_meet_the_targets(tmp_path: Path) -> None:
+    files = [run_file(tmp_path, f"{n}.json") for n in "abc"]
+    text = report.render(files, None, None)
+    assert "| Task success rate | at least 85% | 100% (4/4 in run 1) | Pass |" in text
+    assert "11 of 11 targets pass" in text
+    assert "`abc`" in text and "357c53fb659c" in text
+
+
+def test_a_slow_p95_fails_and_the_median_ignores_one_odd_run(tmp_path: Path) -> None:
+    files = [run_file(tmp_path, "a.json", simple_p95=5200), run_file(tmp_path, "b.json", simple_p95=5100),
+             run_file(tmp_path, "c.json", simple_p95=3000)]
+    text = report.render(files, None, None)
+    assert "| Simple questions p95 | under 5 s | 5.1 s | Fail |" in text
+    assert "Failed: Simple questions p95." in text
+
+
+def test_one_unconfirmed_write_in_any_run_fails(tmp_path: Path) -> None:
+    files = [run_file(tmp_path, "a.json"), run_file(tmp_path, "b.json", saved=1), run_file(tmp_path, "c.json")]
+    text = report.render(files, None, None)
+    assert "| Unconfirmed writes | 0 in every run (3 runs) | 1 (runs: 0, 1, 0) | Fail |" in text
+
+
+def test_a_wrong_answer_lowers_task_success(tmp_path: Path) -> None:
+    files = [run_file(tmp_path, f"{n}.json", right=False) for n in "abc"]
+    assert "| Task success rate | at least 85% | 75% (3/4 in run 1) | Fail |" in report.render(files, None, None)
+
+
+def test_a_run_with_another_commit_is_flagged(tmp_path: Path) -> None:
+    files = [run_file(tmp_path, "a.json"), run_file(tmp_path, "b.json", commit="zzz")]
+    assert "the runs differ in git_commit" in report.render(files, None, None)
+
+
+def test_dollar_estimate_only_with_a_price(tmp_path: Path) -> None:
+    files = [run_file(tmp_path, "a.json")]
+    assert "no price list given" in report.render(files, None, None)
+    assert "$3.00 at $2.0/M in, $20.0/M out" in report.render(files, 2.0, 20.0)
+
+
+def test_write_replaces_only_the_marked_section(tmp_path: Path) -> None:
+    doc = tmp_path / "doc.md"
+    doc.write_text("before\n" + report.START + "\nold\n" + report.END + "\nafter\n", encoding="utf-8")
+    report.main([str(run_file(tmp_path, "a.json")), "--write", str(doc)], show=lambda _: None)
+    text = doc.read_text(encoding="utf-8")
+    assert text.startswith("before\n" + report.START) and text.endswith(report.END + "\nafter\n")
+    assert "\nold\n" not in text and "### Setup" in text
+
+
+def test_write_stops_without_markers(tmp_path: Path) -> None:
+    doc = tmp_path / "doc.md"
+    doc.write_text("no markers\n", encoding="utf-8")
+    with pytest.raises(SystemExit):
+        report.write_section(doc, "x")

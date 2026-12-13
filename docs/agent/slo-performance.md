@@ -139,6 +139,12 @@ Testing is finished when all of these are true:
 
 ## Baseline and results
 
+<!-- baseline:start -->
+
+Not run yet.
+
+<!-- baseline:end -->
+
 A change to the model, the search or a prompt is kept only if every quality target still passes and latency or tokens go down. If a quality target drops, the change waits until the failed cases are reviewed.
 
 Added after the first run of the golden set, in this order: the baseline (setup and a results table), any

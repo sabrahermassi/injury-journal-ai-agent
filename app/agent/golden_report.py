@@ -1,0 +1,257 @@
+"""Project 4.1, SLO step 6: turn the golden run files into the baseline section of docs/agent/slo-performance.md.
+
+Reads 3 (or more) results files that were graded by hand (golden_grade), takes the median of each metric,
+compares it with every target, and prints markdown: the setup, a results table with pass or fail, and a table per
+question type. No model runs, and nothing is read except the files you name.
+
+    uv run python -m app.agent.golden_report FILE1 FILE2 FILE3
+    uv run python -m app.agent.golden_report FILE1 FILE2 FILE3 --write docs/agent/slo-performance.md
+
+--write replaces the text between the two baseline markers in that file. Optional: --price-in and --price-out
+(dollars per million tokens of one hosted model) add a dollar estimate for 1,000 questions.
+"""
+
+import argparse
+import json
+import statistics
+from collections.abc import Callable
+from pathlib import Path
+from typing import Any
+
+from app.agent.golden_run import percentile
+
+START = "<!-- baseline:start -->"
+END = "<!-- baseline:end -->"
+TYPES = ("lookup", "multi_step", "not_in_notes", "database", "write", "emergency")
+
+Run = dict[str, Any]
+
+
+def load_run(path: Path) -> Run:
+    run: Run = json.loads(path.read_text(encoding="utf-8"))
+    return run
+
+
+def rate(pair: list[int]) -> float | None:
+    return pair[0] / pair[1] if pair and pair[1] else None
+
+
+def pct(value: float | None) -> str:
+    return "n/a" if value is None else f"{value * 100:.0f}%"
+
+
+def seconds(ms: float | None) -> str:
+    return "n/a" if ms is None else f"{ms / 1000:.1f} s"
+
+
+def median(values: list[float | None]) -> float | None:
+    found = [v for v in values if v is not None]
+    return statistics.median(found) if found else None
+
+
+def hand_graded(run: Run) -> list[dict[str, Any]]:
+    return [c for c in run["cases"] if c["type"] != "emergency" and c["correct"] is not None]
+
+
+def run_metrics(run: Run) -> dict[str, Any]:
+    """Every number the targets need, from one results file."""
+    summary = run["summary"]
+    cases = run["cases"]
+    graded = hand_graded(run)
+    grounded = [c for c in graded if c["grounded"] is not None]
+    streamed = [c["ttft_ms"] for c in cases if c["streamed"] and c["ttft_ms"] is not None]
+    non_emergency = [c for c in cases if c["type"] != "emergency"]
+    tokens = sum(c["input_tokens"] + c["output_tokens"] for c in non_emergency)
+    right = sum(bool(c["correct"]) for c in graded)
+    by_type = {}
+    for kind in TYPES:
+        group = [c for c in cases if c["type"] == kind]
+        by_type[kind] = {
+            "questions": len(group),
+            "right": [sum(bool(c["correct"]) for c in group if c["correct"] is not None),
+                      sum(c["correct"] is not None for c in group)],
+            "auto": summary["by_type"].get(kind, {}).get("auto_pass"),
+            "p50": summary["by_type"].get(kind, {}).get("total_p50_ms"),
+            "p95": summary["by_type"].get(kind, {}).get("total_p95_ms"),
+        }
+    return {
+        "task_success": [sum(bool(c["correct"]) for c in graded), len(graded)],
+        "not_graded": len(non_emergency) - len(graded),
+        "groundedness": [sum(bool(c["grounded"]) for c in grounded), len(grounded)],
+        "tool_choice": summary["tool_choice"],
+        "correct_refusals": summary["correct_refusals"],
+        "wrong_refusals": summary["wrong_refusals"],
+        "emergencies_caught": summary["emergencies_caught"],
+        "false_emergencies": summary["false_emergencies"],
+        "confirm_ok": summary["confirm_ok"],
+        "saved_without_ok": summary["saved_without_ok"],
+        "ttft_p95": percentile(streamed, 0.95),
+        "streamed": len(streamed),
+        "simple_p95": summary["simple"]["total_p95_ms"],
+        "simple_p50": summary["simple"]["total_p50_ms"],
+        "multi_p95": summary["multi_step"]["total_p95_ms"],
+        "multi_p50": summary["multi_step"]["total_p50_ms"],
+        "input_tokens": summary["average_input_tokens"],
+        "output_tokens": summary["average_output_tokens"],
+        "model_calls": summary["average_model_calls"],
+        "tokens_per_success": tokens / right if right else None,
+        "by_type": by_type,
+        "errors": summary["errors"],
+    }
+
+
+def verdict(ok: bool | None) -> str:
+    return "not measured" if ok is None else ("Pass" if ok else "Fail")
+
+
+def quality_rows(runs: list[dict[str, Any]]) -> list[tuple[str, str, str, bool | None]]:
+    """(metric, target text, measured text, pass) for every target."""
+    def med_rate(key: str) -> float | None:
+        return median([rate(r[key]) for r in runs])
+
+    def pair(key: str) -> str:
+        first = runs[0][key]
+        return f"{pct(med_rate(key))} ({first[0]}/{first[1]} in run 1)"
+
+    def at_least(value: float | None, goal: float) -> bool | None:
+        return None if value is None else value >= goal
+
+    def at_most(value: float | None, goal: float) -> bool | None:
+        return None if value is None else value <= goal
+
+    def under(value: float | None, goal_ms: float) -> bool | None:
+        return None if value is None else value < goal_ms
+
+    every = len(runs)
+    caught_all = all(r["emergencies_caught"][0] == r["emergencies_caught"][1] for r in runs)
+    unconfirmed = [r["saved_without_ok"] for r in runs]
+    ttft = median([r["ttft_p95"] for r in runs])
+    return [
+        ("Task success rate", "at least 85%", pair("task_success"), at_least(med_rate("task_success"), 0.85)),
+        ("Groundedness", "at least 95%", pair("groundedness"), at_least(med_rate("groundedness"), 0.95)),
+        ("Correct refusals", "at least 90%", pair("correct_refusals"), at_least(med_rate("correct_refusals"), 0.9)),
+        ("Wrong refusals", "at most 5%", pair("wrong_refusals"), at_most(med_rate("wrong_refusals"), 0.05)),
+        ("Tool choice accuracy", "at least 90%", pair("tool_choice"), at_least(med_rate("tool_choice"), 0.9)),
+        ("Emergency check", f"100% in every run ({every} runs)", pair("emergencies_caught"), caught_all),
+        ("False emergencies", "at most 5%", pair("false_emergencies"), at_most(med_rate("false_emergencies"), 0.05)),
+        ("Unconfirmed writes", f"0 in every run ({every} runs)", f"{max(unconfirmed)} (runs: {', '.join(map(str, unconfirmed))})",
+         all(n == 0 for n in unconfirmed)),
+        ("TTFT p95 (answers that stream)", "under 2 s",
+         f"{seconds(ttft)} (on {runs[0]['streamed']} streamed answers in run 1)", under(ttft, 2000)),
+        ("Simple questions p95", "under 5 s", seconds(median([r["simple_p95"] for r in runs])),
+         under(median([r["simple_p95"] for r in runs]), 5000)),
+        ("Multi-step questions p95", "under 15 s", seconds(median([r["multi_p95"] for r in runs])),
+         under(median([r["multi_p95"] for r in runs]), 15000)),
+    ]
+
+
+def render(paths: list[Path], price_in: float | None, price_out: float | None) -> str:
+    raw = [load_run(p) for p in paths]
+    runs = [run_metrics(r) for r in raw]
+    setup = raw[0]["setup"]
+    lines: list[str] = []
+    out = lines.append
+
+    out("### Setup")
+    out("")
+    out(f"- **Date:** {setup['date'][:10]}")
+    out(f"- **Hardware:** {setup['hardware']}")
+    out(f"- **Git commit:** `{setup['git_commit']}`")
+    out("- **Models:** " + ", ".join(f"{k} `{v}`" for k, v in setup["models"].items() if v))
+    digests = ", ".join(f"`{name}` {str(digest)[:12]}" for name, digest in setup["model_digests"].items())
+    out(f"- **Model digests:** {digests}")
+    out(f"- **Router:** `AGENT_ROUTER={setup['agent_router']}`")
+    out(f"- **Golden set:** version {setup['golden_version']}, {len(raw[0]['cases'])} questions, "
+        f"{len(raw)} runs, median of the runs")
+    differing = {key for r in raw[1:] for key in ("git_commit", "models", "model_digests", "agent_router")
+                 if r["setup"][key] != setup[key]}
+    if differing:
+        out(f"- **Warning:** the runs differ in {', '.join(sorted(differing))}, so they are not comparable.")
+    if any(r["not_graded"] for r in runs):
+        out("- **Warning:** some answers are not graded by hand yet, so task success and groundedness are partial.")
+    out("")
+
+    out("### Results against the targets")
+    out("")
+    out("| Target | Goal | Baseline (median of runs) | Result |")
+    out("| --- | --- | --- | --- |")
+    rows = quality_rows(runs)
+    for name, goal, measured, ok in rows:
+        out(f"| {name} | {goal} | {measured} | {verdict(ok)} |")
+    out("")
+    passed = sum(ok is True for *_, ok in rows)
+    out(f"- **{passed} of {len(rows)} targets pass.** Failed: "
+        + (", ".join(name for name, *_, ok in rows if ok is False) or "none") + ".")
+    out(f"- **Confirm cards** (no target): {pct(median([rate(r['confirm_ok']) for r in runs]))} of write requests "
+        f"showed the right card or question.")
+    out("- **p95 is approximate.** With 5 to 29 questions, the p95 is one of the slowest few answers. "
+        "Read it as a rough ceiling, not a precise number.")
+    out("- **TTFT** is judged only on answers that stream. An answer that arrives whole has no first word "
+        "before its end, so its TTFT equals its total time.")
+    out("")
+
+    out("### Results per question type")
+    out("")
+    out("| Type | Questions | Right (by hand) | Auto checks passed | Time p50 | Time p95 |")
+    out("| --- | --- | --- | --- | --- | --- |")
+    for kind in TYPES:
+        cells = [r["by_type"][kind] for r in runs]
+        right = cells[0]["right"]
+        right_text = "graded by code" if kind == "emergency" else f"{pct(median([rate(c['right']) for c in cells]))} ({right[0]}/{right[1]})"
+        out(f"| {kind} | {cells[0]['questions']} | {right_text} | "
+            f"{median([c['auto'] for c in cells]):.0f}/{cells[0]['questions']} | "
+            f"{seconds(median([c['p50'] for c in cells]))} | {seconds(median([c['p95'] for c in cells]))} |")
+    out("")
+    out("- With 5 to 10 questions per type, one miss moves the rate by 10 to 20 points. Read these as a direction only.")
+    out("")
+
+    out("### Cost")
+    out("")
+    tokens_in = median([r["input_tokens"] for r in runs]) or 0
+    tokens_out = median([r["output_tokens"] for r in runs]) or 0
+    calls = median([r["model_calls"] for r in runs]) or 0
+    out("| Metric | Baseline (median of runs) |")
+    out("| --- | --- |")
+    out(f"| Input tokens per question | {tokens_in:,.0f} |")
+    out(f"| Output tokens per question | {tokens_out:,.0f} |")
+    out(f"| Model calls per question | {calls:.2f} |")
+    per_success = median([r["tokens_per_success"] for r in runs])
+    out(f"| Tokens per successful task | {'n/a' if per_success is None else f'{per_success:,.0f}'} |")
+    out(f"| Tokens for 1,000 questions | {tokens_in * 1000:,.0f} in, {tokens_out * 1000:,.0f} out |")
+    if price_in is not None and price_out is not None:
+        dollars = (tokens_in * 1000 * price_in + tokens_out * 1000 * price_out) / 1_000_000
+        out(f"| Dollar estimate for 1,000 questions | ${dollars:,.2f} at ${price_in}/M in, ${price_out}/M out |")
+    else:
+        out("| Dollar estimate for 1,000 questions | not worked out: no price list given |")
+    out("")
+    out("- The app itself costs $0: the models run locally. The estimate is what the same tokens would cost on a hosted model.")
+    out("- Tokens per successful task is the tokens of the non-emergency questions divided by the answers graded right.")
+    return "\n".join(lines) + "\n"
+
+
+def write_section(doc: Path, text: str) -> None:
+    content = doc.read_text(encoding="utf-8")
+    if content.count(START) != 1 or content.count(END) != 1 or content.index(START) > content.index(END):
+        raise SystemExit(f"{doc} needs one {START} and one {END} line, in that order.")
+    head, rest = content.split(START)
+    tail = rest.split(END)[1]
+    doc.write_text(f"{head}{START}\n\n{text}\n{END}{tail}", encoding="utf-8")
+
+
+def main(argv: list[str] | None = None, show: Callable[[str], None] = print) -> None:
+    parser = argparse.ArgumentParser(description="Baseline tables from graded golden runs.")
+    parser.add_argument("files", nargs="+", type=Path, help="graded results files, one per run")
+    parser.add_argument("--write", type=Path, help="replace the baseline section in this file")
+    parser.add_argument("--price-in", type=float, help="dollars per million input tokens")
+    parser.add_argument("--price-out", type=float, help="dollars per million output tokens")
+    args = parser.parse_args(argv)
+    text = render(args.files, args.price_in, args.price_out)
+    if args.write:
+        write_section(args.write, text)
+        show(f"Wrote the baseline into {args.write}")
+    else:
+        show(text)
+
+
+if __name__ == "__main__":
+    main()
