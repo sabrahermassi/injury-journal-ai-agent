@@ -76,8 +76,49 @@ def test_the_body_part_is_checked_against_the_text(
     assert check_body_part(text, saved, hurts) == expected
 
 
-def test_a_body_part_the_note_never_names_is_kept_when_no_known_part_is_there() -> None:
-    assert check_body_part("The plantar band is sore, 3 out of 10.", "plantar fascia", True) == "plantar fascia"
+def test_a_body_part_the_note_never_names_is_dropped_when_nothing_replaces_it() -> None:
+    assert check_body_part("My jaw hurts, pain 6.", "ankle", True) is None
+    assert check_body_part("The plantar band is sore, 3 out of 10.", "plantar fascia", True) is None
+
+
+def test_a_body_part_outside_the_list_stays_when_the_note_names_it() -> None:
+    assert check_body_part("The plantar fascia is sore, 3 out of 10.", "plantar fascia", True) == "plantar fascia"
+
+
+@pytest.mark.parametrize("text, saved, expected", [
+    ("My lower back hurts, pain 6.", "upper back", "lower back"),  # "back" alone is not support for "upper back"
+    ("Handling the bar made my hamstring sore, 4 out of 10.", "hand", "hamstring"),  # not "Handling"
+    ("Came back from a run, knee hurts, pain 6.", None, "knee"),  # "back" is not a body part here
+    ("It is better on the other hand, my knee is a 3 out of 10.", None, "knee"),
+    ("The hammy is a 2 out of 10.", "hamstring", "hamstring"),
+])
+def test_the_whole_phrase_must_be_in_the_text(text: str, saved: str | None, expected: str | None) -> None:
+    assert check_body_part(text, saved, True) == expected
+
+
+def test_a_sided_phrase_does_not_make_an_injury_out_of_an_exercise() -> None:
+    text = "Started left wrist extension exercises with a 1 kg bottle."
+    assert check_body_part(text, None, False) is None
+    assert check_body_part(text, "wrist", False) == "left wrist"
+
+
+@pytest.mark.parametrize("text, expected", [
+    ("3/10/2022\n\nMy knee hurts, pain 7", 7),  # the date's 3/10 is not a pain level
+    ("3/10/2022\n\nMy knee is sore.", None),
+    ("My knee is pain 3/10 today", 3),
+    ("Pain 3 days after the race, knee sore", None),  # a length of time
+    ("pain 2 weeks, then pain 4", 4),
+    ("Pain 5 km into the run", None),
+])
+def test_a_date_or_a_length_of_time_is_not_a_pain_level(text: str, expected: int | None) -> None:
+    assert check_severity(text) == expected
+
+
+@pytest.mark.parametrize("line", [
+    "Monday, March 3, 2022", "Mar. 3, 2022", "3 March 2022", "Date: 2022-03-03", "3/3/22", "March 3rd, 2022",
+])
+def test_the_usual_ways_of_writing_a_date_line(line: str) -> None:
+    assert check_date(f"{line}\n\nKnee sore.", "2020-01-01") == "2022-03-03"
 
 
 # ---------- all three ----------

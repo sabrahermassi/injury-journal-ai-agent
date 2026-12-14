@@ -11,7 +11,7 @@ means the value is dropped (a date, a pain level) or the model's value stays (a 
 """
 
 import re
-from datetime import date, datetime
+from datetime import date
 
 from app.semantic_search.extraction.schema import Injury
 
@@ -24,16 +24,33 @@ PART = "|".join(sorted(PARTS, key=len, reverse=True))  # longest first: "big toe
 PART_WORD = re.compile(rf"\b({PART})(?:s|es)?\b", re.IGNORECASE)
 SIDE_PART = re.compile(rf"\b(left|right)\s+({PART})(?:s|es)?\b", re.IGNORECASE)
 SAME_PART = {"low back": "lower back"}  # one name for one place, so a count by body part adds up
+SPELLED = {"lower back": ("low back",), "hamstring": ("hammy", "hammies")}  # other words the text can use for it
 SIDES = {"left", "right"}
 
 MONTHS = {name.lower(): number for number, name in enumerate(
     ["January", "February", "March", "April", "May", "June", "July", "August", "September", "October",
      "November", "December"], start=1)}
-NAMED_DATE = re.compile(r"^([A-Za-z]+)\s+(\d{1,2})(?:st|nd|rd|th)?,?\s+(\d{4})\s*$")
-ISO_DATE = re.compile(r"^(\d{4})-(\d{2})-(\d{2})\s*$")
-SLASH_DATE = re.compile(r"^(\d{1,2})/(\d{1,2})/(\d{4})\s*$")
-PAIN = re.compile(r"\b(\d{1,2})\s*(?:/|out of)\s*10\b|\bpain(?:\s+level)?(?:\s+(?:of|is|was|at))?\s+(\d{1,2})\b",
-                  re.IGNORECASE)
+# A first line that is only a date, written the usual ways: "May 9, 2021", "Monday, March 3, 2022",
+# "Mar. 3rd, 2022", "3 March 2022", "Date: 2022-03-04", "3/4/22".
+LEAD = r"^(?:date:\s*)?(?:(?:mon|tue|wed|thu|fri|sat|sun)[a-z]*\.?,?\s+)?"
+NAMED_DATE = re.compile(LEAD + r"([A-Za-z]{3,})\.?\s+(\d{1,2})(?:st|nd|rd|th)?,?\s+(\d{4})\s*$", re.IGNORECASE)
+DAY_FIRST_DATE = re.compile(LEAD + r"(\d{1,2})(?:st|nd|rd|th)?\s+([A-Za-z]{3,})\.?,?\s+(\d{4})\s*$", re.IGNORECASE)
+ISO_DATE = re.compile(r"^(?:date:\s*)?(\d{4})-(\d{2})-(\d{2})\s*$", re.IGNORECASE)
+SLASH_DATE = re.compile(r"^(?:date:\s*)?(\d{1,2})/(\d{1,2})/(\d{2}|\d{4})\s*$", re.IGNORECASE)
+# "3 out of 10", "4/10", "pain 6". Not a date ("3/10/2022") and not a length of time ("pain 3 days").
+NOT_A_RATING = r"(?!\s*(?:days?|weeks?|months?|years?|hours?|hrs?|minutes?|mins?|times?|km|kg|x)\b)"
+PAIN = re.compile(
+    r"(?<![\d/])(\d{1,2})\s*(?:/|out of)\s*10\b(?![/\d])"
+    r"|\bpain(?:\s+level)?(?:\s+(?:of|is|was|at))?\s+(\d{1,2})\b" + NOT_A_RATING,
+    re.IGNORECASE,
+)
+# Words that are also body parts: "came back from a run", "on the other hand", "on foot".
+BACK_AFTER = re.compile(
+    r"\s+(?:from|to|home|on|in|at|up|off|with|after|again|into|out|over|down|soon)\b", re.IGNORECASE)
+BACK_BEFORE = re.compile(
+    r"\b(?:came|come|comes|coming|get|got|getting|go|going|went|bring|brought|put|take|took|call|called|looking|"
+    r"looked|bounce|bounced|bouncing|set|setting|fall|fell|fight|fought)\s+$", re.IGNORECASE)
+HAND_FOOT_BEFORE = re.compile(r"\b(?:on|in|by|at|other)\s+$", re.IGNORECASE)
 
 
 def first_line(text: str) -> str:
@@ -46,19 +63,26 @@ def month_number(word: str) -> int | None:
     return next((number for name, number in MONTHS.items() if len(word) >= 3 and name.startswith(word)), None)
 
 
+def year_number(text: str) -> int:
+    return 2000 + int(text) if len(text) == 2 else int(text)
+
+
 def readings(line: str) -> set[date]:
     """The dates a note's first line can mean. Empty if it is not a date line."""
     try:
         if m := NAMED_DATE.match(line):
             month = month_number(m[1])
             return {date(int(m[3]), month, int(m[2]))} if month else set()
+        if m := DAY_FIRST_DATE.match(line):
+            month = month_number(m[2])
+            return {date(int(m[3]), month, int(m[1]))} if month else set()
         if m := ISO_DATE.match(line):
             return {date(int(m[1]), int(m[2]), int(m[3]))}
         if m := SLASH_DATE.match(line):  # 3/4/2022 is March 4 or April 3: both are possible readings
             found: set[date] = set()
             for month, day in ((int(m[1]), int(m[2])), (int(m[2]), int(m[1]))):
                 try:
-                    found.add(date(int(m[3]), month, day))
+                    found.add(date(year_number(m[3]), month, day))
                 except ValueError:
                     pass
             return found
@@ -76,7 +100,7 @@ def check_date(text: str, saved: str | None) -> str | None:
     if len(options) == 1:
         return next(iter(options)).isoformat()
     try:
-        chosen = datetime.strptime(saved, "%Y-%m-%d").date() if saved else None
+        chosen = date.fromisoformat(saved) if saved else None
     except ValueError:
         chosen = None
     return chosen.isoformat() if chosen in options else None  # 3/4/2022 with no way to tell: no date
@@ -96,22 +120,40 @@ def plain(part: str) -> str:
     return SAME_PART.get(words, words)
 
 
+def names(text: str, phrase: str) -> bool:
+    """The whole phrase is in the text as whole words: not "back" in "backstroke", not "lower back" in "upper back"."""
+    return any(re.search(rf"\b{re.escape(word)}(?:s|es)?\b", text, re.IGNORECASE)
+               for word in (phrase, *SPELLED.get(phrase, ())))
+
+
+def first_part(text: str) -> str | None:
+    """The first body part the text names as a body part."""
+    for m in PART_WORD.finditer(text):
+        part, before, after = plain(m[1]), text[:m.start()], text[m.end():]
+        if part == "back" and (BACK_AFTER.match(after) or BACK_BEFORE.search(before)):
+            continue
+        if part in ("hand", "foot") and HAND_FOOT_BEFORE.search(before):
+            continue
+        return part
+    return None
+
+
 def check_body_part(text: str, saved: str | None, hurts: bool) -> str | None:
-    """One "left knee" in the text wins. Otherwise the model's body part stays if the text mentions it. If it
-    does not, the first body part the text names takes its place. If the model left it out, the text fills it
-    in only when the note states a pain level (hurts): "wrist extension exercises" is not an injury."""
-    phrases = {f"{m[1].lower()} {plain(m[2])}" for m in SIDE_PART.finditer(text)}
-    if len(phrases) == 1:
-        return next(iter(phrases))
+    """What the text supports, never more:
+    - one "left knee" in the text wins;
+    - the model's body part stays if the whole phrase is in the text;
+    - otherwise the first body part the text names takes its place;
+    - nothing supported and nothing to replace it: no body part.
+    A note that does not state a pain level (hurts) gets a body part only if the model gave one:
+    "left wrist extension exercises" is not an injury."""
     kept = plain(saved) if saved and saved.strip() else None
-    if kept:
-        words = [w for w in kept.split() if w not in SIDES]
-        if words and any(re.search(rf"\b{re.escape(w)}", text, re.IGNORECASE) for w in words):
-            return kept
-    first = PART_WORD.search(text)
-    if first is None or (kept is None and not hurts):
+    fill = kept is not None or hurts
+    phrases = {f"{m[1].lower()} {plain(m[2])}" for m in SIDE_PART.finditer(text)}
+    if len(phrases) == 1 and fill:
+        return next(iter(phrases))
+    if kept and names(text, " ".join(w for w in kept.split() if w not in SIDES) or kept):
         return kept
-    return plain(first[1])
+    return first_part(text) if fill else None
 
 
 def check_fields(text: str, fields: Injury) -> Injury:
