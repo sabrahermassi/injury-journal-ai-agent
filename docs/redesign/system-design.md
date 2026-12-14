@@ -144,7 +144,7 @@ With 24 GB, keeping all four models loaded (the guard is optional) costs under 1
 | Part | Where | Job |
 | --- | --- | --- |
 | Web (React + Vite, :5173) | Browser | Three pages: Ask your journal, Journal and New entry. Shows text, never HTML. |
-| TS API (Express + Zod, :3000) | Node | The only entry the web uses. Validates every request and every Python reply. Streams the agent. It listens on all interfaces and has no login, so it should bind to 127.0.0.1 (to build). |
+| TS API (Express + Zod, :3000) | Node | The only entry the web uses. Validates every request and every Python reply. Streams the agent. It has no login, so it listens on 127.0.0.1 only (`api/src/config.ts`; `API_HOST` can open it on purpose). |
 | AI service (FastAPI, :8000) | Python | Emergency check, agent loop, optional router, tools, best search, ingest, extraction, report. MiniLM runs inside it. Pending confirms, conversation memory and paused questions live in this process only. |
 | MCP server (stdio, `app/agent/mcp_server.py`) | Python, started by Claude Desktop, Claude Code or Cursor | Lets a connected client search and question the journal with the three read tools (searchNotes, askNotes, askDatabase), through the same registry and checks as the web. The emergency check covers askNotes and searchNotes; askDatabase takes only SQL, so the check does not see the user's words for that tool. No write tools: a test fails if one is exposed. Runs on the user's machine; nothing on the network reaches it. |
 | Postgres + pgvector (:5432) | Docker | Notes, documents, chunks and vectors, query log, memory facts, write requests, the read-only journal view. |
@@ -381,7 +381,7 @@ What can go wrong, what guards against it, and what exists today.
 | Wrong extracted fields | Severity read as 8 instead of 3 | The user sees and fixes fields after saving; missing fields stay empty, never guessed | Built |
 | Health data in logs | A question's text ends up in a log | The query log holds ids and numbers only, and no redaction is needed because no text is logged; tests assert that note text never reaches a log | Built for notes; the PDF step needs the same test |
 | Runaway agent | The model keeps calling tools | At most 6 calls plus 2 repairs, a 90 s question budget, 30 s per tool, the same tool call never run twice. No token cap. | Built, except the token cap. The 90 s budget is checked before each model call, not during a tool, so a question can run up to 30 s past it. |
-| Health data reachable from the network | Another device on the same Wi-Fi opens the TS API | Bind the TS API to 127.0.0.1 (Postgres already is) | Not built: the API listens on all interfaces, with no login |
+| Health data reachable from the network | Another device on the same Wi-Fi opens the TS API | The TS API binds to 127.0.0.1 (Postgres already does) | Built (`api/src/config.ts`). Still no login, so `API_HOST=0.0.0.0` must never be set without one. |
 | Bad PDF | A scan, or the same report uploaded twice | Text check refuses scans; file hash makes a second upload a no-op | Not built (PDF step) |
 | Changed embedding model | `EMBED_MODEL` is changed and old vectors stay | Search only compares vectors from the same model, so it finds nothing until every note is embedded again; a re-embed command is needed | Not built; chunks store `embed_model` |
 

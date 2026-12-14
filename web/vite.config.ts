@@ -7,7 +7,7 @@ export default defineConfig({
   server: {
     // Calls to /api/... go to the TS API, so the browser only talks to one address (no CORS).
     proxy: {
-      "/api": "http://localhost:3000",
+      "/api": "http://127.0.0.1:3000", // the TS API listens on 127.0.0.1 only, so the proxy goes there too
     },
   },
 });
