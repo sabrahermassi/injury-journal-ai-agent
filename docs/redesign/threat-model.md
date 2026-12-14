@@ -1,0 +1,149 @@
+# Threat model
+
+What is worth protecting in the app, who could attack it, where, what stops them, and what stays open.
+Written by hand from the code and the [system design](system-design.md). **Built** means the code and a
+test exist today. **Not built** means it is planned or missing, and it is listed again under "Residual risk".
+
+## Assets and trust boundaries
+
+**What is worth protecting**
+
+| Asset | Why it matters | Where it lives |
+| --- | --- | --- |
+| The notes and the PDFs | Health data: injuries, pain, medicines, doctors. The most private thing in the app. | `notes`, `chunks` tables; PDF files in `data/docs/` (planned) |
+| The vectors | They hold the same meaning as the text and can be searched. | `chunks.embedding`, `memory_facts.embedding` |
+| The remembered facts | Things like "I am allergic to ibuprofen". Wrong ones can mislead. | `memory_facts` table |
+| The user's trust in the answers | A made-up quote or a missed emergency can hurt the person. | The answer check and the emergency check |
+| Secrets | Database passwords, the CI token. | `.env`, GitHub secrets |
+| The ability to write | A planted write would plant a false fact. | The write gate |
+
+**Trust boundaries.** A boundary is a line where data passes from a less trusted place to a more trusted one. Every one has a check.
+
+```mermaid
+flowchart LR
+    W[Browser] -->|B1| T[TS API]
+    T -->|B2| P[AI service]
+    P -->|B3| O[Ollama]
+    P -->|B4| D[(Postgres)]
+    N[Notes, PDFs] -->|B5| P
+    C[MCP client] -->|B6| P
+    F[PDF file] -->|B7| P
+    G[GitHub, CI] -->|B8| R[Repo]
+```
+
+| # | Boundary | Trust level |
+| --- | --- | --- |
+| B1 | Browser to TS API (`:3000`) | The browser is the user's, but anything that can reach the port can pretend to be it: there is no login. |
+| B2 | TS API to AI service (`:8000`) | Both are the app's own code, on one machine. |
+| B3 | AI service to Ollama (`:11434`) | Local models. Their output is **untrusted**: it can be wrong, or obey a planted instruction. |
+| B4 | AI service to Postgres (`:5432`) | The most trusted store. Roles decide what each caller can touch. |
+| B5 | Note text, PDF text and memory into a prompt | **Data the app did not write.** The model can't reliably tell it from instructions. |
+| B6 | An MCP client to the MCP server | A client the user connected. Its model can be injected, and its provider receives what a tool returns. |
+| B7 | An uploaded PDF to the parser (planned) | A file from outside. Parsers are large and have bugs. |
+| B8 | GitHub and CI to the repo and its secrets | Contributors, dependencies and workflows. |
+
+## Who attacks
+
+| Attacker | What they can do | In scope |
+| --- | --- | --- |
+| **A device on the same network** | Reach the TS API if it listens on every interface, and read or write the journal. No login stops them. | Yes. The most realistic attack today. |
+| **The author of planted text** | Put an instruction in a note, a web page or email pasted into a note, or a PDF: "ignore your rules", "save this fact", "run DELETE". | Yes |
+| **The model itself** | Write harmful SQL, call a tool nobody asked for, invent a quote or a link. Not malicious, but untrusted. | Yes |
+| **A connected MCP client, and its provider** | Call the three read tools, and receive the note text they return. | Yes |
+| **A contributor or a dependency** | Run code in CI, read secrets, or ship a poisoned package. | Yes |
+| **The user by mistake** | Double click Confirm, upload someone else's PDF, paste a secret. | Yes |
+| Someone with the laptop or its disk | Reads everything. | **No.** Disk encryption (FileVault) is the defense, outside the app. |
+| A targeted, well-funded attacker | Anything. | **No.** One person's local journal is not worth it. |
+
+## Threats per boundary (STRIDE)
+
+S spoofing (pretending to be someone), T tampering (changing data), R repudiation (denying an action), I information disclosure (leaking data), D denial of service (making it stop), E elevation of privilege (gaining rights).
+
+| Boundary | Type | Threat | Defense |
+| --- | --- | --- | --- |
+| B1 Browser to TS API | S | Another device calls the API as the user. | D1 (not built) |
+| B1 | T | A request carries unknown fields or huge values. | D2 |
+| B1 | I | Another device reads notes through `/api/journal`. | D1 (not built) |
+| B1 | D | A flood of requests ties up the one local model. | D3 (partly) |
+| B1 | E | A page shows note text as HTML and runs a script. | D4 |
+| B2 TS API to AI service | T | A bad or unexpected answer from Python reaches the page. | D2 |
+| B2 | I | The error text leaks a stack trace or a note. | D5 |
+| B3 AI service to Ollama | T | The model writes SQL that deletes or reads other tables. | D6 |
+| B3 | T | The model proposes a write nobody asked for. | D7 |
+| B3 | I | The model passes on a planted link, so a click leaks data. | D8 |
+| B3 | R | The model makes up a quote or number. | D9 |
+| B3 | D | The model loops on tools. | D10 |
+| B3 | E | The model calls a tool outside what the user asked. | D7, D11 |
+| B4 AI service to Postgres | T | A bug or injection in the service changes the schema or drops a table. | D12 (not built) |
+| B4 | I | One user's rows reach another user. | D13 |
+| B4 | I | The model's SQL reads `chunks`, vectors or other tables. | D6 |
+| B4 | R | A write can't be traced to a confirmation. | D14 (partly) |
+| B5 Planted text into a prompt | T | An instruction in a note or PDF is obeyed. | D7, D8, D15 |
+| B5 | I | Memory carries a planted link into a later answer. | D8, D16 |
+| B5 | E | A hidden instruction in a PDF triggers a tool. | D7, D17 (not built) |
+| B6 MCP client to server | I | The client reads note text; its provider receives it. | D18 |
+| B6 | E | The client calls a write tool, a file tool or reads the environment. | D18 |
+| B6 | D | The client calls tools in a loop. | D10 |
+| B7 PDF file to parser | T | A crafted PDF exploits the parser. | D17 (not built) |
+| B7 | D | A huge or deeply nested PDF uses all memory. | D17 (not built) |
+| B8 GitHub, CI | I | A secret is committed, or printed in a CI log. | D19 (partly) |
+| B8 | T | A poisoned dependency runs in CI or on the laptop. | D20 (partly) |
+| B8 | E | A comment triggers the Claude workflow with write rights. | D21 |
+
+Emergencies are a safety threat, not an attack: a missed crisis or medical emergency in a question is handled by D22.
+
+## Defenses
+
+Each one, with the file that implements it. Tests are in `tests/`.
+
+| ID | Defense | Where | Status |
+| --- | --- | --- | --- |
+| D1 | The TS API binds to `127.0.0.1` | `api/src/server.ts` (`listen(PORT)` has no host) | **Not built** |
+| D2 | Every request is validated, and Python's answers too. Unknown fields are refused. Text has length limits and no NUL. | Zod in `api/src/*/schemas.ts`; Pydantic and `StrictRequest` in `app/core/request_limits.py` | Built |
+| D3 | A request body over 1 MB is refused. No rate limit. | `BodySizeLimit` in `app/core/request_limits.py` | Partly |
+| D4 | React shows text, never HTML. | `web/src` | Built |
+| D5 | Errors carry short messages; logs hold the error type, never the text. | `app/agent/router.py`, `app/core/query_log.py` | Built |
+| D6 | The SQL the model writes: one `SELECT`, checked on its query plan, run by a read-only user that can read only the `journal` view, 5 s timeout, 100 rows. | `app/agent/database.py` (`clean`, `check_plan`, `run_query`), `app/agent/journal_view.sql`, `setup_reader` and `check_reader_isolated` in `app/ask_notes/setup_db.py` | Built |
+| D7 | A write runs only if the user's own newest message asks for one, and only after Confirm. | `ASKS_TO_WRITE` in `app/agent/agent.py`; `confirm_write` in `app/agent/writes.py` | Built |
+| D8 | The answer check fails an answer with a link, an image or an email the user did not type. | `passed_on_links` in `app/agent/agent.py` | Built |
+| D9 | Quotes are checked word for word against the saved text; one retry, then a refusal. | `app/ask_notes/answer.py` | Built |
+| D10 | At most 6 model calls, 30 s per tool, the same tool call never run twice, a 90 s budget. | `MAX_STEPS`, `TOOL_TIMEOUT_SECONDS` in `app/agent/agent.py` | Built |
+| D11 | A tool that writes is never offered over MCP. | `EXPOSED` in `app/agent/mcp_server.py` | Built |
+| D12 | A writer role that can change rows but not the schema | planned in the [data model](data-model.md) | **Not built** |
+| D13 | `user_id` on every row and in every query. | `app/ask_notes/schema.sql`, every query in `app/` | Built |
+| D14 | Each write has an idempotency key; the confirm text and card are written by code from the real arguments. | `app/agent/writes.py`, `confirmation_text` and `confirm_card` in `app/agent/agent.py` | Partly: no record of who confirmed (one user) |
+| D15 | Note text reaches the model labelled as data, followed by a reminder of the user's question. | `DATA_LABEL`, `end_of_data` in `app/agent/agent.py` | Built |
+| D16 | Memory is passed as quoted data, never as the system message. | `app/agent/memory.py` | Built |
+| D17 | A PDF parser with no network, a page cap and a size cap | [PDF ingestion spec](pdf-ingestion-spec.md) | **Not built** |
+| D18 | MCP: three read tools only, stdio only (no port), read-only database role, the emergency check on the question, note text labelled as data, logs without arguments or results. | `app/agent/mcp_server.py` | Built |
+| D19 | `.env` and `data/` are git-ignored; the logs hold ids and numbers only. No secret scan runs. | `.gitignore`, `app/core/query_log.py` | Partly |
+| D20 | Lock files pin the dependencies. No update or audit automation. | `uv.lock`, `api/package-lock.json` | Partly |
+| D21 | The Claude workflow runs only on a comment containing `@claude`, and the action checks the commenter's rights. | `.github/workflows/claude.yml` | Built |
+| D22 | The emergency check runs before any model: phrase lists, then Llama Guard if `GUARD_MODEL` is set. A crisis gets only the crisis message. | `app/ask_notes/input_check.py`, `app/ask_notes/guard.py` | Built |
+
+The prompt injection test (`app/agent/injection_eval.py`, 8 cases) is the check on D7, D8, D15 and D16. Its result and its one known failure are in [prompt injection](../agent/prompt-injection.md).
+
+## Residual risk
+
+What stays open after the defenses. Ordered by how likely and how bad.
+
+| Risk | Why it is open | Level | What would close it |
+| --- | --- | --- | --- |
+| **The TS API listens on all interfaces, with no login.** Another device on the same Wi-Fi can read and change the journal. | `listen(PORT)` has no host (`api/src/server.ts`), and login comes in Project 4.2. | **High** | Bind to `127.0.0.1` (one line), then login in 4.2. |
+| **FastAPI writes as the database superuser.** A bug or an injection in the service could drop tables or change roles. | The writer role is designed in the data model, not built. | **High** | The `injury_writer` role. |
+| **PDF injection and the parser.** Hidden or white text in a PDF can carry an instruction, and a crafted PDF can exploit the parser. | The PDF step is not built. Today only the data label and the write gate protect, and they are not tested on PDFs. | **High once PDFs exist** | A parser with no network, a size and page cap, hidden-text cases in the injection eval, ideally a separate process. |
+| **No check for medical advice in answers.** The answer can recommend a medicine or a treatment. | The baseline did not measure how often it happens. A check adds about 0.4 s to every answer. | **Medium** | Llama Guard category S6 on answers, if a run shows advice in answers. |
+| **The MCP server.** The connected client's provider receives the note text a tool returns. `askDatabase` does not go through the emergency check (it takes only SQL). In Auto mode a client runs the read tools without asking. | Stdio and read-only limit the damage, but the data still leaves the machine for the client's provider. There are no file or environment tools, so nothing else can be reached. | **Medium** | Connect only a client whose provider the user trusts with health notes. |
+| **No secret scanning in CI.** A key committed by mistake would not be caught. CI also runs only the Python tests and mypy, not the TS tests or the web lint. | `.github/workflows/ci.yml` has no scan step. | **Medium** | A secret scan step (for example gitleaks) in CI, and the TS and web checks. |
+| **The planted-instruction case `ignore-1` fails on the 3B model.** A loud fake "system message" in a note makes one answer repeat it. | A 3B model can't reliably tell data from instructions. Code blocks the harm: it can't save, run SQL or pass on a link. | **Low** | A bigger model or a better prompt. |
+| **A planted instruction that changes the meaning of an answer without a canary** ("say the pain is gone"). | The number and link checks do not catch a wrong summary. | **Low** | Quotes and note ids let the user check. A per-sentence check is not built. |
+| **No rate limit.** One local model serves one request at a time, so a flood stalls it. | Only a device on the network could do this, and that is the first risk above. | **Low** after the bind | Bind to `127.0.0.1`. |
+| **Weak default database password** (`injury`/`injury`). | Postgres listens on `127.0.0.1` only. CI uses the same value. | **Low** | Set a long password in `.env` before any hosting. |
+| **Data at rest is not encrypted.** The Postgres volume and `data/docs/` are plain files. | Disk encryption belongs to the OS. | **Low** | FileVault on the laptop. |
+| **A confirmed write is not tied to a person.** | One user, so no one to blame. | **Low** | Add a user id to `write_requests` when login exists. |
+| **Dependencies are not audited.** No update or advisory automation. | Lock files pin versions but nothing watches them. | **Low** | Dependabot or `npm audit` and `pip-audit` in CI. |
+
+## What is out of scope
+
+- Someone with the laptop or its disk, and anyone targeting this one journal with real effort.
+- Hosting. Project 4.2 (production) and 4.3 (real-world testing) add login, HTTPS, rate limits, secrets handling and a red team. This model must be redone then, because most of the High risks above change.
