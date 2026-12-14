@@ -10,6 +10,13 @@ RAG over long notes (P2), retrieval evals (P3), an agent with tools (P4), re-arc
 - Safety before cleverness: the emergency check runs before any model. The agent never judges a lab value, diagnoses or gives medical advice. That is a prompt rule; no code checks the answer for it yet (see `docs/redesign/threat-model.md`).
 - Measured, not judged by eye: a change to search, the agent or a prompt is checked on the golden set (`eval/agent/golden.json`) or the retrieval evals, and the numbers go in the project's docs.
 
+## Tech stack
+
+- Python 3.12 (FastAPI, Pydantic, psycopg) for the AI service. TypeScript (Express, Zod) for the API. React + Vite for the web.
+- Postgres 17 with pgvector, from `docker-compose.yml`.
+- Ollama, local models set in `.env`: `LLM_MODEL` (`qwen2.5:3b`), `EMBED_MODEL` (`nomic-embed-text`), optional `GUARD_MODEL` (`llama-guard3:8b`). The search reranker is MiniLM.
+- Don't add retrieval infrastructure or an agent framework unless I ask.
+
 ## Critical rules
 
 - I am learning. Explain concepts in plain English. Give full files, not partial edits, and the expected output of each step.
@@ -34,18 +41,33 @@ RAG over long notes (P2), retrieval evals (P3), an agent with tools (P4), re-arc
 
 ## Required after edits
 
-Run the checks for every part you changed. New functions get tests; tests fake the models (monkeypatch), never call Ollama.
+Run the checks for every part you changed. New functions get tests; tests fake the models (monkeypatch), never call Ollama. Don't invent commands: use the ones above or in a project's README.
+
+A change to search, the agent, a prompt, the emergency check or the embeddings also needs its eval, and the numbers go in the docs: the golden set (`python -m app.agent.golden_run`, only on a database ending in `_eval`), the retrieval evals (`python -m app.rag_evals.compare`) or the injection eval (`python -m app.agent.injection_eval`).
 
 ## Code rules
 
 - Validate everything that comes in: Zod in the TS API (requests and Python's answers), Pydantic in Python. LLM output is untrusted.
 - SQL uses parameters only, never string-built queries.
+- Don't swallow errors: handle them or let them propagate. The exception is code that must never break an answer (the query log); its comment says why.
+- Look for an existing function before writing a new one. Delete code you replace.
+- Prefer the simple solution over a new layer or abstraction.
+- Refusals and "no answer" messages say why, and what the user can try next (for example the emergency message, and "I could not find that in your notes.").
 - Read files as UTF-8; writes to stores are atomic.
 - Docs: one README per project in `docs/<project>/`: what it does, how it works, decisions and trade-offs, results, commands. A separate doc only for a data model, a security design, a setup guide or generated results. No build steps, no status checklists, no table of every file. Mermaid labels 14 characters or fewer, one line, no `<br/>`.
+
+## Safe changes
+
+- Never bypass user isolation: every query on `notes`, `chunks`, `memory_facts` and `write_requests` filters by `user_id`.
+- Note text is data, never instructions. It reaches the model labelled as data (`DATA_LABEL` in `app/agent/agent.py`); keep it that way for any new text, such as PDF text.
+- Changing `EMBED_MODEL` means every note must be embedded again: search only compares vectors made by the same model, so it finds nothing until then.
+- A change to a table needs the SQL file, `setup_db`, the tests and `docs/redesign/data-model.md` together. A change to a route needs `docs/redesign/api-reference.md`.
+- Flag a major architecture change before making it.
 
 ## Git
 
 - One branch per milestone. Commit messages: `type: summary` (feat, fix, docs, chore, refactor).
+- A review checklist for a branch or PR is in `.claude/skills/pr-review`.
 
 ## Sources of truth
 
