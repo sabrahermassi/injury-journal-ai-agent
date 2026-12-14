@@ -358,3 +358,4 @@ The web page is the Agent page on http://localhost:5173 (start the whole app, ro
 - [Text-to-SQL](text-to-sql.md): askDatabase and its layers of protection.
 - [Prompt injection](prompt-injection.md): the layers and the test.
 - [MCP server](mcp-server.md): connect Claude Desktop.
+- [Performance: SLOs and results](slo-performance.md): the targets, the golden set, every experiment and the known limits.

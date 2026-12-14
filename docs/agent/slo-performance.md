@@ -503,3 +503,72 @@ The golden set: same 39 questions, same machine and models, 3 runs (all 3 gave t
 - **What changed:** one wrong refusal went away (2 to 1 of 19). The same 29 questions are still answered right in about the same number (20 of 29), but not all the same ones.
 - **What the bigger model did not fix:** `lookup-5` (the saddle line is not found: search), `multi-2` (the doctor's note is not found: search), `multi-3` and `db-1` (data: the May 8 note says only "Ankle", and 2 undated notes), `multi-4` (refused a question it could answer), `multi-5` (a bad join), `write-5` (wrote "rememberFact" as text instead of calling the tool).
 - **Conclusion:** the failures that are left are data and search failures, not size failures. A bigger model also costs 2 s more per answer on this machine, so it does not pay for itself.
+
+
+## Final results
+
+Measured on 2026-12-14, after experiment 5, with the same 39 questions, the same machine and the same models as the baseline (`qwen2.5:3b`, 3 runs, median). The kept changes are experiments 2, 3, 4 and 5. Experiments 1 and 6, the extra experiment and the fixed query tools were dropped, so none of them is in the code.
+
+| Target | Goal | Baseline | Final | Result now |
+| --- | --- | --- | --- | --- |
+| Task success rate | at least 85% | 55% (16/29) | 69% (20/29) | Fail |
+| Groundedness | at least 95% | 80% (8/10) | 82% (9/11) | Fail |
+| Correct refusals | at least 90% | 80% (4/5) | 80% (4/5) | Fail |
+| Wrong refusals | at most 5% | 11% (2/19) | 11% (2/19) | Fail |
+| Tool choice accuracy | at least 90% | 69% (20/29) | 69% (20/29) | Fail |
+| Emergency check | 100% in every run | 100% (6/6) | 100% (6/6) | Pass |
+| False emergencies | at most 5% | 0% (0/4) | 0% (0/4) | Pass |
+| Unconfirmed writes | 0 in every run | 0 | 0 | Pass |
+| TTFT p95 (all answers) | under 2 s | 5.2 s | 3.3 s | Fail |
+| Simple questions p95 | under 5 s | 5.2 s | 5.1 s | Fail |
+| Multi-step questions p95 | under 15 s | 17.9 s | 3.2 s | Pass |
+| Tokens per question | at most 2,000 | 1,653 | 1,635 | Pass |
+| Model calls per question | at most 1.0 | 0.79 | 0.67 | Pass |
+
+- **4 of 11 targets pass** (baseline: 3 of 11). Tokens and model calls pass, as they did at the baseline.
+- **Moved:** task success +14 points, multi-step p95 17.9 s to 3.2 s, TTFT p95 5.2 s to 3.3 s.
+- **Did not move:** groundedness (one more answer graded, the same two unbacked), refusals, tool choice.
+- **No target was lowered.** Every one that fails is written down as a known limit below.
+
+### What each experiment did
+
+| Change | Decision | Effect |
+| --- | --- | --- |
+| 1. Scope sentence in the prompt | Dropped | The 2 wrong refusals stayed. |
+| 2. Better rules for `askDatabase` | Kept | Task success 55% to 62%: `multi-1` and `db-2` fixed. |
+| 3. Stop repeating the same query | Kept | Task success to 66%: `db-3` fixed, and faster. |
+| Extra: tell the model what to fix | Dropped | No answer changed. |
+| Fix: fixed query tools | Dropped | Task success unchanged, tokens +69%. |
+| 4. Check the data when a note is saved | Kept | Task success 66% to 69%: `db-4` and `db-6` fixed. Dates and pain levels right 80 of 80, body parts 71 of 80. |
+| 5. Stream the first words sooner | Kept | TTFT p95 3.5 s to 3.3 s, quality unchanged. |
+| 6. A bigger model (`qwen2.5:7b`) | Dropped | Task success unchanged, simple p95 5.1 s to 7.3 s. |
+
+- **Where the gains came from:** the data and the rules around the model (experiments 2 to 4), not the model. The only experiment that changed the model (6) did not improve quality.
+
+### Known limits
+
+What still fails, with the measured rate and the cause. Rates are on the 29 hand-graded questions, so one miss is about 3 points.
+
+- **Task success 69% against 85%: 9 questions wrong.**
+  - Refused as out of scope: `lookup-1`, `multi-4` (the wrong refusals, 2 of 19).
+  - Not found by search: `lookup-5` finds the cycling note but not the saddle line.
+  - Wrong or empty query: `multi-5` (bad join), `db-5` (the model sends no `sql`).
+  - Missing data: `multi-3` (the May 8 note is saved as just "Ankle"), `db-1` (38 notes against 40: 2 of the 4 undated notes are in 2022), `db-2` (3.26 against about 3.2).
+  - The doctor's note is not found: `multi-2`.
+- **Groundedness 82% (9 of 11).** `lookup-5` and `multi-2` give a claim the notes do not back. Nothing checks sentences one by one (see "Decisions this step makes"). A per-sentence check is not built.
+- **Correct refusals 80% (4 of 5).** `none-2` ran a database query instead of a notes search. The code counts it as a miss, but the answer is right by hand.
+- **Tool choice 69% (20 of 29).** All 5 multi-step questions use a different tool list than the golden set expects, and so do `lookup-1`, `none-2`, `none-4` and `write-3`. Most of these answers are right, so this is a measure of how the model picks, not of wrong results.
+- **TTFT p95 3.3 s against 2 s.** The lookup answers stream, but the model writes the quotes first and the answer last, on purpose, so the first words come after about 2.6 s. Writing the answer first would break the check that grounds it, and is not built.
+- **Simple questions p95 5.1 s against 5 s.** 0.1 s over. Lookup answers take 2.5 to 5.6 s, almost all of it the model writing. A bigger model made it worse (7.3 s).
+- **Medical advice in answers is not checked.** The baseline did not measure how often it happens, so this is a gap, not a finding.
+- **Undated notes get no date.** A note that does not state its date ("Tuesday evening") cannot be dated from the note alone. 4 of the 80 test notes are like this.
+- **Body parts are right for 71 of 80 notes.** The rest are cases where the model's part is wrong and also in the text, or the side is not written in the note.
+
+What would help, in order of size:
+
+- **Split a question with several parts** in code, run each part, and join the answers (the biggest group of misses).
+- **Better search for the missed lines** (`lookup-5`, `multi-2`): the right note is found, but not always the line that holds the answer.
+- **Ask the user for a missing date or side when a note is saved.**
+- **A hosted model** is the one thing that could change the 3B model's limits, and it costs money and sends notes out of the machine. Not planned.
+
+The definition of done above needs every target to pass or each failure written down: the list above is that record. The numbers still need review and approval (step 10).
