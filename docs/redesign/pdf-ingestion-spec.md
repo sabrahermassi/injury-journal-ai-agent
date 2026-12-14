@@ -21,7 +21,7 @@ flowchart TD
     D --> E[Text check]
     E --> F[Parse sections]
     F --> G[Extract fields]
-    G --> H[Chunk and embed]
+    G --> H[Chunk, embed]
     H --> I[Save]
 ```
 
