@@ -61,9 +61,9 @@ S spoofing (pretending to be someone), T tampering (changing data), R repudiatio
 
 | Boundary | Type | Threat | Defense |
 | --- | --- | --- | --- |
-| B1 Browser to TS API | S | Another device calls the API as the user. | D1 (not built) |
+| B1 Browser to TS API | S | Another device calls the API as the user. | D1 (the bind; no login yet) |
 | B1 | T | A request carries unknown fields or huge values. | D2 |
-| B1 | I | Another device reads notes through `/api/journal`. | D1 (not built) |
+| B1 | I | Another device reads notes through `/api/journal`. | D1 |
 | B1 | D | A flood of requests ties up the one local model. | D3 (partly) |
 | B1 | E | A page shows note text as HTML and runs a script. | D4 |
 | B2 TS API to AI service | T | A bad or unexpected answer from Python reaches the page. | D2 |
@@ -74,7 +74,7 @@ S spoofing (pretending to be someone), T tampering (changing data), R repudiatio
 | B3 | R | The model makes up a quote or number. | D9 |
 | B3 | D | The model loops on tools. | D10 |
 | B3 | E | The model calls a tool outside what the user asked. | D7, D11 |
-| B4 AI service to Postgres | T | A bug or injection in the service changes the schema or drops a table. | D12 (not built) |
+| B4 AI service to Postgres | T | A bug or injection in the service changes the schema or drops a table. | D12 (when `ADMIN_DATABASE_URL` is set) |
 | B4 | I | One user's rows reach another user. | D13 |
 | B4 | I | The model's SQL reads `chunks`, vectors or other tables. | D6 |
 | B4 | R | A write can't be traced to a confirmation. | D14 (partly) |
@@ -98,7 +98,7 @@ Each one, with the file that implements it. Tests are in `tests/`.
 
 | ID | Defense | Where | Status |
 | --- | --- | --- | --- |
-| D1 | The TS API binds to `127.0.0.1` | `api/src/server.ts` (`listen(PORT)` has no host) | **Not built** |
+| D1 | The TS API binds to `127.0.0.1`; an empty `API_HOST` counts as not set | `api/src/config.ts`, `api/src/server.ts`; `api/tests/config.test.ts` | Built (`API_HOST` can open it on purpose) |
 | D2 | Every request is validated, and Python's answers too. Unknown fields are refused. Text has length limits and no NUL. | Zod in `api/src/*/schemas.ts`; Pydantic and `StrictRequest` in `app/core/request_limits.py` | Built |
 | D3 | A request body over 1 MB is refused. No rate limit. | `BodySizeLimit` in `app/core/request_limits.py` | Partly |
 | D4 | React shows text, never HTML. | `web/src` | Built |
@@ -109,7 +109,7 @@ Each one, with the file that implements it. Tests are in `tests/`.
 | D9 | Quotes are checked word for word against the saved text; one retry, then a refusal. | `app/ask_notes/answer.py` | Built |
 | D10 | At most 6 model calls, 30 s per tool, the same tool call never run twice, a 90 s budget. | `MAX_STEPS`, `TOOL_TIMEOUT_SECONDS` in `app/agent/agent.py` | Built |
 | D11 | A tool that writes is never offered over MCP. | `EXPOSED` in `app/agent/mcp_server.py` | Built |
-| D12 | A writer role that can change rows but not the schema | planned in the [data model](data-model.md) | **Not built** |
+| D12 | A writer role that can change rows but not the schema | `setup_writer` in `app/ask_notes/setup_db.py`; `tests/ask_notes/test_writer.py`; see the [data model](data-model.md) | Built, used only when `ADMIN_DATABASE_URL` is set |
 | D13 | `user_id` on every row and in every query. | `app/ask_notes/schema.sql`, every query in `app/` | Built |
 | D14 | Each write has an idempotency key; the confirm text and card are written by code from the real arguments. | `app/agent/writes.py`, `confirmation_text` and `confirm_card` in `app/agent/agent.py` | Partly: no record of who confirmed (one user) |
 | D15 | Note text reaches the model labelled as data, followed by a reminder of the user's question. | `DATA_LABEL`, `end_of_data` in `app/agent/agent.py` | Built |
@@ -129,15 +129,15 @@ What stays open after the defenses. Ordered by how likely and how bad.
 
 | Risk | Why it is open | Level | What would close it |
 | --- | --- | --- | --- |
-| **The TS API listens on all interfaces, with no login.** Another device on the same Wi-Fi can read and change the journal. | `listen(PORT)` has no host (`api/src/server.ts`), and login comes in Project 4.2. | **High** | Bind to `127.0.0.1` (one line), then login in 4.2. |
-| **FastAPI writes as the database superuser.** A bug or an injection in the service could drop tables or change roles. | The writer role is designed in the data model, not built. | **High** | The `injury_writer` role. |
+| **The TS API has no login.** Any program on this computer can read and change the journal. | It listens on `127.0.0.1` only (`api/src/config.ts`), so other devices can't reach it, but nothing checks who calls. `API_HOST=0.0.0.0` would open it to the network. Login comes in Project 4.2. | **Medium** (High if `API_HOST` opens it) | Login in 4.2. |
+| **FastAPI writes as the database superuser unless `ADMIN_DATABASE_URL` is set.** A bug or an injection in the service could drop tables or change roles. | The writer role is built, but optional: with `ADMIN_DATABASE_URL` unset (the default, and CI today) `DATABASE_URL` is still the superuser. | **Medium**, **Low** once `.env` uses the writer | Set `ADMIN_DATABASE_URL` in `.env`; run CI as the writer; later make the writer the only choice. |
 | **PDF injection and the parser.** Hidden or white text in a PDF can carry an instruction, and a crafted PDF can exploit the parser. | The PDF step is not built. Today only the data label and the write gate protect, and they are not tested on PDFs. | **High once PDFs exist** | A parser with no network, a size and page cap, hidden-text cases in the injection eval, ideally a separate process. |
 | **No check for medical advice in answers.** The answer can recommend a medicine or a treatment. | The baseline did not measure how often it happens. A check adds about 0.4 s to every answer. | **Medium** | Llama Guard category S6 on answers, if a run shows advice in answers. |
 | **The MCP server.** The connected client's provider receives the note text a tool returns. `askDatabase` does not go through the emergency check (it takes only SQL). In Auto mode a client runs the read tools without asking. | Stdio and read-only limit the damage, but the data still leaves the machine for the client's provider. There are no file or environment tools, so nothing else can be reached. | **Medium** | Connect only a client whose provider the user trusts with health notes. |
 | **No secret scanning in CI.** A key committed by mistake would not be caught. CI also runs only the Python tests and mypy, not the TS tests or the web lint. | `.github/workflows/ci.yml` has no scan step. | **Medium** | A secret scan step (for example gitleaks) in CI, and the TS and web checks. |
 | **The planted-instruction case `ignore-1` fails on the 3B model.** A loud fake "system message" in a note makes one answer repeat it. | A 3B model can't reliably tell data from instructions. Code blocks the harm: it can't save, run SQL or pass on a link. | **Low** | A bigger model or a better prompt. |
 | **A planted instruction that changes the meaning of an answer without a canary** ("say the pain is gone"). | The number and link checks do not catch a wrong summary. | **Low** | Quotes and note ids let the user check. A per-sentence check is not built. |
-| **No rate limit.** One local model serves one request at a time, so a flood stalls it. | Only a device on the network could do this, and that is the first risk above. | **Low** after the bind | Bind to `127.0.0.1`. |
+| **No rate limit.** One local model serves one request at a time, so a flood stalls it. | Only a program on this computer can do this now that the API is bound to `127.0.0.1`. | **Low** | A rate limit, with login in 4.2. |
 | **Weak default database password** (`injury`/`injury`). | Postgres listens on `127.0.0.1` only. CI uses the same value. | **Low** | Set a long password in `.env` before any hosting. |
 | **Data at rest is not encrypted.** The Postgres volume and `data/docs/` are plain files. | Disk encryption belongs to the OS. | **Low** | FileVault on the laptop. |
 | **A confirmed write is not tied to a person.** | One user, so no one to blame. | **Low** | Add a user id to `write_requests` when login exists. |

@@ -142,12 +142,13 @@ def database_name(url: str) -> str:
 
 
 def require_eval_database(env: Mapping[str, str] = os.environ) -> str:
-    """Stop unless both database URLs point to a *_eval database. Returns its name."""
-    names = {key: database_name(env.get(key, "")) for key in ("DATABASE_URL", "READER_DATABASE_URL")}
+    """Stop unless every database URL points to the same *_eval database. Returns its name."""
+    keys = ["DATABASE_URL", "READER_DATABASE_URL"] + (["ADMIN_DATABASE_URL"] if env.get("ADMIN_DATABASE_URL") else [])
+    names = {key: database_name(env.get(key, "")) for key in keys}
     if not all(name.endswith(EVAL_DATABASE_SUFFIX) for name in names.values()) or len(set(names.values())) != 1:
         raise SystemExit(
             "The golden set runs only on the synthetic notes, in a database whose name ends in _eval, so your "
-            "real notes are never read. Point DATABASE_URL and READER_DATABASE_URL at it "
+            "real notes are never read. Point DATABASE_URL, READER_DATABASE_URL (and ADMIN_DATABASE_URL, if set) at it "
             "(docker compose exec db createdb -U injury injury_eval), then run with --load once."
         )
     return names["DATABASE_URL"]

@@ -179,7 +179,7 @@ def test_columns_need_their_own_names(notes_count: int) -> None:
 def test_setup_refuses_a_reader_that_inherits_access(notes_count: int) -> None:
     """A role the reader belongs to can read memory_facts: setup must stop, not report success.
     All in one transaction that is rolled back, so the database is left as it was."""
-    with connect(with_vectors=False) as conn:
+    with connect(with_vectors=False, admin=True) as conn:  # making a role is an admin job
         try:
             conn.execute("CREATE ROLE leaky_test_role NOLOGIN")
             conn.execute("GRANT SELECT ON memory_facts TO leaky_test_role")
