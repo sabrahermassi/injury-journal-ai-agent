@@ -159,7 +159,8 @@ Not built yet. The design, to confirm in that step:
 | `file_path` | `TEXT` | Not null. Under `data/docs/`, git-ignored. |
 | `original_name` | `TEXT` | Not null. |
 | `page_count` | `INTEGER` | Not null. |
-| `doc_date`, `doctor`, `diagnosis`, `medications`, `follow_ups` | `DATE`, `TEXT` | Extracted fields. Null when the PDF does not say. |
+| `doc_date` | `DATE` | Extracted. Null when the PDF does not say. |
+| `doctor`, `clinic`, `diagnosis`, `medications`, `follow_ups`, `body_part`, `doc_type` | `TEXT` | Extracted, null when the PDF does not say. `doc_type` is `report`, `letter` or `lab_result`. The [PDF ingestion spec](pdf-ingestion-spec.md) says how each is read. The patient's name is never stored. |
 | `created_at` | `TIMESTAMPTZ` | Not null, default `now()`. |
 
 - **Unique:** `(user_id, file_hash)`. Uploading the same report twice does nothing.

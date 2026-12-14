@@ -234,8 +234,8 @@ Designed in the [system design](system-design.md), not built. Their exact limits
 ### `POST /documents` (planned)
 
 - **Request:** a multipart upload with one PDF file.
-- **Success:** the saved document's id, its extracted fields (date, doctor, diagnosis, medications, follow-ups), its number of pages and chunks, and `created` (false when the same file was already saved, found by its hash).
-- **Errors:** a scan or photo (no text), a file over the size or page limit, a file that is not a PDF, a broken PDF. Each gets its own message, written in the PDF ingestion spec.
+- **Success:** the saved document's id, its extracted fields (date, doctor, clinic, diagnosis, medications, follow-ups, body part, type), its number of pages and chunks, and `created` (false when the same file was already saved, found by its hash).
+- **Errors:** a scan or photo (no text), a file over the size or page limit, a file that is not a PDF, an empty file, a broken PDF, and the model or the disk failing. Each has its own status and message, written in the [PDF ingestion spec](pdf-ingestion-spec.md) (`413`, `415`, `422`, `502`, `503`, `500`). The limits are 10 MB, 50 pages and one file.
 - **Both hops:** the TS API checks the size and type before passing the file on.
 
 ### `GET /report` (planned)
