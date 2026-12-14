@@ -64,13 +64,13 @@ Written by every AI feature and by the eval harness. **Ids and numbers only: nev
 | Column | Type | Meaning |
 | --- | --- | --- |
 | `id` | `BIGSERIAL` | Primary key. |
-| `request_id` | `UUID` | Not null, unique. Also sent back in the `X-Request-ID` header. |
+| `request_id` | `UUID` | Not null, unique. FastAPI sends it back in the `X-Request-ID` header, but the TS API does not pass that header on to the page, and eval rows have no HTTP response. |
 | `created_at` | `TIMESTAMPTZ` | Not null, default `now()`. |
 | `feature` | `TEXT` | Not null. `search`, `ask_notes`, `agent` or `eval`. |
 | `user_id` | `TEXT` | Not null. |
 | `scope` | `TEXT` | Check: `in_scope`, `out_of_scope` or `urgent`. |
 | `chunk_ids`, `scores` | `BIGINT[]`, `REAL[]` | Retrieved chunks and their scores, best first. Both default to empty. |
-| `dropped_by_threshold` | `INTEGER` | Chunks a score cutoff removed. Always 0 since Project 4.1 (no cutoff). |
+| `dropped_by_threshold` | `INTEGER` | Chunks a score cutoff removed. 0 when a search ran (no cutoff since Project 4.1), null when the request did no search. |
 | `quote_check` | `TEXT` | Check: `passed`, `retried` or `failed`. |
 | `outcome` | `TEXT` | Check: `answered`, `refused`, `not_found`, `error`, `timeout`, `needs_confirmation`, `needs_clarification`. |
 | `input_tokens`, `output_tokens` | `INTEGER` | Not null, default 0. Summed over the request. |
@@ -108,7 +108,8 @@ Holds ids and fingerprints only, never note text.
 | `started_at`, `finished_at` | `TIMESTAMPTZ` | `started_at` not null, default `now()`. |
 | `claim_id` | `UUID` | Who owns the claim now: only the owner may finish or release it. |
 
-- **Primary key:** `(user_id, idempotency_key)`. The database, not the code, makes a key run once.
+- **Primary key:** `(user_id, idempotency_key)`. The database, not the code, allows only one active claim per key.
+- **Limit:** a claim left `running` for more than `STALE_AFTER_SECONDS` (300 s, `app/agent/writes.py`) is taken over by the next request, so a very slow first run and the takeover can both run the tool. 300 s is longer than any write takes.
 
 ### `journal`: the view the agent's SQL tool reads
 
@@ -124,14 +125,16 @@ FROM notes WHERE user_id = 'demo';
 ### `user_id` on every row
 
 - **Present on:** `notes`, `query_log`, `memory_facts` and `write_requests`. `chunks` reach it through `notes`.
-- **Why:** login (Project 4.2) then needs no migration: the column exists and every query already filters on it.
+- **Why:** login (Project 4.2) then needs no new column: it exists and every query already filters on it.
+- **Not enough for the SQL tool:** the `journal` view filters on the fixed value `'demo'`, not on the signed-in user. Project 4.2 must change the view to filter on the signed-in user before `askDatabase` can answer for anyone else.
 - **Today:** there is no login, so the value is `'demo'`. The agent reads only that user, and the `journal` view says so.
 
 ## Vectors
 
 - **Columns:** `chunks.embedding` and `memory_facts.embedding`, both `vector(768)`. 768 is what `nomic-embed-text` produces.
 - **Model name:** `embed_model` sits next to every vector. Search compares a question only with vectors made by the same model, and never mixes two models in one comparison.
-- **Index:** `chunks_embedding_idx`, HNSW with cosine distance, so "closest chunks" is fast. The vector is the same size for every row, so a different embedding model with another size needs a new column and a re-embed of every chunk, not just new rows.
+- **Index:** `chunks_embedding_idx`, HNSW with cosine distance. The default search does not rank with it: it first keeps this user's chunks that pass the filters (`MATERIALIZED`, `app/ask_notes/retrieve.py`), then sorts all of them by distance. That is exact and never returns too few results, and it is fast enough for one person's journal. HNSW alone looks at about 40 nearest chunks and filters afterwards, so it could return fewer than asked.
+- **One size:** the vector is the same size for every row, so a different embedding model with another size needs a new column and a re-embed of every chunk, not just new rows.
 - **Question vectors** are never saved.
 - **A vector cannot be turned back into text.** The text is saved next to it, and the vectors hold the same private information as the text, so they are never committed either.
 
@@ -169,6 +172,9 @@ Not built yet. The design, to confirm in that step:
 - A new nullable `page` column holds the PDF page of a chunk, so a quote can show its page.
 - A second unique rule `(document_id, position, embed_model)` keeps a re-ingested PDF from duplicating its chunks.
 - **Why one table:** the best search, the vector index and the quote check already read `chunks`. A second chunks table would mean a second index and a merge of two result lists. The cost is a nullable foreign key and the check rule.
+- **Code that must change with it:**
+  - The vector and BM25 queries join `notes` on `note_id` (`app/ask_notes/retrieve.py`, `app/rag_evals/bm25.py`), so a PDF chunk would never be returned. Both must also return chunks that belong to a document, filtered on `documents.user_id`.
+  - `RetrievedChunk` and `Citation` require a `note_id`. They must be able to name a PDF and its page instead.
 
 ### Planned: first-token time in `query_log`
 
