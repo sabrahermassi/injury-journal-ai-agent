@@ -1,0 +1,208 @@
+# Data model
+
+Every table, column, key and index in the app, who may read and write them, and how the schema changes.
+Written by hand from the SQL files in the repo and the [system design](system-design.md). Items marked
+**planned** are designed here and not built yet; the rest is built and tested.
+
+## Overview
+
+- **One database:** Postgres 17 with the pgvector extension (Docker, `pgvector/pgvector:pg17`), database `injury_ai`.
+- **Five tables and one view:** `notes`, `chunks`, `query_log`, `memory_facts`, `write_requests`, and the view `journal`.
+- **A second database for evals:** `injury_eval` has the same schema. The golden runner loads the 80 synthetic notes there, and refuses to run on any database whose name does not end in `_eval`.
+- **No real note text in git.** The notes and facts hold real health text, so `data/` and `.env` are git-ignored. `query_log` and `write_requests` hold ids, numbers and fingerprints only.
+- **Not in the database:** the pending confirm cards, conversation memory and paused questions live in the AI service's process. PDF files will live on disk (planned).
+
+```mermaid
+erDiagram
+    notes ||--o{ chunks : "has"
+```
+
+- `notes` and `chunks` are the only tables with a foreign key. The other three tables stand alone, tied to a person only by `user_id`.
+- `journal` is a view over `notes` and holds no data of its own.
+
+## Tables
+
+The SQL is in `app/ask_notes/schema.sql`, `app/core/query_log.sql`, `app/agent/memory_facts.sql`,
+`app/agent/write_requests.sql` and `app/agent/journal_view.sql`.
+
+### `notes`: one row per note
+
+| Column | Type | Rules |
+| --- | --- | --- |
+| `id` | `BIGSERIAL` | Primary key. |
+| `user_id` | `TEXT` | Not null, default `'demo'`. Whose note it is. |
+| `content_hash` | `TEXT` | Not null. Fingerprint (SHA-256) of the text. |
+| `text` | `TEXT` | Not null. The note as written. |
+| `injury`, `body_part`, `cause` | `TEXT` | Extracted at save time. Null when the note does not say. |
+| `severity` | `SMALLINT` | Check: 1 to 10. Null when no pain level is stated. |
+| `note_date` | `DATE` | Null when the note has no date line. |
+| `created_at` | `TIMESTAMPTZ` | Not null, default `now()`. |
+
+- **Unique:** `(user_id, content_hash)`. The same person cannot save the same note twice.
+- **Indexes:** `(user_id, body_part)` and `(user_id, note_date)`, for the filters.
+
+### `chunks`: one row per piece of a note, with its vector
+
+| Column | Type | Rules |
+| --- | --- | --- |
+| `id` | `BIGSERIAL` | Primary key. |
+| `note_id` | `BIGINT` | Not null. Foreign key to `notes(id)`, `ON DELETE CASCADE`: a deleted note takes its chunks with it. |
+| `position` | `INTEGER` | Not null. 0, 1, 2 ... order inside the note. |
+| `start_offset`, `end_offset` | `INTEGER` | Not null. Where the chunk sits in `notes.text`, used to show citations. |
+| `text` | `TEXT` | Not null. |
+| `embedding` | `vector(768)` | Not null. See "Vectors". |
+| `embed_model` | `TEXT` | Not null. The model that made the vector. |
+
+- **Unique:** `(note_id, position, embed_model)`. Saving a note again cannot duplicate its chunks.
+- **Indexes:** `hnsw (embedding vector_cosine_ops)` for closest-vector search, and `(note_id)` for "all chunks of this note".
+- **No `user_id` column:** a chunk belongs to a person through its note. Every search joins `notes` and filters on `notes.user_id`.
+
+### `query_log`: one row per question
+
+Written by every AI feature and by the eval harness. **Ids and numbers only: never the question, the note text, the quotes or the answer.**
+
+| Column | Type | Meaning |
+| --- | --- | --- |
+| `id` | `BIGSERIAL` | Primary key. |
+| `request_id` | `UUID` | Not null, unique. Also sent back in the `X-Request-ID` header. |
+| `created_at` | `TIMESTAMPTZ` | Not null, default `now()`. |
+| `feature` | `TEXT` | Not null. `search`, `ask_notes`, `agent` or `eval`. |
+| `user_id` | `TEXT` | Not null. |
+| `scope` | `TEXT` | Check: `in_scope`, `out_of_scope` or `urgent`. |
+| `chunk_ids`, `scores` | `BIGINT[]`, `REAL[]` | Retrieved chunks and their scores, best first. Both default to empty. |
+| `dropped_by_threshold` | `INTEGER` | Chunks a score cutoff removed. Always 0 since Project 4.1 (no cutoff). |
+| `quote_check` | `TEXT` | Check: `passed`, `retried` or `failed`. |
+| `outcome` | `TEXT` | Check: `answered`, `refused`, `not_found`, `error`, `timeout`, `needs_confirmation`, `needs_clarification`. |
+| `input_tokens`, `output_tokens` | `INTEGER` | Not null, default 0. Summed over the request. |
+| `retrieval_ms`, `generation_ms`, `total_ms` | `INTEGER` | Timings. |
+| `run_id`, `case_id`, `search_mode`, `k`, `hit`, `recall`, `reciprocal_rank`, `faithful`, `answer_relevant` | various | Eval rows only. Null for real questions. |
+
+- **Indexes:** `(feature, created_at)` for per-feature summaries, and `(run_id)` where `run_id` is not null, for one eval run.
+
+### `memory_facts`: long-term facts the user asked the agent to remember
+
+| Column | Type | Rules |
+| --- | --- | --- |
+| `id` | `BIGSERIAL` | Primary key. |
+| `user_id` | `TEXT` | Not null. |
+| `fact` | `TEXT` | Not null. Saved only after the user presses Confirm. |
+| `content_hash` | `TEXT` | Not null. The same fact is saved once. |
+| `embedding` | `vector(768)` | Not null. For recall by meaning. |
+| `embed_model` | `TEXT` | Not null. |
+| `created_at` | `TIMESTAMPTZ` | Not null, default `now()`. |
+
+- **Unique:** `(user_id, content_hash)`. **Index:** `(user_id)`. There is no vector index: a person has few facts, so a scan is fast.
+
+### `write_requests`: one row per confirmed write
+
+Holds ids and fingerprints only, never note text.
+
+| Column | Type | Rules |
+| --- | --- | --- |
+| `user_id` | `TEXT` | Not null. |
+| `idempotency_key` | `UUID` | Not null. Made when the confirm card is shown. |
+| `tool` | `TEXT` | Not null. |
+| `args_hash` | `TEXT` | Not null. Fingerprint of tool and arguments: the same key with other arguments is refused. |
+| `status` | `TEXT` | Check: `running` or `done`. |
+| `result` | `TEXT` | The short result, like "Saved as note 42 (3 chunks)." |
+| `started_at`, `finished_at` | `TIMESTAMPTZ` | `started_at` not null, default `now()`. |
+| `claim_id` | `UUID` | Who owns the claim now: only the owner may finish or release it. |
+
+- **Primary key:** `(user_id, idempotency_key)`. The database, not the code, makes a key run once.
+
+### `journal`: the view the agent's SQL tool reads
+
+```sql
+CREATE VIEW journal WITH (security_barrier) AS
+SELECT id, note_date, body_part, injury, cause, severity, text
+FROM notes WHERE user_id = 'demo';
+```
+
+- Only the `demo` user's notes. No other user's rows, no chunks, no vectors, no other table.
+- `security_barrier` stops a function in the reader's `WHERE` from seeing rows the view hides.
+
+### `user_id` on every row
+
+- **Present on:** `notes`, `query_log`, `memory_facts` and `write_requests`. `chunks` reach it through `notes`.
+- **Why:** login (Project 4.2) then needs no migration: the column exists and every query already filters on it.
+- **Today:** there is no login, so the value is `'demo'`. The agent reads only that user, and the `journal` view says so.
+
+## Vectors
+
+- **Columns:** `chunks.embedding` and `memory_facts.embedding`, both `vector(768)`. 768 is what `nomic-embed-text` produces.
+- **Model name:** `embed_model` sits next to every vector. Search compares a question only with vectors made by the same model, and never mixes two models in one comparison.
+- **Index:** `chunks_embedding_idx`, HNSW with cosine distance, so "closest chunks" is fast. The vector is the same size for every row, so a different embedding model with another size needs a new column and a re-embed of every chunk, not just new rows.
+- **Question vectors** are never saved.
+- **A vector cannot be turned back into text.** The text is saved next to it, and the vectors hold the same private information as the text, so they are never committed either.
+
+## New for Project 4.1
+
+### Already built
+
+- **`query_log` grew in Project 3 and 4.1:** the eval columns, `faithful` and `answer_relevant`, and the outcomes `needs_confirmation` and `needs_clarification` (a run waiting for the user).
+- **`write_requests.claim_id`:** added after the first version, so an owner-only finish and release could be enforced.
+
+### Planned: document tables (Medical PDFs step)
+
+Not built yet. The design, to confirm in that step:
+
+`documents`: one row per uploaded PDF.
+
+| Column | Type | Rules |
+| --- | --- | --- |
+| `id` | `BIGSERIAL` | Primary key. |
+| `user_id` | `TEXT` | Not null. |
+| `file_hash` | `TEXT` | Not null. Fingerprint of the file. |
+| `file_path` | `TEXT` | Not null. Under `data/docs/`, git-ignored. |
+| `original_name` | `TEXT` | Not null. |
+| `page_count` | `INTEGER` | Not null. |
+| `doc_date`, `doctor`, `diagnosis`, `medications`, `follow_ups` | `DATE`, `TEXT` | Extracted fields. Null when the PDF does not say. |
+| `created_at` | `TIMESTAMPTZ` | Not null, default `now()`. |
+
+- **Unique:** `(user_id, file_hash)`. Uploading the same report twice does nothing.
+- **Index:** `(user_id, doc_date)`.
+
+`chunks` takes the PDF's chunks too, so one search covers notes and PDFs:
+
+- `note_id` becomes nullable, and a new nullable `document_id` references `documents(id)` with `ON DELETE CASCADE`.
+- A check rule: exactly one of `note_id` and `document_id` is set.
+- A new nullable `page` column holds the PDF page of a chunk, so a quote can show its page.
+- A second unique rule `(document_id, position, embed_model)` keeps a re-ingested PDF from duplicating its chunks.
+- **Why one table:** the best search, the vector index and the quote check already read `chunks`. A second chunks table would mean a second index and a merge of two result lists. The cost is a nullable foreign key and the check rule.
+
+### Planned: first-token time in `query_log`
+
+- **Not added by the SLO step.** First-token time is measured by the golden runner and saved in its result files, not in `query_log`. The query log still has no first-token column.
+- **If added:** `first_token_ms INTEGER`, null for answers that do not stream, filled by the agent route when its first text event goes out. It would let the first-token target be read for real questions with a `GROUP BY`, as the other timings are.
+
+## Schema changes
+
+- **How it works today:** each SQL file is safe to run again. Tables use `CREATE TABLE IF NOT EXISTS`, and later changes use `ALTER TABLE ... ADD COLUMN IF NOT EXISTS`. A changed check rule is dropped and added again (`query_log.outcome`). `setup_db` runs the files in order, and runs again whenever the app is set up.
+- **Rules:**
+  - A change is additive: a new nullable or defaulted column, a new table, a new index. Old rows stay valid.
+  - The `ALTER` goes in the same file, below the `CREATE`, so a database made before the change gets it too, and a new database gets it from the same file.
+  - A test checks the change on a fresh database.
+- **The limit:** there is no migration tool and no version table, so a rename, a dropped column or a changed type is not covered. Those need a numbered migration run once, written when the change is made.
+- **Project 4.2** moves the SQL files to numbered migrations, with the current schema as migration 001.
+
+## Database roles
+
+| Role | Where it comes from | What it can do | Used by |
+| --- | --- | --- | --- |
+| `injury` | `POSTGRES_USER` in `docker-compose.yml`, a superuser | Everything. Owns the tables. | The AI service for every read and write, and `setup_db`. |
+| `injury_reader` | `READER_DATABASE_URL`, made by `setup_db` | Log in, and `SELECT` on the `journal` view. Nothing else. | The agent's SQL tool (`askDatabase`). |
+| `redesign_eval` | Made by `app/redesign/compare.py`, `NOLOGIN` | Reads one temporary copy of one user's rows. | The re-architecture benchmark, for the model's untrusted SQL. |
+
+**`injury_reader` in detail**
+
+- Created `LOGIN NOSUPERUSER NOCREATEDB NOCREATEROLE`, with `default_transaction_read_only = on` and `statement_timeout = '5s'`.
+- `REVOKE ALL` on every table in `public`, then `GRANT SELECT ON journal`.
+- `setup_db` then checks what the role can really reach, through role membership or `PUBLIC` too, and stops with an error if it can reach anything but the view.
+- It cannot be the same user as `DATABASE_URL`, and it cannot be a superuser.
+
+**Planned: a writer role.** Today the AI service writes as the container's superuser `injury`, which can also change the schema. The plan:
+
+- A role `injury_writer`, `LOGIN NOSUPERUSER`, with `SELECT`, `INSERT`, `UPDATE` and `DELETE` on the five tables and `USAGE` on their sequences. No `CREATE`, no `ALTER`, no `DROP`.
+- The service uses it through `DATABASE_URL`. Only `setup_db` and migrations connect as `injury`.
+- **Why:** a bug or an injection in the service could then change rows but never the schema or the roles.
+- **Not built.** Until it is, the superuser is a known limit, with the reader role as the only least-privilege role.
