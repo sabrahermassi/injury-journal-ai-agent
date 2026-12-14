@@ -33,3 +33,30 @@ jobs:
       - run: uv sync
       - run: uv run pytest -q
       - run: uv run mypy app tests
+
+  # Secret and dependency scan. A separate job: it needs no database, and a new advisory must not hide the test result.
+  security:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: read
+      pull-requests: read
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0  # gitleaks reads the commits, not only the files
+      # Pinned to a commit, not a tag: this action reads the whole repository. It is v2.3.9.
+      # Known false alarms are listed in .gitleaksignore. Free for a personal account; an organization needs a license key.
+      - uses: gitleaks/gitleaks-action@ff98106e4c7b2bc287b24eaf42907196329070c7
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+      - uses: astral-sh/setup-uv@v6
+      # Python: every pinned package in uv.lock, checked against known advisories. uvx runs pip-audit in its own
+      # environment, so it is not a dependency of the project.
+      - run: uv export --frozen --no-emit-project --format requirements-txt -o "$RUNNER_TEMP/requirements.txt"
+      - run: uvx pip-audit -r "$RUNNER_TEMP/requirements.txt" --no-deps --disable-pip
+      # Node: the lock files, high and critical advisories only.
+      - run: npm audit --package-lock-only --audit-level=high
+        working-directory: api
+      - run: npm audit --package-lock-only --audit-level=high
+        working-directory: web
