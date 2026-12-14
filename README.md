@@ -167,6 +167,8 @@ docker compose up -d --wait
 uv run --env-file .env python -m app.ask_notes.setup_db
 ```
 
+**Optional, recommended: a writer user.** By default the service connects as the database owner, who can also change the schema. To run it as a user that can change rows only: in `.env`, add `ADMIN_DATABASE_URL=` with the value `DATABASE_URL` has now, then set `DATABASE_URL` to `postgresql://injury_writer:<a password you pick>@localhost:5432/injury_ai`, and run `setup_db` again. It creates the user. See the [data model](docs/redesign/data-model.md#database-roles).
+
 **Start**, each in its own terminal:
 
 | Terminal | Command                                         | Runs                 |

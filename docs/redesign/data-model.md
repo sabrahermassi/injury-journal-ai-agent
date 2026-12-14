@@ -196,7 +196,8 @@ Not built yet. The design, to confirm in that step:
 
 | Role | Where it comes from | What it can do | Used by |
 | --- | --- | --- | --- |
-| `injury` | `POSTGRES_USER` in `docker-compose.yml`, a superuser | Everything. Owns the tables. | The AI service for every read and write, and `setup_db`. |
+| `injury` | `POSTGRES_USER` in `docker-compose.yml`, a superuser | Everything. Owns the tables. | `setup_db` and the benchmark's role setup (`ADMIN_DATABASE_URL`). Also the AI service, until `ADMIN_DATABASE_URL` is set. |
+| `injury_writer` | `DATABASE_URL`, made by `setup_db` when `ADMIN_DATABASE_URL` is set | Log in; `SELECT`, `INSERT`, `UPDATE`, `DELETE` on the five tables; use their sequences. Nothing else. | The AI service for every read and write. |
 | `injury_reader` | `READER_DATABASE_URL`, made by `setup_db` | Log in, and `SELECT` on the `journal` view. Nothing else. | The agent's SQL tool (`askDatabase`). |
 | `redesign_eval` | Made by `app/redesign/compare.py`, `NOLOGIN` | Reads one temporary copy of one user's rows. | The re-architecture benchmark, for the model's untrusted SQL. |
 
@@ -207,9 +208,13 @@ Not built yet. The design, to confirm in that step:
 - `setup_db` then checks what the role can really reach, through role membership or `PUBLIC` too, and stops with an error if it can reach anything but the view.
 - It cannot be the same user as `DATABASE_URL`, and it cannot be a superuser.
 
-**Planned: a writer role.** Today the AI service writes as the container's superuser `injury`, which can also change the schema. The plan:
+**`injury_writer` in detail** (built in `setup_writer`, `app/ask_notes/setup_db.py`)
 
-- A role `injury_writer`, `LOGIN NOSUPERUSER`, with `SELECT`, `INSERT`, `UPDATE` and `DELETE` on the five tables and `USAGE` on their sequences. No `CREATE`, no `ALTER`, no `DROP`.
-- The service uses it through `DATABASE_URL`. Only `setup_db` and migrations connect as `injury`.
-- **Why:** a bug or an injection in the service could then change rows but never the schema or the roles.
-- **Not built.** Until it is, the superuser is a known limit, with the reader role as the only least-privilege role.
+- Two connection URLs. `ADMIN_DATABASE_URL` is the database owner (`injury`): only `setup_db` and the benchmark's role setup use it (`connect(admin=True)`). `DATABASE_URL` is the writer: the service uses it for everything else.
+- Created `LOGIN NOSUPERUSER NOCREATEDB NOCREATEROLE`. `REVOKE ALL` on every table and sequence in `public`, then `SELECT`, `INSERT`, `UPDATE` and `DELETE` on `notes`, `chunks`, `query_log`, `memory_facts` and `write_requests` (the `WRITER_TABLES` list), and `USAGE` on the sequences. No `CREATE`, no `ALTER`, no `DROP`, no `TRUNCATE`. The owner keeps the tables, so the writer can't change them.
+- `setup_db` then checks what the role can really do, through role membership or `PUBLIC` too, and stops with an error if it owns a table, can truncate, can create objects in `public`, or belongs to a role that is a superuser or can make roles or databases.
+- It cannot be the admin, the reader or a superuser, and `DATABASE_URL` must name the same database as `ADMIN_DATABASE_URL`.
+- **Why:** a bug or an injection in the service can then change rows but never the schema or the roles.
+- **Opt in.** With `ADMIN_DATABASE_URL` unset, `setup_db` makes no writer and `DATABASE_URL` does both jobs, as before, so the service still runs as the superuser. `setup_db` prints a reminder when it is unset.
+- A new table (for example `documents`) is added to `WRITER_TABLES`; `setup_db` is run again to grant it.
+- **Tested:** `tests/ask_notes/test_writer.py` makes a writer, checks it can insert, update and delete, and that `DROP`, `ALTER`, `CREATE TABLE`, `TRUNCATE`, `CREATE ROLE` and `CREATE TRIGGER` are all refused. The whole Python suite also passes with `DATABASE_URL` set to the writer.

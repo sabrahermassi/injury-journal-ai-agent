@@ -319,7 +319,7 @@ def run_select(model_sql: str, user_id: str = SYNTHETIC_USER) -> tuple[list[str]
     """
     model_sql = nulls_last(only_journal(clean(model_sql)))
     query = psql.SQL("SELECT * FROM ({model}) AS q LIMIT {limit}").format(model=psql.SQL(model_sql), limit=ROW_LIMIT)
-    with connect(with_vectors=False, read_limits=True) as conn:
+    with connect(with_vectors=False, read_limits=True, admin=True) as conn:  # making a role is an admin job
         conn.execute(MAKE_EVAL_ROLE)
         conn.commit()
         with conn.transaction(force_rollback=True):

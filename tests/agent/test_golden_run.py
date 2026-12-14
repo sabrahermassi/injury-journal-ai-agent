@@ -20,6 +20,12 @@ from app.core import query_log
 Ask = Callable[[str, Conversation, Callable[[Event], None]], AgentResult]
 
 
+@pytest.fixture(autouse=True)
+def no_admin_url(monkeypatch: pytest.MonkeyPatch) -> None:
+    """The tests set DATABASE_URL and READER_DATABASE_URL themselves; an ADMIN_DATABASE_URL from .env must not leak in."""
+    monkeypatch.delenv("ADMIN_DATABASE_URL", raising=False)
+
+
 def case(type: str = "lookup", **fields: Any) -> GoldenCase:
     base: dict[str, Any] = {"id": "c1", "type": type, "question": "q?", "source": "test"}
     return GoldenCase.model_validate({**base, **fields})
@@ -252,6 +258,13 @@ def test_the_two_urls_must_name_the_same_eval_database() -> None:
         golden_run.require_eval_database({"DATABASE_URL": "postgresql://u@h/a_eval", "READER_DATABASE_URL": "postgresql://r@h/b_eval"})
     with pytest.raises(SystemExit):
         golden_run.require_eval_database({})
+
+
+def test_the_admin_url_must_name_the_eval_database_too() -> None:
+    both = {"DATABASE_URL": "postgresql://w@h/injury_eval", "READER_DATABASE_URL": "postgresql://r@h/injury_eval"}
+    assert golden_run.require_eval_database({**both, "ADMIN_DATABASE_URL": "postgresql://a@h/injury_eval"}) == "injury_eval"
+    with pytest.raises(SystemExit):  # an admin URL on the real database would let the load step write there
+        golden_run.require_eval_database({**both, "ADMIN_DATABASE_URL": "postgresql://a@h/injury_ai"})
 
 
 def test_load_saves_the_80_synthetic_notes_as_the_user_the_agent_reads(monkeypatch: pytest.MonkeyPatch) -> None:

@@ -1,0 +1,140 @@
+import os
+import uuid
+from collections.abc import Iterator
+from unittest.mock import MagicMock
+
+import psycopg
+import pytest
+from psycopg import sql
+from psycopg.conninfo import conninfo_to_dict, make_conninfo
+
+from app.ask_notes.setup_db import setup_db, setup_writer
+from app.core.db import connect
+
+# These tests need a real Postgres (docker compose up -d). Without DATABASE_URL they are skipped.
+needs_db = pytest.mark.skipif(not os.environ.get("DATABASE_URL"), reason="needs DATABASE_URL (docker compose up -d)")
+
+WRITER = "injury_writer_test"  # not injury_writer, so a test never changes the real writer
+LEAKY_ROLE = "leaky_writer_test_role"
+
+
+def admin_url() -> str:
+    """The user that may make roles: ADMIN_DATABASE_URL when .env has one, else DATABASE_URL."""
+    return os.environ.get("ADMIN_DATABASE_URL") or os.environ["DATABASE_URL"]
+
+
+def drop_writer() -> None:
+    with psycopg.connect(os.environ["ADMIN_DATABASE_URL"]) as conn:
+        if conn.execute("SELECT 1 FROM pg_roles WHERE rolname = %s", (WRITER,)).fetchone():
+            conn.execute(sql.SQL("DROP OWNED BY {}").format(sql.Identifier(WRITER)))  # takes back its grants
+            conn.execute(sql.SQL("DROP ROLE {}").format(sql.Identifier(WRITER)))
+
+
+@pytest.fixture
+def two_users(monkeypatch: pytest.MonkeyPatch) -> Iterator[str]:
+    """ADMIN_DATABASE_URL is the user the tests run as; DATABASE_URL is a new writer. Returns the writer's name."""
+    admin = admin_url()
+    writer = make_conninfo(admin, user=WRITER, password="writer-test")
+    monkeypatch.setenv("ADMIN_DATABASE_URL", admin)
+    monkeypatch.setenv("DATABASE_URL", writer)
+    yield WRITER
+    drop_writer()
+
+
+def test_without_an_admin_url_nothing_is_created(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.delenv("ADMIN_DATABASE_URL", raising=False)
+    conn = MagicMock(spec=psycopg.Connection)
+    assert setup_writer(conn) is None
+    conn.execute.assert_not_called()
+
+
+@needs_db
+def test_the_writer_can_change_rows(two_users: str) -> None:
+    setup_db()
+    user = f"test-{uuid.uuid4()}"
+    with connect() as conn:  # DATABASE_URL, now the writer
+        assert conn.execute("SELECT current_user").fetchone() == (two_users,)
+        row = conn.execute(
+            "INSERT INTO notes (user_id, content_hash, text) VALUES (%s, %s, %s) RETURNING id",
+            (user, f"test-{uuid.uuid4()}", "knee hurts"),
+        ).fetchone()  # the new id comes from a sequence the writer may use
+        assert row is not None
+        conn.execute("UPDATE notes SET severity = 4 WHERE id = %s", (row[0],))
+        assert conn.execute("SELECT severity FROM notes WHERE id = %s", (row[0],)).fetchone() == (4,)
+        conn.execute("DELETE FROM notes WHERE id = %s", (row[0],))
+        conn.commit()
+
+
+@needs_db
+@pytest.mark.parametrize("statement", [
+    "DROP TABLE notes",
+    "DROP VIEW journal",
+    "ALTER TABLE notes ADD COLUMN stolen int",
+    "CREATE TABLE stolen (x int)",
+    "TRUNCATE notes",
+    "CREATE ROLE stolen_role",
+    "CREATE TRIGGER stolen BEFORE INSERT ON notes EXECUTE FUNCTION nothing()",
+])
+def test_the_writer_cannot_change_the_schema_or_the_roles(two_users: str, statement: str) -> None:
+    setup_db()
+    with connect() as conn, pytest.raises(psycopg.errors.InsufficientPrivilege):
+        conn.execute(statement)  # a plain string, on purpose
+
+
+@needs_db
+def test_setup_can_run_again(two_users: str) -> None:
+    setup_db()
+    setup_db()
+    with connect() as conn:
+        assert conn.execute("SELECT count(*) FROM notes WHERE user_id = 'nobody'").fetchone() == (0,)
+
+
+@needs_db
+def test_setup_refuses_a_writer_that_inherits_more(two_users: str) -> None:
+    """A role the writer belongs to can create roles: setup must stop, not report success.
+    All in one transaction that is rolled back, so the database is left as it was."""
+    with connect(with_vectors=False, admin=True) as conn:
+        try:
+            assert setup_writer(conn) == two_users
+            conn.execute(sql.SQL("CREATE ROLE {} NOLOGIN CREATEROLE").format(sql.Identifier(LEAKY_ROLE)))
+            conn.execute(sql.SQL("GRANT {} TO {}").format(sql.Identifier(LEAKY_ROLE), sql.Identifier(two_users)))
+            with pytest.raises(ValueError, match=f"belongs to {LEAKY_ROLE}"):
+                setup_writer(conn)
+        finally:
+            conn.rollback()
+
+
+@needs_db
+def test_setup_refuses_a_writer_that_can_create_objects(two_users: str) -> None:
+    with connect(with_vectors=False, admin=True) as conn:
+        try:
+            setup_writer(conn)
+            conn.execute(sql.SQL("GRANT CREATE ON SCHEMA public TO {}").format(sql.Identifier(two_users)))
+            with pytest.raises(ValueError, match="create objects in schema public"):
+                setup_writer(conn)  # the second run does not remove it, it refuses to go on
+        finally:
+            conn.rollback()
+
+
+@needs_db
+def test_the_writer_must_not_be_the_admin(monkeypatch: pytest.MonkeyPatch) -> None:
+    admin = admin_url()
+    monkeypatch.setenv("ADMIN_DATABASE_URL", admin)
+    monkeypatch.setenv("DATABASE_URL", make_conninfo(admin, password=conninfo_to_dict(admin).get("password") or "x"))
+    with connect(with_vectors=False, admin=True) as conn, pytest.raises(ValueError, match="its own user"):
+        setup_writer(conn)
+
+
+@needs_db
+def test_the_writer_must_not_be_the_reader(two_users: str, monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setenv("READER_DATABASE_URL", make_conninfo(admin_url(), user=two_users, password="x"))
+    with connect(with_vectors=False, admin=True) as conn, pytest.raises(ValueError, match="different users"):
+        setup_writer(conn)
+
+
+@needs_db
+def test_the_writer_must_use_the_admins_database(two_users: str, monkeypatch: pytest.MonkeyPatch) -> None:
+    other = make_conninfo(os.environ["DATABASE_URL"], dbname="some_other_database")
+    monkeypatch.setenv("DATABASE_URL", other)
+    with connect(with_vectors=False, admin=True) as conn, pytest.raises(ValueError, match="same database"):
+        setup_writer(conn)
