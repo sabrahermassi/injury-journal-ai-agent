@@ -19,6 +19,13 @@ describe("Where the API listens", () => {
     expect((await config()).HOST).toBe("127.0.0.1");
   });
 
+  it("treats an empty or blank API_HOST as not set", async () => {
+    for (const value of ["", "   "]) {
+      vi.stubEnv("API_HOST", value);
+      expect((await config()).HOST).toBe("127.0.0.1");
+    }
+  });
+
   it("can be opened to the network only on purpose", async () => {
     vi.stubEnv("API_HOST", "0.0.0.0");
     expect((await config()).HOST).toBe("0.0.0.0");
