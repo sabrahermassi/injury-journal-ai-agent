@@ -401,3 +401,49 @@ to the model, the search or the prompts gets a new dated section.
   - Seven more tool descriptions add about 1,100 tokens to every question.
 - **What worked:** `db-2` and `db-3` still pass through the new tools, and no query is written by the model for them. The fixed queries run correctly; the answers they return are limited by the saved data.
 - **The code stays unmerged.** It is tested, but it does not pay for its cost on this set. Experiment 4 (check the data when a note is saved) comes first; fixed tools can be tried again afterwards, with fewer tools.
+
+### Experiment 4: Check the data when a note is saved
+
+- **Problem:** a 3B model reads each note once, when it is saved, and writes the date, body part and pain level. Those saved values are wrong in the same few ways, and every later count is wrong with them. The check on the 80 fake notes in the `_eval` database found:
+  - dates: the model took a date from the middle of the text ("signed up for a race on September 19") or made one up for a note with no date;
+  - pain levels: it made one up when the note gives none;
+  - body parts: it left it out, wrote another case ("Low back", "Ankle"), or named a place the note never mentions ("ankle" for an Achilles note). That wrong "ankle" note from 2021 is why `db-6` answered April 12 instead of April 3.
+- **Change:** `check_fields` (`app/semantic_search/extraction/check.py`) runs when a note is saved, after the model. The note's own words beat the model's guess:
+  - **Date:** the date on the note's first line. A note with no date line gets no date. `3/4/2022` is kept only if the model's date is one of its two readings.
+  - **Pain level:** only a level the note states ("3 out of 10", "4/10", "pain 6"). No statement, no level.
+  - **Body part:** lowercase, one name per place ("low back" is "lower back"). One "left knee" in the text wins. A body part the text never mentions is replaced by the first body part it does name. A left-out body part is filled from the text only when the note states a pain level, so "wrist extension exercises" does not become an injury.
+- **No model, no new table or column, no new dependency.** The notes were saved again once, so they carry the check.
+- **Aim:** `db-1`, `db-4`, `db-6`.
+
+Extraction against the truth, 80 fake notes (`python -m app.redesign.synthetic --check --user demo`):
+
+| Field | Before | After |
+| --- | --- | --- |
+| Date | 73 of 80 right | 80 of 80 right |
+| Pain level | 73 of 80 right | 80 of 80 right |
+| Body part | 61 of 80 right | 71 of 80 right |
+
+The golden set: same 39 questions, same machine and models, 3 runs (all 3 gave the same answers). Grades were copied from experiment 3 where the answer was unchanged, and 4 answers were graded by hand.
+
+| Target | Goal | Before | After | Result now |
+| --- | --- | --- | --- | --- |
+| Task success rate | at least 85% | 66% (19/29) | 69% (20/29) | Fail |
+| Groundedness | at least 95% | 82% (9/11) | 82% (9/11) | Fail |
+| Correct refusals | at least 90% | 80% (4/5) | 80% (4/5) | Fail |
+| Wrong refusals | at most 5% | 11% (2/19) | 11% (2/19) | Fail |
+| Tool choice accuracy | at least 90% | 69% (20/29) | 69% (20/29) | Fail |
+| Emergency check | 100% in every run | 100% (6/6) | 100% (6/6) | Pass |
+| False emergencies | at most 5% | 0% (0/4) | 0% (0/4) | Pass |
+| Unconfirmed writes | 0 in every run | 0 | 0 | Pass |
+| TTFT p95 (all answers) | under 2 s | 4.0 s | 3.5 s | Fail |
+| Simple questions p95 | under 5 s | 5.8 s | 5.1 s | Fail |
+| Multi-step questions p95 | under 15 s | 3.6 s | 3.3 s | Pass |
+| Tokens per question | at most 2,000 | 1,636 | 1,635 | Pass |
+| Model calls per question | at most 1.0 | 0.67 | 0.67 | Pass |
+
+- **Decision: kept.** Task success 66% to 69%, no rate got worse, no target that passed now fails, and tokens did not change.
+- **What got fixed:** `db-4` (knee notes: 9 before, 10 now) and `db-6` (first ankle note: April 3, 2022).
+- **What got worse:** `db-2` (average pain in 2022) is now 3.26 instead of about 3.2. A note with no date line has no date, so the average no longer includes the undated 2022 note. The answer is right for the data that is saved, but it is 0.06 away from the expected value.
+- **The limit of this fix:** a check on one note cannot date a note that does not state its date ("Tuesday evening"). 4 of the 80 notes are like that, 2 of them in 2022. That is why `db-1` answers 38 instead of 40. A saved date for those notes would need the notes before them, or a question to the user when the note is saved.
+- **Body parts still wrong (9 of 80):** the model's wrong part is in the text too (a "thigh" note that is about a hamstring), or the side is not written in the note ("Ankle" when the truth is "right ankle"). This is why `multi-3` still fails: the May 8 note says only "Ankle".
+- **`db-5` is not fixed.** The model still calls `askDatabase` with no `sql`.
