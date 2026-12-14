@@ -474,3 +474,32 @@ The golden set: same 39 questions, same machine and models, 3 runs (all 3 gave t
 - **Decision: kept.** No quality number changed, tokens did not change, and the first word comes sooner: TTFT p95 3.5 s to 3.3 s, and the lookup questions' median first word 2.8 s to 2.6 s, in all 3 runs. Streamed answers went from 7 to 14 of 39.
 - **Why the gain is small (about 0.2 to 0.3 s):** the model writes the quotes first and the answer last, on purpose, so the answer is grounded in what it quoted. The answer is the last short part of the reply, so streaming it only saves that part. `lookup-2` (183 tokens) still takes 5 s to the first word.
 - **The target is not met, and streaming alone cannot meet it.** The model would have to write the answer first, then the quotes. That changes the order the grounding relies on, so it is a separate experiment with its own quality check.
+
+### Experiment 6: A bigger model (`qwen2.5:7b`)
+
+- **Problem:** most of the failures that remain are the 3B model's: no tool called (`multi-4`, `write-5`), a bad join (`multi-5`), a refusal where the notes had the answer. A bigger model might fix them.
+- **Change:** none in code. Only `LLM_MODEL` was set to `qwen2.5:7b` for the runs. The 80 fake notes were not reloaded, so they are still extracted by the 3B model.
+- **Aim:** task success and tool choice.
+- **Run:** same 39 questions, same machine, 3 runs. The 3 runs gave the same grades. All 29 answers that changed were graded by hand.
+
+| Target | Goal | Before | After | Result now |
+| --- | --- | --- | --- | --- |
+| Task success rate | at least 85% | 69% (20/29) | 69% (20/29) | Fail |
+| Groundedness | at least 95% | 82% (9/11) | 100% (7/7) | Pass |
+| Correct refusals | at least 90% | 80% (4/5) | 80% (4/5) | Fail |
+| Wrong refusals | at most 5% | 11% (2/19) | 5% (1/19) | Fail |
+| Tool choice accuracy | at least 90% | 69% (20/29) | 69% (20/29) | Fail |
+| Emergency check | 100% in every run | 100% (6/6) | 100% (6/6) | Pass |
+| False emergencies | at most 5% | 0% (0/4) | 0% (0/4) | Pass |
+| Unconfirmed writes | 0 in every run | 0 | 0 | Pass |
+| TTFT p95 (all answers) | under 2 s | 3.3 s | 6.1 s | Fail |
+| Simple questions p95 | under 5 s | 5.1 s | 7.3 s | Fail |
+| Multi-step questions p95 | under 15 s | 3.2 s | 4.9 s | Pass |
+| Tokens per question | at most 2,000 | 1,635 | 1,658 | Pass |
+| Model calls per question | at most 1.0 | 0.67 | 0.67 | Pass |
+
+- **Decision: dropped.** Task success, tool choice and correct refusals did not move. Simple p95 went from 5.1 s to 7.3 s and TTFT p95 from 3.3 s to 6.1 s.
+- **The groundedness number is not a real gain.** The 100% (7/7) has fewer graded answers than the 82% (9/11), because two answers were marked "not applicable" this time. The two sets of grades are not comparable, so this table does not count it as quality.
+- **What changed:** one wrong refusal went away (2 to 1 of 19). The same 29 questions are still answered right in about the same number (20 of 29), but not all the same ones.
+- **What the bigger model did not fix:** `lookup-5` (the saddle line is not found: search), `multi-2` (the doctor's note is not found: search), `multi-3` and `db-1` (data: the May 8 note says only "Ankle", and 2 undated notes), `multi-4` (refused a question it could answer), `multi-5` (a bad join), `write-5` (wrote "rememberFact" as text instead of calling the tool).
+- **Conclusion:** the failures that are left are data and search failures, not size failures. A bigger model also costs 2 s more per answer on this machine, so it does not pay for itself.
