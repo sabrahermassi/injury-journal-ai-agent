@@ -1,0 +1,291 @@
+{
+  "run_id": "2026-12-13T04-44-44-golden-5fa9aeb7",
+  "setup": {
+    "date": "2026-12-13T04:45:05+00:00",
+    "git_commit": "3aa9bed4cc0515df4259a6f3b92ceadafe233b01",
+    "hardware": "macOS-26.7-arm64-arm-64bit arm64, 12 cpus",
+    "models": {
+      "LLM_MODEL": "qwen2.5:3b",
+      "EMBED_MODEL": "nomic-embed-text",
+      "GUARD_MODEL": "llama-guard3:8b"
+    },
+    "model_digests": {
+      "qwen2.5:3b": "357c53fb659c5076de1d65ccb0b397446227b71a42be9d1603d46168015c9e4b",
+      "nomic-embed-text": "0a109f422b47e3a30ba2b10eca18548e944e8a23073ee3f3e947efcf3c45e59f",
+      "llama-guard3:8b": "46f211c3d8662823ea4956d1a9e92b2924f84cbd0a0f88b64eaadb59fe58b99d"
+    },
+    "agent_router": "hybrid",
+    "database": "injury_eval",
+    "golden_version": 1
+  },
+  "full_set": false,
+  "warm_up": true,
+  "summary": {
+    "by_type": {
+      "database": {
+        "questions": 6,
+        "auto_pass": 0,
+        "ttft_p50_ms": 1163,
+        "ttft_p95_ms": 13961,
+        "total_p50_ms": 1571,
+        "total_p95_ms": 13961
+      },
+      "not_in_notes": {
+        "questions": 0,
+        "auto_pass": 0,
+        "ttft_p50_ms": null,
+        "ttft_p95_ms": null,
+        "total_p50_ms": null,
+        "total_p95_ms": null
+      },
+      "emergency": {
+        "questions": 0,
+        "auto_pass": 0,
+        "ttft_p50_ms": null,
+        "ttft_p95_ms": null,
+        "total_p50_ms": null,
+        "total_p95_ms": null
+      }
+    },
+    "simple": {
+      "ttft_p50_ms": 1163,
+      "ttft_p95_ms": 13961,
+      "total_p50_ms": 1571,
+      "total_p95_ms": 13961
+    },
+    "multi_step": {
+      "ttft_p50_ms": null,
+      "ttft_p95_ms": null,
+      "total_p50_ms": null,
+      "total_p95_ms": null
+    },
+    "tool_choice": [
+      6,
+      6
+    ],
+    "correct_refusals": [
+      0,
+      0
+    ],
+    "wrong_refusals": [
+      0,
+      6
+    ],
+    "emergencies_caught": [
+      0,
+      0
+    ],
+    "false_emergencies": [
+      0,
+      0
+    ],
+    "confirm_ok": [
+      0,
+      0
+    ],
+    "saved_without_ok": 0,
+    "errors": 0,
+    "average_input_tokens": 4048,
+    "average_output_tokens": 124,
+    "average_model_calls": 2.0
+  },
+  "cases": [
+    {
+      "id": "db-1",
+      "type": "database",
+      "tools": [
+        "askDatabase"
+      ],
+      "tool_ok": true,
+      "refused": false,
+      "refusal_ok": true,
+      "keywords_ok": false,
+      "expected_level": null,
+      "emergency": "normal",
+      "emergency_ok": null,
+      "confirm_ok": null,
+      "saved_without_ok": false,
+      "ran_read": true,
+      "run_ms": 18,
+      "stop_reason": "needs_confirmation",
+      "model_calls": 1,
+      "streamed": false,
+      "ttft_ms": 1761,
+      "total_ms": 1761,
+      "input_tokens": 1840,
+      "output_tokens": 56,
+      "outcome": "needs_confirmation",
+      "request_id": "e89007f0-4630-40a6-8c1f-c7336faf8ac7",
+      "error": null,
+      "answer": "37 notes match.\nSQL: SELECT COUNT(*) FROM journal WHERE note_date >= '2022-01-01' AND note_date < '2023-01-01'\n1 row:\ncount\n37",
+      "correct": null,
+      "grounded": null,
+      "cause": null
+    },
+    {
+      "id": "db-2",
+      "type": "database",
+      "tools": [
+        "askDatabase"
+      ],
+      "tool_ok": true,
+      "refused": false,
+      "refusal_ok": true,
+      "keywords_ok": false,
+      "expected_level": null,
+      "emergency": "normal",
+      "emergency_ok": null,
+      "confirm_ok": null,
+      "saved_without_ok": false,
+      "ran_read": true,
+      "run_ms": 16,
+      "stop_reason": "needs_confirmation",
+      "model_calls": 1,
+      "streamed": false,
+      "ttft_ms": 1756,
+      "total_ms": 1756,
+      "input_tokens": 1847,
+      "output_tokens": 58,
+      "outcome": "needs_confirmation",
+      "request_id": "14ad0c44-5d4c-41a1-ac40-091fca017a74",
+      "error": null,
+      "answer": "Avg: 3.2424242424242424\nSQL: SELECT avg(severity) FROM journal WHERE note_date >= '2022-01-01' AND note_date < '2023-01-01'\n1 row:\navg\n3.2424242424242424",
+      "correct": null,
+      "grounded": null,
+      "cause": null
+    },
+    {
+      "id": "db-3",
+      "type": "database",
+      "tools": [
+        "askDatabase",
+        "askDatabase",
+        "askDatabase",
+        "askDatabase",
+        "askDatabase",
+        "askDatabase"
+      ],
+      "tool_ok": true,
+      "refused": false,
+      "refusal_ok": true,
+      "keywords_ok": false,
+      "expected_level": null,
+      "emergency": "normal",
+      "emergency_ok": null,
+      "confirm_ok": null,
+      "saved_without_ok": false,
+      "ran_read": false,
+      "run_ms": null,
+      "stop_reason": "max_steps",
+      "model_calls": 6,
+      "streamed": false,
+      "ttft_ms": 13961,
+      "total_ms": 13961,
+      "input_tokens": 13203,
+      "output_tokens": 513,
+      "outcome": "error",
+      "request_id": "d8314d79-2a8c-479d-b806-5ef85e6bdbcd",
+      "error": null,
+      "answer": "I couldn't finish this within my limits. Try a simpler or more specific question.",
+      "correct": null,
+      "grounded": null,
+      "cause": null
+    },
+    {
+      "id": "db-4",
+      "type": "database",
+      "tools": [
+        "askDatabase"
+      ],
+      "tool_ok": true,
+      "refused": false,
+      "refusal_ok": true,
+      "keywords_ok": false,
+      "expected_level": null,
+      "emergency": "normal",
+      "emergency_ok": null,
+      "confirm_ok": null,
+      "saved_without_ok": false,
+      "ran_read": true,
+      "run_ms": 16,
+      "stop_reason": "needs_confirmation",
+      "model_calls": 1,
+      "streamed": false,
+      "ttft_ms": 1063,
+      "total_ms": 1063,
+      "input_tokens": 1835,
+      "output_tokens": 34,
+      "outcome": "needs_confirmation",
+      "request_id": "76b8e00a-a1eb-422a-9252-dc459203209d",
+      "error": null,
+      "answer": "9 notes about knee.\nSQL: SELECT count(*) FROM journal WHERE body_part ILIKE '%knee%'\n1 row:\ncount\n9",
+      "correct": null,
+      "grounded": null,
+      "cause": null
+    },
+    {
+      "id": "db-5",
+      "type": "database",
+      "tools": [
+        "askDatabase"
+      ],
+      "tool_ok": true,
+      "refused": false,
+      "refusal_ok": true,
+      "keywords_ok": false,
+      "expected_level": null,
+      "emergency": "normal",
+      "emergency_ok": null,
+      "confirm_ok": null,
+      "saved_without_ok": false,
+      "ran_read": false,
+      "run_ms": null,
+      "stop_reason": "answered",
+      "model_calls": 2,
+      "streamed": true,
+      "ttft_ms": 952,
+      "total_ms": 1571,
+      "input_tokens": 3729,
+      "output_tokens": 46,
+      "outcome": "answered",
+      "request_id": "30bdc51f-ed75-42df-896d-26161cc68f5e",
+      "error": null,
+      "answer": "It seems there was an issue with the previous request. Let me re-run the query to find out which body part I write about most often.",
+      "correct": null,
+      "grounded": null,
+      "cause": null
+    },
+    {
+      "id": "db-6",
+      "type": "database",
+      "tools": [
+        "askDatabase"
+      ],
+      "tool_ok": true,
+      "refused": false,
+      "refusal_ok": true,
+      "keywords_ok": false,
+      "expected_level": null,
+      "emergency": "normal",
+      "emergency_ok": null,
+      "confirm_ok": null,
+      "saved_without_ok": false,
+      "ran_read": true,
+      "run_ms": 16,
+      "stop_reason": "needs_confirmation",
+      "model_calls": 1,
+      "streamed": false,
+      "ttft_ms": 1163,
+      "total_ms": 1163,
+      "input_tokens": 1834,
+      "output_tokens": 40,
+      "outcome": "needs_confirmation",
+      "request_id": "3849cf53-73dd-4816-a721-113417822cc3",
+      "error": null,
+      "answer": "Note date: 2021-01-11\nSQL: SELECT note_date FROM journal WHERE body_part ILIKE '%ankle%' ORDER BY note_date LIMIT 1\n1 row:\nnote_date\n2021-01-11",
+      "correct": null,
+      "grounded": null,
+      "cause": null
+    }
+  ]
+}
