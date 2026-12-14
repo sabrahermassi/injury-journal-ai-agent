@@ -37,10 +37,13 @@ NAMED_DATE = re.compile(LEAD + r"([A-Za-z]{3,})\.?\s+(\d{1,2})(?:st|nd|rd|th)?,?
 DAY_FIRST_DATE = re.compile(LEAD + r"(\d{1,2})(?:st|nd|rd|th)?\s+([A-Za-z]{3,})\.?,?\s+(\d{4})\s*$", re.IGNORECASE)
 ISO_DATE = re.compile(r"^(?:date:\s*)?(\d{4})-(\d{2})-(\d{2})\s*$", re.IGNORECASE)
 SLASH_DATE = re.compile(r"^(?:date:\s*)?(\d{1,2})/(\d{1,2})/(\d{2}|\d{4})\s*$", re.IGNORECASE)
-# "3 out of 10", "4/10", "pain 6". Not a date ("3/10/2022") and not a length of time ("pain 3 days").
-NOT_A_RATING = r"(?!\s*(?:days?|weeks?|months?|years?|hours?|hrs?|minutes?|mins?|times?|km|kg|x)\b)"
+# "3 out of 10", "4/10", "pain 6". Not a date ("3/10/2022"), a length of time ("pain 3 days"), a count ("8/10 reps").
+NOT_A_RATING = (
+    r"(?!\s*(?:days?|weeks?|months?|years?|hours?|hrs?|minutes?|mins?|times?|km|kg|x"
+    r"|reps?|sets?|laps?|rounds?|steps?|runs?|sessions?|workouts?)\b)"
+)
 PAIN = re.compile(
-    r"(?<![\d/])(\d{1,2})\s*(?:/|out of)\s*10\b(?![/\d])"
+    r"(?<![\d/])(\d{1,2})\s*(?:/|out of)\s*10\b(?![/\d])" + NOT_A_RATING +
     r"|\bpain(?:\s+level)?(?:\s+(?:of|is|was|at))?\s+(\d{1,2})\b" + NOT_A_RATING,
     re.IGNORECASE,
 )

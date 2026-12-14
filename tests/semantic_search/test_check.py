@@ -109,6 +109,8 @@ def test_a_sided_phrase_does_not_make_an_injury_out_of_an_exercise() -> None:
     ("Pain 3 days after the race, knee sore", None),  # a length of time
     ("pain 2 weeks, then pain 4", 4),
     ("Pain 5 km into the run", None),
+    ("Did 8/10 reps of the calf raises, knee sore", None),  # a count, not a pain level
+    ("Completed 6 out of 10 sets, then the knee was a 4 out of 10", 4),
 ])
 def test_a_date_or_a_length_of_time_is_not_a_pain_level(text: str, expected: int | None) -> None:
     assert check_severity(text) == expected
