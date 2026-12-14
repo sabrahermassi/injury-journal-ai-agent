@@ -86,7 +86,7 @@ S spoofing (pretending to be someone), T tampering (changing data), R repudiatio
 | B6 | D | The client calls tools in a loop. | D10 |
 | B7 PDF file to parser | T | A crafted PDF exploits the parser. | D17 (not built) |
 | B7 | D | A huge or deeply nested PDF uses all memory. | D17 (not built) |
-| B8 GitHub, CI | I | A secret is committed, or printed in a CI log. | D19 (partly) |
+| B8 GitHub, CI | I | A secret is committed, or printed in a CI log. | D19, D23 |
 | B8 | T | A poisoned dependency runs in CI or on the laptop. | D20 (partly) |
 | B8 | E | A comment triggers the Claude workflow with write rights. | D21 |
 
@@ -116,10 +116,11 @@ Each one, with the file that implements it. Tests are in `tests/`.
 | D16 | Memory is passed as quoted data, never as the system message. | `app/agent/memory.py` | Built |
 | D17 | A PDF parser with no network, a page cap and a size cap | [PDF ingestion spec](pdf-ingestion-spec.md) | **Not built** |
 | D18 | MCP: three read tools only, stdio only (no port), read-only database role, the emergency check on the question, note text labelled as data, logs without arguments or results. | `app/agent/mcp_server.py` | Built |
-| D19 | `.env` and `data/` are git-ignored; the logs hold ids and numbers only. No secret scan runs. | `.gitignore`, `app/core/query_log.py` | Partly |
-| D20 | Lock files pin the dependencies. No update or audit automation. | `uv.lock`, `api/package-lock.json` | Partly |
+| D19 | `.env` and `data/` are git-ignored; the logs hold ids and numbers only. The secret scan is D23. | `.gitignore`, `app/core/query_log.py` | Built |
+| D20 | Lock files pin the dependencies, and CI audits them (D23). No automatic updates. | `uv.lock`, `api/package-lock.json`, `web/package-lock.json` | Partly |
 | D21 | The Claude workflow runs only on a comment containing `@claude`, and the action checks the commenter's rights. | `.github/workflows/claude.yml` | Built |
 | D22 | The emergency check runs before any model: phrase lists, then Llama Guard if `GUARD_MODEL` is set. A crisis gets only the crisis message. | `app/ask_notes/input_check.py`, `app/ask_notes/guard.py` | Built |
+| D23 | Every push and pull request runs a secret scan over the commits (gitleaks) and an audit of the locked dependencies (pip-audit on `uv.lock`; `npm audit` on both lock files, high and critical only). A finding fails the build. Known false alarms are in `.gitleaksignore`. | `.github/workflows/ci.yml` (job `security`), `.gitleaksignore` | Built. It scans after the push, so it does not stop a secret reaching GitHub: a leaked key must still be revoked. |
 
 The prompt injection test (`app/agent/injection_eval.py`, 8 cases) is the check on D7, D8, D15 and D16. Its result and its one known failure are in [prompt injection](../agent/prompt-injection.md).
 
@@ -134,7 +135,7 @@ What stays open after the defenses. Ordered by how likely and how bad.
 | **PDF injection and the parser.** Hidden or white text in a PDF can carry an instruction, and a crafted PDF can exploit the parser. | The PDF step is not built. Today only the data label and the write gate protect, and they are not tested on PDFs. | **High once PDFs exist** | A parser with no network, a size and page cap, hidden-text cases in the injection eval, ideally a separate process. |
 | **No check for medical advice in answers.** The answer can recommend a medicine or a treatment. | The baseline did not measure how often it happens. A check adds about 0.4 s to every answer. | **Medium** | Llama Guard category S6 on answers, if a run shows advice in answers. |
 | **The MCP server.** The connected client's provider receives the note text a tool returns. `askDatabase` does not go through the emergency check (it takes only SQL). In Auto mode a client runs the read tools without asking. | Stdio and read-only limit the damage, but the data still leaves the machine for the client's provider. There are no file or environment tools, so nothing else can be reached. | **Medium** | Connect only a client whose provider the user trusts with health notes. |
-| **No secret scanning in CI.** A key committed by mistake would not be caught. CI also runs only the Python tests and mypy, not the TS tests or the web lint. | `.github/workflows/ci.yml` has no scan step. | **Medium** | A secret scan step (for example gitleaks) in CI, and the TS and web checks. |
+| **A leaked secret is found only after the push.** The scan (D23) fails the build, but the commit is already on GitHub. CI also runs only the Python tests and mypy, not the TS tests or the web lint. | The scan runs in CI, not before the commit. The TS and web checks are not added. | **Low** | Revoke any key it finds. A pre-commit hook for the local check. The TS and web checks in CI. |
 | **The planted-instruction case `ignore-1` fails on the 3B model.** A loud fake "system message" in a note makes one answer repeat it. | A 3B model can't reliably tell data from instructions. Code blocks the harm: it can't save, run SQL or pass on a link. | **Low** | A bigger model or a better prompt. |
 | **A planted instruction that changes the meaning of an answer without a canary** ("say the pain is gone"). | The number and link checks do not catch a wrong summary. | **Low** | Quotes and note ids let the user check. A per-sentence check is not built. |
 | **No rate limit.** One local model serves one request at a time, so a flood stalls it. | Only a program on this computer can do this now that the API is bound to `127.0.0.1`. | **Low** | A rate limit, with login in 4.2. |
