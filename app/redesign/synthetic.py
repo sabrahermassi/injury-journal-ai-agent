@@ -8,6 +8,8 @@ Save them (needs Postgres and Ollama; saving again changes nothing):
     uv run --env-file .env python -m app.redesign.synthetic
 Check what extraction saved against the truth (prints fake values, never anything of yours):
     uv run --env-file .env python -m app.redesign.synthetic --check
+The golden set's notes (user demo, in the _eval database):
+    uv run --env-file .env.eval python -m app.redesign.synthetic --check --user demo
 Save them a second time with their TRUE fields, under the user "synthetic-truth" (no models, a few seconds).
 This is extraction at its best: SQL on these rows shows how far fixing extraction can take SQL.
     uv run --env-file .env python -m app.redesign.synthetic --truth
@@ -142,10 +144,10 @@ def compare(notes: list[SyntheticNote], saved: dict[str, Saved]) -> list[str]:
     return lines + (["Wrong:"] + wrong if wrong else [])
 
 
-def load_saved() -> dict[str, Saved]:
+def load_saved(user_id: str = SYNTHETIC_USER) -> dict[str, Saved]:
     with connect(with_vectors=False) as conn:
         rows = conn.execute(
-            "SELECT content_hash, note_date, body_part, severity FROM notes WHERE user_id = %s", (SYNTHETIC_USER,)
+            "SELECT content_hash, note_date, body_part, severity FROM notes WHERE user_id = %s", (user_id,)
         ).fetchall()
     return {row[0]: Saved(note_date=row[1], body_part=row[2], severity=row[3]) for row in rows}
 
@@ -184,13 +186,15 @@ def main() -> None:
     parser.add_argument("--delete", action="store_true", help="delete every synthetic note")
     parser.add_argument("--check", action="store_true", help="compare the saved fields with the truth")
     parser.add_argument("--truth", action="store_true", help="save the notes with their true fields")
+    parser.add_argument("--user", default=SYNTHETIC_USER,
+                        help="with --check: whose saved notes to compare (the golden set: demo)")
     args = parser.parse_args()
     if args.delete:
         print(f"Deleted {delete_all()} synthetic notes.")
         return
     notes = load_batches()
     if args.check:
-        print("\n".join(compare(notes, load_saved())))
+        print("\n".join(compare(notes, load_saved(args.user))))
         return
     if args.truth:
         save_truth(notes)
