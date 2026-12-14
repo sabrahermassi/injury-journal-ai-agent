@@ -37,6 +37,7 @@ def two_users(monkeypatch: pytest.MonkeyPatch) -> Iterator[str]:
     writer = make_conninfo(admin, user=WRITER, password="writer-test")
     monkeypatch.setenv("ADMIN_DATABASE_URL", admin)
     monkeypatch.setenv("DATABASE_URL", writer)
+    setup_db()  # the tables must exist before the writer is granted rights on them (a fresh database has none)
     yield WRITER
     drop_writer()
 
@@ -50,7 +51,6 @@ def test_without_an_admin_url_nothing_is_created(monkeypatch: pytest.MonkeyPatch
 
 @needs_db
 def test_the_writer_can_change_rows(two_users: str) -> None:
-    setup_db()
     user = f"test-{uuid.uuid4()}"
     with connect() as conn:  # DATABASE_URL, now the writer
         assert conn.execute("SELECT current_user").fetchone() == (two_users,)
@@ -76,7 +76,6 @@ def test_the_writer_can_change_rows(two_users: str) -> None:
     "CREATE TRIGGER stolen BEFORE INSERT ON notes EXECUTE FUNCTION nothing()",
 ])
 def test_the_writer_cannot_change_the_schema_or_the_roles(two_users: str, statement: str) -> None:
-    setup_db()
     with connect() as conn, pytest.raises(psycopg.errors.InsufficientPrivilege):
         conn.execute(statement)  # a plain string, on purpose
 
@@ -112,6 +111,52 @@ def test_setup_refuses_a_writer_that_can_create_objects(two_users: str) -> None:
             conn.execute(sql.SQL("GRANT CREATE ON SCHEMA public TO {}").format(sql.Identifier(two_users)))
             with pytest.raises(ValueError, match="create objects in schema public"):
                 setup_writer(conn)  # the second run does not remove it, it refuses to go on
+        finally:
+            conn.rollback()
+
+
+@needs_db
+def test_setup_refuses_a_role_the_writer_can_only_set_role_to(two_users: str) -> None:
+    """INHERIT FALSE, SET TRUE: the writer does not inherit the role's rights, but SET ROLE lends them. One role
+    owns a table and one can make roles; both must be refused (PostgreSQL 16 and later)."""
+    for role, extra in ((LEAKY_ROLE, "CREATEROLE"), ("table_owner_test_role", "")):
+        with connect(with_vectors=False, admin=True) as conn:
+            try:
+                setup_writer(conn)
+                conn.execute(sql.SQL("CREATE ROLE {} NOLOGIN " + extra).format(sql.Identifier(role)))
+                if not extra:
+                    conn.execute("CREATE TABLE writer_owner_test (x int)")
+                    conn.execute(sql.SQL("ALTER TABLE writer_owner_test OWNER TO {}").format(sql.Identifier(role)))
+                conn.execute(sql.SQL("GRANT {} TO {} WITH INHERIT FALSE, SET TRUE").format(
+                    sql.Identifier(role), sql.Identifier(two_users)))
+                with pytest.raises(ValueError, match=f"belongs to {role}"):
+                    setup_writer(conn)
+            finally:
+                conn.rollback()
+
+
+@needs_db
+def test_setup_refuses_a_writer_that_can_create_a_schema(two_users: str) -> None:
+    with connect(with_vectors=False, admin=True) as conn:
+        try:
+            setup_writer(conn)
+            conn.execute(sql.SQL("GRANT CREATE ON DATABASE {} TO {}").format(
+                sql.Identifier(conn.info.dbname), sql.Identifier(two_users)))
+            with pytest.raises(ValueError, match="create schemas in this database"):
+                setup_writer(conn)
+        finally:
+            conn.rollback()
+
+
+@needs_db
+def test_setup_refuses_a_writer_that_can_create_in_another_schema(two_users: str) -> None:
+    with connect(with_vectors=False, admin=True) as conn:
+        try:
+            setup_writer(conn)
+            conn.execute("CREATE SCHEMA writer_test_schema")
+            conn.execute(sql.SQL("GRANT CREATE ON SCHEMA writer_test_schema TO {}").format(sql.Identifier(two_users)))
+            with pytest.raises(ValueError, match="create objects in schema writer_test_schema"):
+                setup_writer(conn)
         finally:
             conn.rollback()
 

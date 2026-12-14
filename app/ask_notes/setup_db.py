@@ -83,7 +83,8 @@ def setup_writer(conn: psycopg.Connection) -> str | None:
 
 def check_writer_limited(conn: psycopg.Connection, user: str) -> None:
     """The GRANTs above only add rights to the writer itself. Rights it gets from a role it belongs to, from
-    PUBLIC, or by owning a table would remain: check what it can really do, and refuse to go on."""
+    PUBLIC, or by owning a table would remain: check what it can really do, and refuse to go on.
+    A plain writer owns nothing, belongs to no role and can create nothing, anywhere."""
     problems: list[str] = []
     owned = conn.execute(
         "SELECT c.relname FROM pg_class c JOIN pg_namespace n ON n.oid = c.relnamespace"
@@ -100,16 +101,24 @@ def check_writer_limited(conn: psycopg.Connection, user: str) -> None:
     ).fetchall()
     if extra:
         problems.append("it can truncate or add triggers on " + ", ".join(row[0] for row in extra))
-    can_create = conn.execute("SELECT has_schema_privilege(%s, 'public', 'CREATE')", (user,)).fetchone()
-    if can_create is not None and can_create[0]:
-        problems.append("it can create objects in schema public")
-    strong = conn.execute(
-        "SELECT rolname FROM pg_roles WHERE (rolsuper OR rolcreaterole OR rolcreatedb OR rolreplication)"
-        " AND pg_has_role(%s, oid, 'USAGE') ORDER BY 1",
+    schemas = conn.execute(
+        "SELECT nspname FROM pg_namespace WHERE nspname !~ '^pg_' AND nspname <> 'information_schema'"
+        " AND has_schema_privilege(%s, oid, 'CREATE') ORDER BY 1",
         (user,),
     ).fetchall()
-    if strong:
-        problems.append("it belongs to " + ", ".join(row[0] for row in strong))
+    if schemas:
+        problems.append("it can create objects in schema " + ", ".join(row[0] for row in schemas))
+    can_make_schemas = conn.execute("SELECT has_database_privilege(%s, current_database(), 'CREATE')", (user,)).fetchone()
+    if can_make_schemas is not None and can_make_schemas[0]:
+        problems.append("it can create schemas in this database")
+    # Any membership is refused, not only in strong roles: a role it can SET ROLE to (even with INHERIT FALSE)
+    # lends it that role's rights, such as owning a table or making roles. MEMBER covers inherit and SET alike.
+    member_of = conn.execute(
+        "SELECT rolname FROM pg_roles WHERE rolname <> %(user)s AND pg_has_role(%(user)s, oid, 'MEMBER') ORDER BY 1",
+        {"user": user},
+    ).fetchall()
+    if member_of:
+        problems.append("it belongs to " + ", ".join(row[0] for row in member_of))
     if problems:
         raise ValueError(
             f"{user} can do more than change rows: {'; '.join(problems)}. Remove those grants and memberships "
