@@ -42,7 +42,8 @@ def calls(monkeypatch: pytest.MonkeyPatch) -> Iterator[dict[str, int]]:
 
 
 def long_note() -> str:
-    return f"test-run-{uuid.uuid4()}. " + "I rolled my left ankle on the curb. It swelled up a lot. " * 30
+    first = f"April 2, 2026\n\ntest-run-{uuid.uuid4()}. I rolled my left ankle on the curb, a 6 out of 10. "
+    return first + "It swelled up a lot. " * 30
 
 
 def chunk_count(note_id: int) -> int:
@@ -58,7 +59,7 @@ def test_saves_note_fields_and_chunks(calls: dict[str, int]) -> None:
     assert chunk_count(result.note_id) == result.chunks
     with connect() as conn:
         row = conn.execute("SELECT body_part, severity, note_date::text FROM notes WHERE id = %s", (result.note_id,)).fetchone()
-    assert row == ("ankle", 6, "2026-04-02")
+    assert row == ("left ankle", 6, "2026-04-02")  # checked against the note's text (experiment 4)
 
 
 def test_saving_twice_does_not_duplicate(calls: dict[str, int]) -> None:
@@ -71,12 +72,22 @@ def test_saving_twice_does_not_duplicate(calls: dict[str, int]) -> None:
     assert calls == {"extract": 1, "embed": 1}  # the second save made no model calls
 
 
-def test_bad_date_from_the_model_is_saved_as_empty(calls: dict[str, int], monkeypatch: pytest.MonkeyPatch) -> None:
-    monkeypatch.setattr("app.ask_notes.ingest.extract", lambda text: FIELDS.model_copy(update={"date": "last spring"}))
-    result = ingest_note(long_note(), MODEL, user_id=f"test-{uuid.uuid4()}")
+def test_a_note_without_a_date_line_is_saved_without_a_date(calls: dict[str, int]) -> None:
+    """Experiment 4: the model said 2026-04-02, but the note names no day: that date is dropped."""
+    result = ingest_note(f"test-run-{uuid.uuid4()}. Sore knee today.", MODEL, user_id=f"test-{uuid.uuid4()}")
     with connect() as conn:
         row = conn.execute("SELECT note_date FROM notes WHERE id = %s", (result.note_id,)).fetchone()
     assert row == (None,)
+
+
+def test_a_wrong_date_from_the_model_is_replaced_by_the_notes_own(
+    calls: dict[str, int], monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setattr("app.ask_notes.ingest.extract", lambda text: FIELDS.model_copy(update={"date": "last spring"}))
+    result = ingest_note(long_note(), MODEL, user_id=f"test-{uuid.uuid4()}")
+    with connect() as conn:
+        row = conn.execute("SELECT note_date::text FROM notes WHERE id = %s", (result.note_id,)).fetchone()
+    assert row == ("2026-04-02",)
 
 
 def test_post_notes_endpoint(calls: dict[str, int]) -> None:
