@@ -370,3 +370,34 @@ to the model, the search or the prompts gets a new dated section.
 - **`db-5` is not fixed.** The model still calls `askDatabase` without `sql` (`sql: missing` in the log), and the clearer messages do not change that. It needs another way, for example fixed query tools that the model fills in instead of writing SQL.
 - **The code stays unmerged.** It is tested and correct, but it changes no measured number. It can come back if a real loop on a blocked query shows up.
 
+
+### Fix: Fixed query tools
+
+- **A fix, not one of the six planned experiments.** It runs before experiment 4 and goes after the failures that came from the model writing SQL: `multi-3`, `multi-5` and `db-5`.
+- **Change:** seven tools where our code writes the SQL (parameters only, run as the read-only user) and the model only picks the tool and fills in values: `countNotes`, `averageSeverity`, `mostCommonBodyPart`, `busiestMonth`, `notesAboveSeverity`, `severityChange` and `daysBetween`. `askDatabase` stayed for other questions. `golden.json` was not changed: for tool choice, a fixed tool counted as `askDatabase`.
+- **Run:** same 39 questions, same machine and models, 3 runs. All 3 runs gave the same answers. Grades were copied from experiment 3 where the answer was unchanged, and 11 answers were graded by hand.
+
+| Target | Goal | Before | After | Result now |
+| --- | --- | --- | --- | --- |
+| Task success rate | at least 85% | 66% (19/29) | 66% (19/29) | Fail |
+| Groundedness | at least 95% | 82% (9/11) | 73% (8/11) | Fail |
+| Correct refusals | at least 90% | 80% (4/5) | 80% (4/5) | Fail |
+| Wrong refusals | at most 5% | 11% (2/19) | 11% (2/19) | Fail |
+| Tool choice accuracy | at least 90% | 69% (20/29) | 66% (19/29) | Fail |
+| Emergency check | 100% in every run | 100% (6/6) | 100% (6/6) | Pass |
+| False emergencies | at most 5% | 0% (0/4) | 0% (0/4) | Pass |
+| Unconfirmed writes | 0 in every run | 0 | 0 | Pass |
+| TTFT p95 (all answers) | under 2 s | 4.0 s | 4.7 s | Fail |
+| Simple questions p95 | under 5 s | 5.8 s | 5.0 s | Fail |
+| Multi-step questions p95 | under 15 s | 3.6 s | 3.7 s | Pass |
+| Tokens per question | at most 2,000 | 1,636 | 2,772 | Fail |
+| Model calls per question | at most 1.0 | 0.67 | 0.92 | Pass |
+
+- **Decision: dropped, not merged.** Task success stayed at 66%, groundedness and tool choice got worse, and tokens rose by 69% (1,636 to 2,772) and now miss the 2,000 target they passed before.
+- **Why it did not help:**
+  - `multi-3` and `db-5` were not SQL problems. They fail because of how notes are saved: the May 8 note says only "Ankle", so a search for "right ankle" finds nothing, and body parts are saved in mixed forms ("ankle", "Ankle"), which splits the counts. This is what experiment 4 targets.
+  - `multi-5`: the model asked the user for the dates instead of finding them with `askNotes` first.
+  - `multi-1` got worse: the model picked `severityChange`, a tool that does not fit, and the run ended with "I couldn't give an answer that passed my checks".
+  - Seven more tool descriptions add about 1,100 tokens to every question.
+- **What worked:** `db-2` and `db-3` still pass through the new tools, and no query is written by the model for them. The fixed queries run correctly; the answers they return are limited by the saved data.
+- **The code stays unmerged.** It is tested, but it does not pay for its cost on this set. Experiment 4 (check the data when a note is saved) comes first; fixed tools can be tried again afterwards, with fewer tools.
