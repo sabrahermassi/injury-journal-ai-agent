@@ -46,6 +46,7 @@ from app.agent.agent import (
     EventFn,
     ToolStep,
     code_reply,
+    ready_to_show,
     run_agent,
     run_with_timeout,
     without_ids,
@@ -59,8 +60,10 @@ from app.agent.tools import (
     default_registry,
     keep_citations,
     quote_lines,
+    streaming_answer,
 )
 from app.ask_notes.answer import Citation
+from app.ask_notes.stream_answer import AnswerStream
 from app.core.embed import embed_query
 from app.core.env import require_env
 from app.core.similarity import cosine_similarity
@@ -302,6 +305,44 @@ def shown_answer(tool: str, text: str, citations: list[Citation] | None = None) 
     return text
 
 
+class Draft:
+    """The answer's text as askNotes writes it, sent to the page as "text" events (not checked yet).
+    Same id filter as the agent's own draft: "(note 7422, ...)" never shows. The done event carries the checked
+    answer, and a "reset" clears a draft whose check failed."""
+
+    def __init__(self, emit: EventFn) -> None:
+        self.emit = emit
+        self.held = ""  # streamed text not sent yet: its end may be the start of a note id
+        self.sent = False
+        self.closed = False  # a tool that timed out keeps running in its thread: its late text must not show
+
+    def close(self) -> None:
+        self.reset()
+        self.closed = True
+
+    def text(self, piece: str) -> None:
+        if self.closed:
+            return
+        self.held += piece
+        cut = ready_to_show(self.held)
+        ready, self.held = self.held[:cut], self.held[cut:]
+        if shown := without_ids(ready):
+            self.sent = True
+            self.emit({"type": "text", "text": shown})
+
+    def reset(self) -> None:
+        if self.closed:
+            return
+        self.held = ""
+        if self.sent:
+            self.emit({"type": "reset"})
+            self.sent = False
+
+    @property
+    def stream(self) -> AnswerStream:
+        return AnswerStream(text=self.text, reset=self.reset)
+
+
 def run_hybrid(
     question: str,
     router: Router | None = None,
@@ -335,11 +376,14 @@ def run_hybrid(
         name = decision.route
         arguments = search_arguments(question) if name == "searchNotes" else {"question": question}
         tool_started = time.monotonic()
+        draft = Draft(emit)
         try:
-            with collecting_citations() as found:  # this call's quotes, to cut its quotes block exactly
+            # this call's quotes, to cut its quotes block exactly; askNotes shows its answer as the model writes it
+            with collecting_citations() as found, streaming_answer(draft.stream):
                 text = run_with_timeout(lambda: registry.run(name, arguments), tool_timeout)
             keep_citations(found)  # and the run's list (the router's Sources) still gets them
         except Exception as error:  # timeout, database down, bad arguments: the agent tries instead
+            draft.close()
             logger.warning("direct %s failed (%s), sending to the agent", name, type(error).__name__)
             fallback = agent(question, registry, on_event=on_event, tool_timeout=tool_timeout, **agent_options)
             return HybridResult(fallback, decision, route_seconds, [f"{name} failed, sent to the agent"])

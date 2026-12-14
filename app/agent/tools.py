@@ -19,6 +19,7 @@ from typing import Any, Literal
 from pydantic import BaseModel, ConfigDict, Field, field_validator
 
 from app.ask_notes.answer import MIN_SCORE, Citation, ask
+from app.ask_notes.stream_answer import AnswerStream
 from app.ask_notes.ingest import ingest_note
 from app.agent.database import SCHEMA, format_result, plain_answer, run_query
 from app.agent.facts import MAX_FACT_CHARS, save_fact
@@ -236,6 +237,19 @@ def collecting_citations() -> Iterator[list[Citation]]:
         _citations.reset(token)
 
 
+_answer_stream: ContextVar[AnswerStream | None] = ContextVar("answer_stream", default=None)
+
+
+@contextmanager
+def streaming_answer(stream: AnswerStream) -> Iterator[None]:
+    """Inside this block, askNotes sends its answer's text to the page while the model writes it (not checked yet)."""
+    token = _answer_stream.set(stream)
+    try:
+        yield
+    finally:
+        _answer_stream.reset(token)
+
+
 def keep_citations(found: list[Citation]) -> None:
     """Add one accepted tool call's quotes to the run's list, if a run is collecting.
 
@@ -265,7 +279,9 @@ def dated(citation: Citation) -> str:
 
 def ask_notes(args: AskNotesArgs) -> str:
     """Project 2's Ask My Notes: input check, retrieval, answer, quote check (the same ask() code)."""
-    result = ask(args.question, require_env("EMBED_MODEL"))
+    stream = _answer_stream.get()
+    model = require_env("EMBED_MODEL")
+    result = ask(args.question, model) if stream is None else ask(args.question, model, stream=stream)
     if result.refused:
         return f"No checked answer: {result.answer}"
     found = _citations.get()

@@ -10,7 +10,8 @@ from app.ask_notes.best_search import best_search
 from app.ask_notes.input_check import Scope, check_question, scope_message
 from app.ask_notes.retrieve import RetrievedChunk, retrieve
 from app.core import query_log
-from app.core.llm import chat
+from app.ask_notes.stream_answer import AnswerField, AnswerStream
+from app.core.llm import chat, chat_stream
 from app.semantic_search.search import SearchFilters
 
 logger = logging.getLogger(__name__)
@@ -251,6 +252,7 @@ def ask(
     filters: SearchFilters | None = None,
     top_k: int = 5,
     user_id: str = "demo",
+    stream: AnswerStream | None = None,
 ) -> AskResult:
     """Check the question, retrieve passages, ask the model, check every quote. Retry once, then refuse."""
     forget_last_call()
@@ -259,18 +261,33 @@ def ask(
         return log_result(AskResult(answer=scope_message(scope), citations=[], refused=True, scope=scope))
     if not chunks:
         return log_result(AskResult(answer=NOT_FOUND, citations=[], refused=True))
-    return answer_from_chunks(question, chunks)
+    return answer_from_chunks(question, chunks, stream)
 
 
-def answer_from_chunks(question: str, chunks: list[RetrievedChunk]) -> AskResult:
+def generate(messages: list[dict[str, str]], stream: AnswerStream | None) -> tuple[str, bool]:
+    """The model's reply, and whether any of its answer was sent to the page while it was written."""
+    if stream is None:
+        return chat(messages), False
+    field, parts, sent = AnswerField(), [], False
+    for piece in chat_stream(messages):
+        parts.append(piece)
+        if text := field.feed(piece):
+            sent = True
+            stream.text(text)
+    return "".join(parts), sent
+
+
+def answer_from_chunks(question: str, chunks: list[RetrievedChunk], stream: AnswerStream | None = None) -> AskResult:
     """Ask the model to answer from these chunks, check every quote. Retry once, then refuse.
 
     Its own function so Project 3 can answer from the chunks of any search mode and judge the answers.
+    stream: the answer's text goes to the page as it is written, not checked yet. If the check fails the text
+    is cleared (stream.reset) before the second try, or before the refusal.
     """
     messages = build_messages(question, chunks)
     for attempt in (1, 2):
         with query_log.timed("generation_ms"):
-            raw = chat(messages)
+            raw, sent = generate(messages, stream)
         try:
             result = ModelAnswer.model_validate_json(raw)
         except ValidationError as error:
@@ -278,6 +295,8 @@ def answer_from_chunks(question: str, chunks: list[RetrievedChunk]) -> AskResult
         else:
             # Layer 2, the instruction: the model is allowed to say the passages don't answer.
             if not result.found:
+                if sent and stream is not None:
+                    stream.reset()
                 return log_result(AskResult(answer=NOT_FOUND, citations=[], refused=True))
             bad = find_bad_quotes(result.quotes, chunks)
             extra = [] if bad else mixed_in_words(result.answer, result.quotes, chunks, question)
@@ -292,6 +311,8 @@ def answer_from_chunks(question: str, chunks: list[RetrievedChunk]) -> AskResult
             else:
                 problem = (f"The answer uses facts from a passage you didn't quote ({', '.join(extra)}). Quote the "
                            "sentence from that passage too, or leave those facts out.")
+        if sent and stream is not None:
+            stream.reset()  # the text that was shown is not the answer
         logger.warning("answer attempt %s rejected", attempt)  # never log the question or note text
         messages = messages + [
             {"role": "assistant", "content": raw},

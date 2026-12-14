@@ -5,7 +5,7 @@ from typing import Any
 
 import pytest
 
-from app.agent import hybrid
+from app.agent import hybrid, tools
 from app.agent.agent import AgentResult
 from app.agent.hybrid import (Calibration, Decision, Label, Router, body_part_in, calibrate, neutral, rule, run_hybrid,
                                   shown_answer,
@@ -329,3 +329,64 @@ def test_a_code_reply_still_shows_its_route() -> None:
     run_hybrid("I had a stroke of luck, no fracture", router_for({}), registry([]), fake_agent([]),
                on_event=events.append)
     assert events == [{"type": "route", "route": "code", "reason": "answered by code", "seconds": 0.0}]
+
+
+# ---------- Experiment 5: askNotes' answer shows while the model writes it ----------
+
+def streaming_registry(pieces: list[str], fail: bool = False) -> ToolRegistry:
+    """An askNotes that sends its answer in pieces to whoever is listening, like the real one."""
+    def ask(args: AskNotesArgs) -> str:
+        stream = tools._answer_stream.get()
+        assert stream is not None
+        for piece in pieces:
+            stream.text(piece)
+        if fail:
+            raise RuntimeError("the model is down")
+        return "Answer: " + "".join(pieces) + "\nQuotes from the notes:\n- \"rest\" (note 7)"
+
+    registry = ToolRegistry()
+    registry.register(Tool("askNotes", "Answer from notes.", AskNotesArgs, ask, untrusted=True))
+    return registry
+
+
+def test_the_answer_reaches_the_page_before_the_tool_result() -> None:
+    events: list[dict[str, Any]] = []
+    run_hybrid("what did the physio say", router_for({"what did the physio say": 85}),
+               streaming_registry(["Rest ", "it."]), fake_agent([]), on_event=events.append)
+    assert [e["type"] for e in events] == ["route", "text", "text", "tool"]
+    assert "".join(e["text"] for e in events if e["type"] == "text") == "Rest it."
+
+
+def test_a_note_id_in_the_draft_never_shows() -> None:
+    events: list[dict[str, Any]] = []
+    run_hybrid("what did the physio say", router_for({"what did the physio say": 85}),
+               streaming_registry(["Rest it (note ", "7422, dated 2026-04-02)."]), fake_agent([]),
+               on_event=events.append)
+    shown = "".join(e["text"] for e in events if e["type"] == "text")
+    assert "7422" not in shown and "note" not in shown.lower().replace("notes", "")
+
+
+def test_a_failed_tool_clears_the_draft_before_the_agent_runs() -> None:
+    events: list[dict[str, Any]] = []
+    called: list[str] = []
+    routed = run_hybrid("what did the physio say", router_for({"what did the physio say": 85}),
+                        streaming_registry(["Rest it."], fail=True), fake_agent(called), on_event=events.append)
+    assert routed.result.answer == "from the agent"
+    assert [e["type"] for e in events] == ["route", "text", "reset"]
+
+
+def test_late_text_from_a_tool_that_timed_out_is_ignored() -> None:
+    events: list[dict[str, Any]] = []
+    draft = hybrid.Draft(events.append)
+    draft.text("Rest ")
+    draft.close()
+    draft.text("it.")  # the abandoned tool thread is still writing
+    draft.reset()
+    assert [e["type"] for e in events] == ["text", "reset"]
+
+
+def test_searchnotes_does_not_stream() -> None:
+    events: list[dict[str, Any]] = []
+    run_hybrid("show wrist notes", router_for({"show wrist notes": 5}), registry([]), fake_agent([]),
+               on_event=events.append)
+    assert [e["type"] for e in events] == ["route", "tool"]
