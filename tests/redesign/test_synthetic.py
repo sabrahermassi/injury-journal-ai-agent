@@ -182,7 +182,7 @@ def test_main_runs_one_branch(
     monkeypatch.setattr(synthetic, "save_all", lambda notes: ran.append("save"))
     monkeypatch.setattr(synthetic, "save_truth", lambda notes: ran.append("truth"))
 
-    def fake_load_saved() -> dict[str, Saved]:
+    def fake_load_saved(user_id: str = "synthetic") -> dict[str, Saved]:
         ran.append("check")
         return {}
 
@@ -213,3 +213,19 @@ def test_save_truth_writes_the_true_fields_under_its_own_user(monkeypatch: pytes
         "user_id": TRUTH_USER, "hash": content_hash(A_TEXT), "text": A_TEXT, "injury": "x",
         "body_part": "left knee", "severity": 3, "date": date(2021, 1, 4),
     }
+
+
+def test_check_reads_the_user_it_is_given(monkeypatch: pytest.MonkeyPatch) -> None:
+    """The golden set's notes belong to demo: --check --user demo compares those."""
+    users: list[str] = []
+
+    def fake_load_saved(user_id: str = "synthetic") -> dict[str, Saved]:
+        users.append(user_id)
+        return {}
+
+    monkeypatch.setattr(synthetic, "load_saved", fake_load_saved)
+    monkeypatch.setattr("sys.argv", ["synthetic", "--check", "--user", "demo"])
+    synthetic.main()
+    monkeypatch.setattr("sys.argv", ["synthetic", "--check"])
+    synthetic.main()
+    assert users == ["demo", "synthetic"]

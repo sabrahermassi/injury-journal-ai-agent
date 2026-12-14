@@ -9,6 +9,7 @@ from pydantic import BaseModel, ValidationError
 from app.ask_notes.chunker import chunk_note
 from app.core.db import connect
 from app.core.embed import embed_documents
+from app.semantic_search.extraction.check import check_fields
 from app.semantic_search.extraction.extract import extract
 from app.semantic_search.extraction.schema import Injury
 
@@ -54,6 +55,7 @@ def ingest_note(text: str, embed_model: str, user_id: str = "demo") -> IngestRes
     except ValidationError:
         fields = Injury(injury=None, body_part=None, severity=None, cause=None, date=None)
         logger.warning("extraction failed, note saved without fields (hash %s)", note_hash[:12])
+    fields = check_fields(text, fields)  # the note's own words beat the model's guess (experiment 4)
     chunks = chunk_note(0, text)  # note id is set below, once Postgres gives one
     vectors = embed_documents([chunk.text for chunk in chunks], embed_model)
 
