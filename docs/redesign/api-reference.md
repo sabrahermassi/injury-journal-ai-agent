@@ -97,7 +97,7 @@ Only the key is sent, never the write's arguments: the server keeps the proposal
 | `ran` | This call did the write. |
 | `replayed` | An earlier call with the same key did it. Nothing was saved twice. |
 | `still_running` | A call with the same key is still running. Confirm again to check on it. |
-| `cancelled` | The user pressed Cancel. Nothing was saved. |
+| `cancelled` | The user pressed Cancel. Nothing was saved by this call. **Exception:** if Cancel arrives while the first Confirm for the same key is still running, the answer is still `cancelled`, but that first write is not stopped and can still save the note. |
 | `left_pending` | Cancel was pressed while the write was still running: it was not stopped. |
 | `refused` | The query can't run (for example a column that does not exist). Retrying won't help. |
 
@@ -109,7 +109,7 @@ Only the key is sent, never the write's arguments: the server keeps the proposal
 | --- | --- | --- |
 | `400` | `{"error": "Invalid confirmation.", "issues": [...]}` | The request fails the schema. |
 | `404` | `{"error": "No pending save with this key. Ask again."}` | No proposal with this key in this conversation (already decided, or the service restarted). |
-| `503` | `{"error": "Saving failed (...). Try again: it can't save twice."}` | The write failed and nothing was saved. Confirm again retries the same key. |
+| `503` | `{"error": "Saving failed (...). Try again: it can't save twice."}` | The write failed and nothing was saved. Confirm again retries the same key. **Rare case:** if the write fails and the database also fails while its claim is being released, the claim stays `running`. After the database is back, Confirm returns `still_running` until the claim is stale (300 s), and only then runs the write again. |
 | `502` | `{"error": "The AI service sent something unexpected."}` | Python answered with another status or an unknown body. |
 | `502` | `{"error": "The AI service is not available."}` | Python can't be reached. |
 
@@ -117,7 +117,7 @@ Only the key is sent, never the write's arguments: the server keeps the proposal
 
 **Request:** `{"text": "..."}`. 1 to 20,000 characters, at least one character that is not a space, no NUL. Sent as typed (not trimmed), so the same text always gives the same note. Unknown fields are rejected.
 
-**Success:** `200`, `{"note_id": 42, "chunks": 3, "created": true}`. `created` is false when the same note was already saved: saving twice changes nothing.
+**Success:** `200`, `{"note_id": 42, "chunks": 3, "created": true}`. `created` is false when the same note was already saved with chunks for the current embedding model: saving twice changes nothing. If the embedding model has changed, saving an existing note adds chunks for the new model and returns `created: true`, so `created` does not by itself mean the note text was new.
 
 **Errors**
 
@@ -212,13 +212,13 @@ FastAPI answers on `:8000`. The page never calls it directly. The test page `/do
 | `POST /extract` | `{"note": "..."}`, 1 to 20,000 characters | `200`, the extracted fields; nothing is saved | Nothing: a Project 1 endpoint, for the `/docs` page |
 | `POST /index` | `{"notes": [...]}`, 1 to 100 notes | `200`, `{total, added, rebuilt}` | Nothing: Project 1, writes the old JSON file, not Postgres |
 
-**How Python answers errors.** The body is always `{"detail": ...}`.
+**How Python answers errors.** The body is `{"detail": ...}`, with one exception: an unhandled exception (`500`) gets Starlette's default plain-text answer, `Internal Server Error`, not JSON. A client must not assume every error body parses as JSON.
 
 | Status | When |
 | --- | --- |
 | `400` | The `Content-Length` header is not a number. |
 | `404` | `GET /notes/{id}` or `PUT /notes/{id}/fields`: no such note for this user. `POST /agent/confirm`: no pending proposal with this key. |
-| `413` | The body is larger than 1,000,000 bytes, checked before the body is read. |
+| `413` | The body is larger than 1,000,000 bytes. A declared `Content-Length` over the limit is refused before the body is read. Without one, the body is read and counted until it goes over the limit. |
 | `422` | The request fails the Pydantic model: a missing or unknown field, a value out of range, a NUL character. `detail` is FastAPI's list of problems. |
 | `502` | `POST /extract`: the model returned invalid fields twice. |
 | `503` | Ollama is down, can't be reached or is too slow, after one retry (any endpoint). `POST /agent/confirm`: the write failed. |
@@ -254,7 +254,7 @@ One list for the whole app. The page shows the `error` text as it is.
 | `400` | TS API | The request is wrong: the body fails the schema, or an id is not a number. `issues` lists the problems. | Fix the input. A bug in the page if it comes from a normal click. |
 | `404` | TS API, Python | The note or the pending save does not exist for this user. | Reload, or ask again. |
 | `413` | Python | The body is over 1 MB. The TS API's own JSON limit is 100 KB, so this rarely gets through. | Send less. |
-| `422` | Python | The body fails the Pydantic model. The TS API checks the same rules first, so the page sees it only if the two schemas drift. | A bug: the contract test should catch it. |
+| `422` | Python | The body fails the Pydantic model. The TS API checks the same rules first. The page never sees a `422`: the TS API turns it into `502` (on the agent stream, into an `error` event). | A bug in the schemas. The contract test (`api/tests/python-contract.test.ts`) compares the main schema properties, not every validator, so drift can go unseen. |
 | `502` | TS API | Python can't be reached, failed, or answered something the schema does not allow. | Start the AI service, then try again. |
 | `503` | Python, and the confirm route | Ollama is down or too slow, or a confirmed write failed (nothing saved). | Start Ollama, or press Confirm again. It can't save twice. |
 | `500` | Python | An unexpected bug. The TS API turns it into `502`. | Report it, with the `X-Request-ID` if there is one. |
