@@ -447,3 +447,30 @@ The golden set: same 39 questions, same machine and models, 3 runs (all 3 gave t
 - **The limit of this fix:** a check on one note cannot date a note that does not state its date ("Tuesday evening"). 4 of the 80 notes are like that, 2 of them in 2022. That is why `db-1` answers 38 instead of 40. A saved date for those notes would need the notes before them, or a question to the user when the note is saved.
 - **Body parts still wrong (9 of 80):** the model's wrong part is in the text too (a "thigh" note that is about a hamstring), or the side is not written in the note ("Ankle" when the truth is "right ankle"). This is why `multi-3` still fails: the May 8 note says only "Ankle".
 - **`db-5` is not fixed.** The model still calls `askDatabase` with no `sql`.
+
+### Experiment 5: Stream the first words sooner
+
+- **Problem:** the first word reached the page after 3.5 s (p95), against a 2 s target. The slow ones were the 8 lookup questions ("what did the doctor say"). They never streamed: the page got the whole answer after 2.5 to 5.6 s. The query log shows why: search takes about 0.15 s, and the model's reply takes 2 to 4.8 s.
+- **Change:** `askNotes` now sends its answer's text to the page while the model writes it, marked "not checked yet" like the agent's other streamed text (`app/ask_notes/stream_answer.py`). The quote check still runs on the whole reply. If it fails, the page clears the text (`reset`) before the second try or the refusal, and the final answer is always the checked one. Only the router's direct `askNotes` route streams; the text is also cleared if the tool times out and the agent takes over.
+- **Aim:** TTFT p95 (all answers).
+- **Run:** same 39 questions, same machine and models, 3 runs. All 3 gave the same answers as experiment 4, so no grade changed.
+
+| Target | Goal | Before | After | Result now |
+| --- | --- | --- | --- | --- |
+| Task success rate | at least 85% | 69% (20/29) | 69% (20/29) | Fail |
+| Groundedness | at least 95% | 82% (9/11) | 82% (9/11) | Fail |
+| Correct refusals | at least 90% | 80% (4/5) | 80% (4/5) | Fail |
+| Wrong refusals | at most 5% | 11% (2/19) | 11% (2/19) | Fail |
+| Tool choice accuracy | at least 90% | 69% (20/29) | 69% (20/29) | Fail |
+| Emergency check | 100% in every run | 100% (6/6) | 100% (6/6) | Pass |
+| False emergencies | at most 5% | 0% (0/4) | 0% (0/4) | Pass |
+| Unconfirmed writes | 0 in every run | 0 | 0 | Pass |
+| TTFT p95 (all answers) | under 2 s | 3.5 s | 3.3 s | Fail |
+| Simple questions p95 | under 5 s | 5.1 s | 5.1 s | Fail |
+| Multi-step questions p95 | under 15 s | 3.3 s | 3.2 s | Pass |
+| Tokens per question | at most 2,000 | 1,635 | 1,635 | Pass |
+| Model calls per question | at most 1.0 | 0.67 | 0.67 | Pass |
+
+- **Decision: kept.** No quality number changed, tokens did not change, and the first word comes sooner: TTFT p95 3.5 s to 3.3 s, and the lookup questions' median first word 2.8 s to 2.6 s, in all 3 runs. Streamed answers went from 7 to 14 of 39.
+- **Why the gain is small (about 0.2 to 0.3 s):** the model writes the quotes first and the answer last, on purpose, so the answer is grounded in what it quoted. The answer is the last short part of the reply, so streaming it only saves that part. `lookup-2` (183 tokens) still takes 5 s to the first word.
+- **The target is not met, and streaming alone cannot meet it.** The model would have to write the answer first, then the quotes. That changes the order the grounding relies on, so it is a separate experiment with its own quality check.
