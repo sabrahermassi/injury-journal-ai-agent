@@ -131,7 +131,7 @@ def test_another_users_note_cannot_be_fixed(calls: dict[str, int]) -> None:
     saved = ingest_note(long_note(), MODEL, user_id=f"test-{uuid.uuid4()}")
     other = f"test-{uuid.uuid4()}"
     assert fix_fields(saved.note_id, NoteFields(body_part="knee", severity=1, note_date=None), user_id=other) is None
-    assert fields_of(saved.note_id) == ("ankle", 6, "2026-04-02")  # unchanged
+    assert fields_of(saved.note_id) == ("left ankle", 6, "2026-04-02")  # unchanged
 
 
 def test_saving_the_same_text_again_keeps_the_fix(calls: dict[str, int]) -> None:
