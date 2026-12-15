@@ -23,7 +23,7 @@ All three are optional:
 - Run `git status`, `git branch --show-current` and `git remote get-url origin`.
 - Show me the status.
 - If HEAD is detached or a file is unmerged: stop and say why.
-- If there are no changes: skip steps 2 to 6 and go to step 7, using the last commit on the branch. If the branch is not pushed yet, stop and say so.
+- If there are no changes: skip steps 2 to 6 and go to step 7. If the branch is not pushed yet, stop and say so.
 
 ## 2. Branch
 
@@ -80,8 +80,8 @@ Only after a successful push, and only if this branch has an open pull request: 
 gh api graphql -f query='query($o:String!,$r:String!,$n:Int!){repository(owner:$o,name:$r){pullRequest(number:$n){reviewThreads(first:100){nodes{id isResolved isOutdated path line comments(first:20){nodes{author{login} body}}}}}}}' -f o=<owner> -f r=<repo> -F n=<number>
 ```
 
-- Look only at unresolved threads. Skip a thread whose last comment is already from my account (`gh api user --jq .login`), so a second run never replies twice. For each, compare its concern with the diff of the commit you just made, and decide: fixed, not fixed, or I disagree.
-- Fixed: reply with what changed and the commit hash, then resolve the thread. Do not resolve a thread only because the code changed: confirm the reviewer's actual concern is gone.
+- Look only at unresolved threads. Skip a thread whose last comment is already from my account (`gh api user --jq .login`), so a second run never replies twice. For each, compare its concern with the branch's commits and the current files, not only the commit you just made. Read `git log --oneline main..HEAD` and `git diff --merge-base main HEAD`, then decide: fixed, not fixed, or I disagree.
+- Fixed: reply with what changed and the hash of the commit that fixed it (find it with `git log --oneline main..HEAD -- <path>`), then resolve the thread. Do not resolve a thread only because the code changed: confirm the reviewer's actual concern is gone.
 - Not fixed or disagree: reply with the reason, and leave the thread open.
 - One reply per thread. Short, plain English. Never write `@coderabbitai` or any other `@name` in a reply, and never ask a bot to review again.
 - Reply to a thread:
