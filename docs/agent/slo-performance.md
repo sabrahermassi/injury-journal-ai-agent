@@ -507,7 +507,7 @@ The golden set: same 39 questions, same machine and models, 3 runs (all 3 gave t
 
 ## Final results
 
-Measured on 2026-12-14, after experiment 5, with the same 39 questions, the same machine and the same models as the baseline (`qwen2.5:3b`, 3 runs, median). The kept changes are experiments 2, 3, 4 and 5. Experiments 1 and 6, the extra experiment and the fixed query tools were dropped, so none of them is in the code.
+Measured on 2026-12-14, after experiment 5 (runs `2026-12-14T15-11-50`, `T15-13-10` and `T15-14-29` in `eval/agent/results/`), with the same 39 questions, the same machine and the same models as the baseline (`qwen2.5:3b`, 3 runs, median). The kept changes are experiments 2, 3, 4 and 5. Experiments 1 and 6, the extra experiment and the fixed query tools were dropped, so none of them is in the code.
 
 | Target | Goal | Baseline | Final | Result now |
 | --- | --- | --- | --- | --- |

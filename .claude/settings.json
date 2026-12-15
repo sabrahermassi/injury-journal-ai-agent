@@ -1,0 +1,18 @@
+{
+  "permissions": {
+    "deny": [
+      "Read(/**/.env)",
+      "Read(/**/.env.eval)",
+      "Read(/**/.env.local)",
+      "Read(/data/**)",
+      "Bash(* .env)",
+      "Bash(* */.env)",
+      "Bash(* .env.eval)",
+      "Bash(* */.env.eval)",
+      "Bash(* .env.local)",
+      "Bash(* */.env.local)",
+      "Bash(* data/*)",
+      "Bash(* */data/*)"
+    ]
+  }
+}

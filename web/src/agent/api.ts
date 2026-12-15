@@ -29,13 +29,13 @@ export type RouteEvent = {
 };
 
 // Project 4.1: the answer as the model writes it, not checked yet. reset: that text was not the answer.
-export type TextEvent = { type: "text"; text: string };
-export type ResetEvent = { type: "reset" };
+type TextEvent = { type: "text"; text: string };
+type ResetEvent = { type: "reset" };
 
 // The emergency check. crisis: the answer is the crisis message, nothing else ran.
 // medical: a warning shown above the answer or Confirm card. Its event comes first, before the answer.
 export type Emergency = { level: "crisis" | "medical"; message: string };
-export type EmergencyEvent = { type: "emergency" } & Emergency;
+type EmergencyEvent = { type: "emergency" } & Emergency;
 
 // Step 11: the validator checked a final answer. No problems = passed.
 export type CheckEvent = { type: "check"; round: number; problems: string[] };
@@ -43,12 +43,12 @@ export type CheckEvent = { type: "check"; round: number; problems: string[] };
 // The confirm card: written by our code from the checked arguments, never by the model.
 export type ConfirmCard = { title: string; text: string; action: string };
 
-export type Pending = { key: string; tool: string; arguments: Record<string, unknown>; card: ConfirmCard };
+type Pending = { key: string; tool: string; arguments: Record<string, unknown>; card: ConfirmCard };
 
 // A quote askNotes checked word for word: start and end say where it is in the note's text.
 export type Citation = { note_id: number; chunk_id: number; start: number; end: number; quote: string };
 
-export type StopReason =
+type StopReason =
   | "answered"
   | "max_steps"
   | "time_budget"

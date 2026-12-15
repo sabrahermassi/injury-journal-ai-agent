@@ -15,6 +15,8 @@
   --chart: #7a8f72;
   --error: #a5453f;
   --success: #3b7a4a;
+  --mark: #f2dd8f; /* highlighted quote: the same in light and dark */
+  --on-mark: #142922;
   --serif: "Newsreader", ui-serif, Georgia, serif;
   --sans: "Figtree", ui-sans-serif, system-ui, -apple-system, "Segoe UI", sans-serif;
   --mono: ui-monospace, SFMono-Regular, Menlo, monospace;
