@@ -9,7 +9,7 @@ I am learning. Explain each problem and the concept behind it. Do not rewrite my
 
 ## What to review
 
-- Locally: the diff of this branch against main, including uncommitted changes (`git diff main`) and new untracked files (`git status`).
+- Locally: the diff of this branch since it left main, including uncommitted changes (`git diff --merge-base main`) and new untracked files (`git status`).
 - On GitHub: the pull request's diff.
 - The changed files in full, plus their direct callers. Do not survey the rest of the codebase.
 

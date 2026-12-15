@@ -1,8 +1,8 @@
 ---
 name: push-branch
-description: Commit the changes I reviewed on a branch, push it and print the pull request link. Runs only when I type /push-branch.
+description: Stage the changed and new files, commit them, push, and print the pull request link. Works for the first commit on a new branch and for a later commit on a branch that is already pushed. Runs only when I type /push-branch.
 disable-model-invocation: true
-argument-hint: <branch> "<type: summary>" <paths>
+argument-hint: '[branch] ["type: summary"] [paths]'
 ---
 
 # Push branch
@@ -11,41 +11,58 @@ Typing /push-branch means I reviewed the changes and approve one commit and one 
 
 Arguments: $ARGUMENTS
 
-## 1. Check the input
+All three are optional:
 
-- I need a branch name, a commit message and the paths to stage.
-- The message is `type: summary`, with type `feat`, `fix`, `docs`, `chore` or `refactor`.
-- The branch is never `main`.
-- If anything is missing or unclear, stop and ask. Do not guess paths.
+- An argument that starts with `feat:`, `fix:`, `docs:`, `chore:` or `refactor:` is the commit message.
+- An argument that is an existing file or folder is a path to stage.
+- Any other argument is the branch name.
+- If an argument fits none of these, stop and ask.
 
-## 2. Look
+## 1. Look
 
 - Run `git status`, `git branch --show-current` and `git remote get-url origin`.
 - Show me the status.
+- If there are no changes, or HEAD is detached, or a file is unmerged: stop and say why.
 
-## 3. Branch
+## 2. Branch
 
-- On `main`: run `git pull --ff-only`, then `git switch -c <branch>`.
-- Already on `<branch>`: stay there.
-- On any other branch, or `<branch>` already exists elsewhere: stop and ask.
+- The branch is never `main`.
+- On `main`: I must have named a branch, or stop and ask. Run `git pull --ff-only`, then `git switch -c <branch>`. If either fails, show the error and stop.
+- On any other branch: stay there. If I named a different branch, stop and ask.
+- Run `git branch --show-current` and confirm it is the branch you will commit to.
+- Count `git rev-list --count main..HEAD`. Zero means this is the first commit on the branch. More than zero means it is a later commit.
 
-## 4. Stage
+## 3. Stage
 
-- Run `git add -- <paths I named>`. Never `git add -A`, `git add .` or `git commit -a`.
-- Never stage `.env`, `.env.*` (`.env.example` is fine) or anything under `data/`.
-- Run `git diff --cached --name-only` and show me the list.
-- If it holds a file I did not name, stop and ask.
+- If I named paths: run `git add -- <those paths>`.
+- If I named none: read `git status --porcelain --untracked-files=all` and run `git add -- <path>` for every changed and new file in it.
+- Never `git add -A`, `git add .` or `git commit -a`.
+- Never stage `.env`, `.env.*` (`.env.example` is fine) or a file under a `data/` folder at any depth. If one is in the status list, stage nothing and stop.
+- Run `git status --short`. Every change must now be staged. If a file is left over, stage it, or tell me why you did not.
+- Run `git diff --cached --no-renames --name-only` and show me the list.
+- If the list holds an excluded file, even one I named or one already staged, stop and tell me. Show me `git restore --staged -- <path>` for each, so I can unstage it.
+- If I named paths and the list holds a file I did not name, stop and ask.
+
+## 4. Message
+
+- If I gave a message, use it.
+- Otherwise write one as `type: summary` from `git diff --cached`. The type is `feat`, `fix`, `docs`, `chore` or `refactor`.
+- First commit: one line that covers the whole change.
+- Later commit: one line for only what this commit adds. Read `git log --oneline main..HEAD` so it does not repeat an earlier message. A fix after review is `fix: ...`.
+- Plain English, what changed and not how, under 72 characters, no full stop.
+- Show me the message.
 
 ## 5. Commit and push
 
 - `git commit -m "<message>"`
-- `git push -u origin <branch>`
-- Never force-push. If git refuses the commit or the push, show the error and stop.
+- If the branch has an upstream (`git rev-parse --abbrev-ref @{u}` works): `git push`.
+- Otherwise: `git push -u origin <branch>`.
+- Never force-push. If git refuses the commit or the push, show the error and stop. Do not pull or rebase to get around it.
 
 ## 6. Link and report
 
 - Take `<owner>/<repo>` from the `origin` URL.
-- Print `https://github.com/<owner>/<repo>/pull/new/<branch>`.
-- Report the commit hash, the branch and the files committed.
+- Print `https://github.com/<owner>/<repo>/pull/new/<branch>`, with the branch URL-encoded (`#` as `%23`, `%` as `%25`; keep `/`).
+- Report the commit hash, the branch, whether it was a first or a later commit, the message and the files committed.
 - Never open or merge a pull request.
 - If you run any `gh` command, add `--repo <owner>/<repo>`.
