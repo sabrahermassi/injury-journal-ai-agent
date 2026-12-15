@@ -70,7 +70,7 @@ A change to search, the agent, a prompt, the emergency check or the embeddings a
 ## Sources of truth
 
 - Code beats docs. Verify an important claim in the code before repeating it.
-- Re-architecture design (Project 4.1): `docs/redesign/` (`system-design.md`, `data-model.md`, `api-reference.md`, `pdf-ingestion-spec.md`, `threat-model.md`).
+- Re-architecture design (Project 4.1): `docs/redesign/` (`system-design.md`, `data-model.md`, `api-reference.md`, `pdf-ingestion-spec.md`, `threat-model.md`). Decisions and benchmark: `decision.md`, `benchmark.md`, `benchmark-results.md`, `data-measurements.md`.
 - Agent results and limits: `docs/agent/slo-performance.md`. The security design: `docs/redesign/threat-model.md`.
 - The course hub is a separate page; see "Course hub" below.
 
