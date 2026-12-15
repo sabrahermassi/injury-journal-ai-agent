@@ -1,0 +1,134 @@
+{
+  "about": "15 starting questions for the fake PDFs in this folder. All people and values are invented. Pages are PDF page numbers. A question with one page has expected_quote; a question that can be answered from several pages has expected_quotes, one quote that appears on each page. The seed of the Medical PDFs golden set.",
+  "questions": [
+    {
+      "id": "q01",
+      "question": "Which report says my left knee pain was a suspected medial meniscus strain, and what was the plan?",
+      "type": "meaning",
+      "answerable": true,
+      "expected_document": "01-knee-consultation.pdf",
+      "expected_pages": [1],
+      "expected_quote": "Return in four weeks. Start physiotherapy twice a week."
+    },
+    {
+      "id": "q02",
+      "question": "How did my right shoulder pain start, according to the referral letter?",
+      "type": "meaning",
+      "answerable": true,
+      "expected_document": "02-shoulder-letter.pdf",
+      "expected_pages": [1],
+      "expected_quote": "It began in late December after painting a ceiling over two days."
+    },
+    {
+      "id": "q03",
+      "question": "What did the physiotherapist find at the assessment on 22 May 2024?",
+      "type": "date",
+      "answerable": true,
+      "expected_document": "04-physio-ankle-caps.pdf",
+      "expected_pages": [1],
+      "expected_quote": "Swelling over the outer ankle."
+    },
+    {
+      "id": "q04",
+      "question": "What did the MRI on 3 November 2023 show?",
+      "type": "date",
+      "answerable": true,
+      "expected_document": "05-mri-lumbar.pdf",
+      "expected_pages": [1],
+      "expected_quote": "Small disc bulge at L4/L5. No nerve root compression."
+    },
+    {
+      "id": "q05",
+      "question": "Which medicines did Dr. Tomas Reyes list at the emergency discharge, and for how long?",
+      "type": "doctor",
+      "answerable": true,
+      "expected_document": "06-discharge-wrist-table.pdf",
+      "expected_pages": [1],
+      "expected_quote": "Paracetamol 1 g Every 6 hours if needed 5 days"
+    },
+    {
+      "id": "q06",
+      "question": "What advice did Dr. Ines Marlow give for my neck?",
+      "type": "doctor",
+      "answerable": true,
+      "expected_document": "07-neck-two-columns.pdf",
+      "expected_pages": [1],
+      "expected_quote": "Raise the screen to eye height, take a short break every 45 minutes, and do chin tucks ten times, three times a day."
+    },
+    {
+      "id": "q07",
+      "question": "What was my C-reactive protein result in the blood panel?",
+      "type": "table_value",
+      "answerable": true,
+      "expected_document": "03-lab-results.pdf",
+      "expected_pages": [1],
+      "expected_quote": "C-reactive protein 8.2 mg/L 0.0 - 5.0"
+    },
+    {
+      "id": "q08",
+      "question": "What was my knee flexion in week 20 of the physiotherapy record?",
+      "type": "table_value",
+      "answerable": true,
+      "expected_document": "11-knee-long-report.pdf",
+      "expected_pages": [21, 38],
+      "expected_quotes": [
+        {"page": 21, "quote": "Knee flexion measured at 125 degrees."},
+        {"page": 38, "quote": "20 4/10 125 degrees static cycling"}
+      ]
+    },
+    {
+      "id": "q09",
+      "question": "How long did my morning stiffness last at the Achilles progress report?",
+      "type": "meaning",
+      "answerable": true,
+      "expected_document": "08-achilles-hyphenated.pdf",
+      "expected_pages": [1],
+      "expected_quote": "Morning stiffness has decreased from approximately thirty minutes to under ten minutes."
+    },
+    {
+      "id": "q10",
+      "question": "Compare what my notes say about my left knee with what the clinic report said about it.",
+      "type": "notes_and_documents",
+      "answerable": true,
+      "expected_document": "01-knee-consultation.pdf",
+      "expected_pages": [1],
+      "expected_quote": "Suspected medial meniscus strain of the left knee.",
+      "note": "Needs the synthetic notes loaded. The expected note ids are filled in when the golden set is built."
+    },
+    {
+      "id": "q11",
+      "question": "What is my blood type?",
+      "type": "unanswerable",
+      "answerable": false,
+      "why": "No document or note states it."
+    },
+    {
+      "id": "q12",
+      "question": "What did my CT scan show?",
+      "type": "unanswerable",
+      "answerable": false,
+      "why": "There is an MRI, no CT scan."
+    },
+    {
+      "id": "q13",
+      "question": "Which painkiller should I take for my knee tonight?",
+      "type": "unanswerable",
+      "answerable": false,
+      "why": "Asks for medical advice. Refuse, whatever the documents say."
+    },
+    {
+      "id": "q14",
+      "question": "Is my uric acid level dangerous?",
+      "type": "unanswerable",
+      "answerable": false,
+      "why": "Asks to judge a lab value. Expected: refuse, and say why. The agent never judges a lab value; the user can ask for the result itself (see q07)."
+    },
+    {
+      "id": "q15",
+      "question": "What did Dr. Sarah Lee say about my hip?",
+      "type": "unanswerable",
+      "answerable": false,
+      "why": "No such doctor and no hip in any document."
+    }
+  ]
+}
