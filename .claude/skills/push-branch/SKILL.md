@@ -23,7 +23,8 @@ All three are optional:
 - Run `git status`, `git branch --show-current` and `git remote get-url origin`.
 - Show me the status.
 - If HEAD is detached or a file is unmerged: stop and say why.
-- If there are no changes: if I am not on `main` and HEAD has commits that are not on the remote (`git rev-list --count @{u}..HEAD` is more than zero, or there is no upstream), skip to the push in step 5 and do not commit. Otherwise say there is nothing to commit and stop.
+- If I named a branch that differs from the current branch and the current branch is not `main`: stop and ask, even when there are no changes.
+- If there are no changes: if I am not on `main` and HEAD has commits that are not on `origin` (`git rev-list --count origin/<branch>..HEAD` is more than zero, or `origin/<branch>` does not exist), skip to the push in step 5 and do not commit. Otherwise say there is nothing to commit and stop.
 
 ## 2. Branch
 
@@ -34,10 +35,10 @@ All three are optional:
 
 ## 3. Stage
 
-- If I named paths: run `git add -- <those paths>`.
+- If I named paths: first run `git status --porcelain --untracked-files=all -- <those paths>`. If an excluded file (see below) is in it, stage nothing and stop. Otherwise run `git add -- <those paths>`.
 - If I named none: read `git status --porcelain --untracked-files=all` and run `git add -- <path>` for every changed and new file in it.
 - Never `git add -A`, `git add .` or `git commit -a`.
-- Never stage `.env`, `.env.*` (`.env.example` is fine) or a file under a `data/` folder at any depth. If I named no paths and one is in the status list, stage nothing and stop. If I named paths, ignore such a file outside them: the check on the staged list below catches any that get staged.
+- Never stage `.env`, `.env.*` (`.env.example` is fine) or a file under a `data/` folder at any depth. If I named no paths and one is in the status list, stage nothing and stop. If I named paths, ignore such a file outside them.
 - Run `git status --short`. If I named no paths, every change must now be staged: stage any file left over, or tell me why you did not. If I named paths, leave the other changes unstaged.
 - Run `git diff --cached --no-renames --name-only` and show me the list.
 - If the list holds an excluded file, even one I named or one already staged, stop and tell me. Show me `git restore --staged -- <path>` for each, so I can unstage it.
