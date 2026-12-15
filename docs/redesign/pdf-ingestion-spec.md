@@ -178,6 +178,7 @@ Short answers from the study of the fake PDFs and their 15 questions. The design
 ### What the user wants back
 
 - **The five answerable kinds of question** in `questions.json` are meaning (q01, q02, q09), date (q03, q04), doctor (q05, q06), table value (q07, q08) and notes plus documents (q10).
+- **One sentence or a short passage with its page, not a whole report and not a whole section.** A whole report is up to 39 pages (11), and the user can open the page from the citation. The cited passage is the chunk, which is one section, so the section is what the user can read in full on request.
 - **A short answer in the PDF's own words.** A diagnosis, a medicine or a value is copied, never rephrased or interpreted (see "Safety").
 - **Every claim comes with its source:** the document, the page, the section title and the word-for-word quote. The user can open the page and check it.
 - **A question that spans notes and PDFs (q10)** gets one answer that shows which part comes from a note (with its id) and which from a PDF (with its page).
@@ -195,6 +196,7 @@ Short answers from the study of the fake PDFs and their 15 questions. The design
 - **Tables seen:** the lab values (03), the medicines (06) and the weekly table over pages 38 and 39 (11).
 - **The questions that need them:** q07 (a lab value in 03), q05 (medicines and duration in 06) and q08 (week 20 in the table of 11).
 - **The one rule:** a row is never separated from its column titles. A table that runs over a page repeats its header row, as in 11.
+- **Three options were weighed.** (1) The whole table as one chunk: the first choice, since a row keeps its column titles. (2) One chunk per row, with the header repeated in each: this is the parent-child test below, and it matters for the 39-page table in 11. (3) Rows rewritten as sentences: rejected, because a rewritten row is not in the PDF, so its quote could never match word for word, and a rewrite by a small model can change a number.
 - **Open:** whole table in one chunk, or parent-child (small row chunks that point to the whole table). It is tested in the Medical PDFs step on q05, q07 and q08, and the winner goes in the trade-offs table.
 - **A quote from a table** is the row as saved, word for word (q08's quote is the row only). The citation shows the section title next to it, so a number is not read without its table.
 
@@ -202,6 +204,7 @@ Short answers from the study of the fake PDFs and their 15 questions. The design
 
 - **Two kinds.** Refusing an upload (the codes in "Refusals", for example the scan in 12 and the 55 pages in 15) and refusing an answer (the PDFs and notes do not hold it).
 - **Refusing an answer** uses the same text as notes, "I could not find that in your notes." (`NOT_FOUND` in `app/ask_notes/answer.py`), with no citations. Whether the PDF case needs its own wording is decided in the requirements.
+- **Ambiguous questions are not refused and not guessed.** When a question fits several documents (for example "my knee report" when 01 and 11 both match), the answer lists the matching documents with their dates and asks which one. Nothing is cited until the user picks. *A proposal, to be confirmed in the requirements.*
 - **Refuse, never guess:** q11, q12 and q15 ask for something no PDF holds (blood type, a CT scan, a doctor who is not in the files).
 - **A question that asks for advice or a judgment** (q13, q14) is refused with the reason: the agent does not give medical advice or judge a value, and the user can ask for the result itself (see q07).
 - **Every refusal says why and what to try next,** and shows no file name or document text.
