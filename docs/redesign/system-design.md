@@ -214,8 +214,8 @@ flowchart TB
    - The note and its chunks are saved in one transaction.
    - The fields come back for the user to confirm. A fix goes through `PUT /notes/{id}/fields`.
 3. **Upload a PDF** (new, `POST /documents`)
-   - The upload is a multipart file with its own size limit. The current JSON body limits (1 MB in FastAPI)
-     would refuse it. To build.
+   - The upload is a multipart file with its own size limit. The JSON body limits (1 MB in FastAPI) would
+     refuse it. Built in FastAPI: `POST /documents` allows about 10 MB. Not built: the TS API side.
    - File hash: the same file twice adds nothing.
    - Text check: a scan is refused.
    - Parse into sections and pages, with a page cap.
@@ -395,12 +395,23 @@ Each main choice, the option not picked, and why.
 | Choice | Chosen | Rejected | Why |
 | --- | --- | --- | --- |
 | How the agent answers | RAG with the Project 3 search | CAG, SQL written by the model, summaries per injury, a combination | **Measured** ([decision.md](decision.md)): 47 of 66 with one call. CAG 46 with 15 times the tokens, SQL 17, summaries 42. |
-| PDF ingest | Inside the request | A background job | **Reasoned:** one user and a few PDFs a month. Project 4.2 wraps the same `ingest()` in a job. |
-| PDF chunks | By section, split when too long | Fixed size | To be **measured** in the Medical PDFs step (about 200, 400 and 600 tokens) |
-| PDF storage | Files on disk, hash and path in Postgres | Files inside Postgres | **Reasoned:** keeps the database small and backups simple |
 | Context size | `num_ctx` set on every model call (to build; only the benchmark code sets it today) | Ollama's 4,096-token default | **Reasoned:** the default silently cuts the start of a long prompt, where the system prompt and safety rules sit |
 | Doctor report | Built by code from saved fields | Written by the LLM | **Measured:** with the correct counts in the prompt, the 3B model still got only 4 of 10 count questions right |
 | Emergency check | Two phrase lists (crisis, medical) first, then Llama Guard if `GUARD_MODEL` is set | A model alone; lists alone | **Measured** (82 cases): 23/23 crisis and 37/37 medical caught, 0/22 normal flagged. The lists run first so the check works with Ollama down and costs nothing; the guard catches wording no list has, for about 0.4 s. Limits: a medical match skips the guard; the guard is optional and off in CI. |
+
+The choices for medical PDFs (reading in the request, chunking, storage, search, tables, identity, opening a page) are in "Choices for medical PDFs" below, with what each one costs.
+
+### Choices for medical PDFs
+
+| Choice | Chosen | Rejected | Why | What we gave up |
+| --- | --- | --- | --- | --- |
+| When a PDF is read | Inside the upload request | A background job | **Reasoned:** one user and a few PDFs a month, and no queue to run or maintain. `ingest()` stays one function that can be run twice safely, so Project 4.2 wraps it in a job without a rewrite. | The page waits for the whole read (the target is under 2 minutes for 50 pages) and shows "processing a PDF", with no progress bar. A question asked meanwhile waits behind the one Ollama. |
+| How a PDF is cut | By section, split only when too long | Fixed size | **To be measured** in the Medical PDFs step (about 200, 400 and 600 tokens, hit@5 and MRR). A citation needs a page and a section title, and a section keeps a finding or a table with its heading ([spec](pdf-ingestion-spec.md), "Chunking"). Notes are different: they have no headings, and fixed 300 characters won there (**measured**, 16 questions). | Simple code: it needs a parser that finds headings, and chunk sizes vary. |
+| Where the file lives | On disk, `data/docs/<hash>.pdf`, with the hash and path in Postgres | The file inside Postgres | **Reasoned:** the files are about 50 MB for 50 documents, which keeps the database small, and the parser reads a plain file. | Two places to keep in step and to back up (D29 in the [threat model](threat-model.md)). A temporary name, a rename after the commit and a rewrite on the next upload cover a crash in between ([spec](pdf-ingestion-spec.md), "Storage"). |
+| Search | One search over notes and documents, one `chunks` table | Two searches and a merge of two result lists | **Reasoned:** the best search, the vector index and the quote check already read `chunks`; a second table means a second index and a merge ([data model](data-model.md), "Document tables"). | `note_id` and `document_id` are both nullable, with a check rule. Note and PDF chunks compete for the same 5 places (the effect is measured in the Medical PDFs step). PDF chunks need their own user filter (D28), and `retrieve.py` and `bm25.py` must change. |
+| Tables | The whole table as one chunk (the first choice) | One chunk per row with the header repeated (parent-child); rows rewritten as sentences | **To be measured** on q05, q07 and q08 in sub-step 8. Whole keeps a row with its column titles. Sentences are rejected: a quote could never match word for word, and a small model can change a number. | A question about one row must find the whole table, which can lower precision. A table over the maximum length is split by rows, with the header repeated. |
+| Same document | The same file hash for the same user | Title plus date | **Reasoned:** two real reports can share a title and a date, and the same file twice is already caught by the hash. | A re-exported PDF of the same report has different bytes, so it is saved as a second document. |
+| Opening a cited page | The saved file, opened at `#page=N` in the browser's viewer | Rendering the page on the server, or saving the page text | **Reasoned:** the page has no saved text of its own (the cleaned text lives only in the chunks), and rendering needs a new library. | No highlight of the quote on the page, and it relies on the browser's viewer honouring `#page=N` (not tested yet). |
 
 ### Gaps against the non-functional requirements
 

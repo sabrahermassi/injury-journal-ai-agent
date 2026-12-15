@@ -213,7 +213,7 @@ FastAPI answers on `:8000`. The page never calls it directly. The test page `/do
 | `POST /journal` | as `/api/journal` | `200`, the list of notes | TS API |
 | `GET /journal/body-parts` | none | `200`, the list | TS API |
 | `GET /journal/timeline` | none | `200`, the list | TS API |
-| `POST /documents` (planned) | multipart, one PDF in `file` | `200`, `{document, created, chunks}` | TS API |
+| `POST /documents` (text check built; the rest planned) | multipart, one PDF in `file` | Planned: `200`, `{document, created, chunks}`. Built today: `200`, `{page_count, blank_pages}` | TS API |
 | `GET /documents` (planned) | none | `200`, `{documents: [...]}` | TS API |
 | `PUT /documents/{document_id}/fields` (planned) | as `/api/documents/:id/fields` | `200`, the document | TS API |
 | `GET /documents/{document_id}/file` (planned) | none | `200`, the PDF bytes | TS API |
@@ -224,9 +224,9 @@ FastAPI answers on `:8000`. The page never calls it directly. The test page `/do
 
 | Status | When |
 | --- | --- |
-| `400` | The `Content-Length` header is not a number. |
+| `400` | The `Content-Length` header is not a number. `POST /documents`: no file, or more than one (`bad_upload`). |
 | `404` | `GET /notes/{id}` or `PUT /notes/{id}/fields`: no such note for this user. `POST /agent/confirm`: no pending proposal with this key. |
-| `413` | The body is larger than 1,000,000 bytes. A declared `Content-Length` over the limit is refused before the body is read. Without one, the body is read and counted until it goes over the limit. |
+| `413` | The body is larger than 1,000,000 bytes. A declared `Content-Length` over the limit is refused before the body is read. Without one, the body is read and counted until it goes over the limit. `POST /documents` is the exception: it allows about 10 MB and answers the coded `too_large` body in both cases. |
 | `422` | The request fails the Pydantic model: a missing or unknown field, a value out of range, a NUL character. `detail` is FastAPI's list of problems. |
 | `502` | `POST /extract`: the model returned invalid fields twice. |
 | `503` | Ollama is down, can't be reached or is too slow, after one retry (any endpoint). `POST /agent/confirm`: the write failed. |
@@ -248,7 +248,8 @@ The document routes are designed here from the [PDF ingestion spec](pdf-ingestio
 - **Request:** a multipart upload with one PDF in a field named `file`, and nothing else. The TS API counts the bytes as they arrive (10 MB) and checks the first bytes (`%PDF-`) before passing the file on; Python checks again.
 - **What it does:** everything inside the request, no queue: same-hash check, page count, text check, parse, extract the fields, chunk, embed, save (the steps in the spec's "The upload, step by step"). It can take up to the 2 minutes the system design allows for 50 pages, so the TS API's timeout for this route is longer than for the others (value set in the Medical PDFs step), and the page shows "processing a PDF" while it waits.
 - **Success:** `200`, `{"document": {...}, "created": true, "chunks": 9}`. `document` is the same object the list and the fix return (`id`, `title`, `page_count` and the 8 fields), so the page has one shape to read. `created` is false when the same file was already saved (found by its hash): the saved document comes back and nothing is read again.
-- **Errors:** each refusal has a status, a `code` and a message, written once in the spec's "Refusals" (`not_pdf` 415, `too_large` 413, `too_many_pages` 422, `no_text` 422, `empty` 422, `unreadable` 422, `fields_failed` 503, `model_down` 503, `save_failed` 500). Python's body is `{"detail": {"code": "...", "message": "..."}}`, and the TS API passes it on only when it matches that shape. Python never answers `502` here: on the TS API `502` stays "the AI service is not available". `400` on the TS API, `{"error": "Upload exactly one PDF file."}`: no file, or more than one. It has no `code`: it is a request-shape error like the other `400`s, and Python never sees it because the TS API checks first.
+- **Errors:** each refusal has a status, a `code` and a message, written once in the spec's "Refusals" (`not_pdf` 415, `too_large` 413, `too_many_pages` 422, `no_text` 422, `empty` 422, `unreadable` 422, `bad_upload` 400, `fields_failed` 503, `model_down` 503, `save_failed` 500). Python's body is `{"detail": {"code": "...", "message": "..."}}`, and the TS API passes it on only when it matches that shape. Python never answers `502` here: on the TS API `502` stays "the AI service is not available". No file, or more than one, is `bad_upload` `400` with the message "Upload exactly one PDF file." Python answers it in the same coded body (built). The TS API checks first and answers `400` `{"error": "Upload exactly one PDF file."}` with no `code`, like its other `400`s (not built).
+- **Built so far:** only Python's `POST /documents`, and only the text check: a PDF that passes gets back `{"page_count": 3, "blank_pages": []}` and nothing is saved. The success body above is for when the later steps exist.
 - **Nothing is half saved:** every refusal leaves the database and `data/docs/` as they were.
 
 ### `GET /api/documents` and `GET /documents` (planned)

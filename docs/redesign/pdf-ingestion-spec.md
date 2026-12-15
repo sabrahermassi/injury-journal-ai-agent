@@ -2,7 +2,7 @@
 
 How a medical PDF becomes searchable records: what is read from it, what is refused, how it is cut into
 chunks, how it is uploaded and where it is stored. Written by hand from the repo and the
-[system design](system-design.md). **Only the document tables are built** (see the [data model](data-model.md)); the upload, the chunker and the routes are not. The Medical PDFs step builds them, and
+[system design](system-design.md). **Only the document tables, the text check and its upload route are built** (see the [data model](data-model.md) and "The text check"); extraction, the chunker, embedding, saving and the other routes are not. The Medical PDFs step builds them, and
 numbers marked *measured later* are decided there, on test PDFs, not guessed here.
 
 ## Scope
@@ -63,10 +63,12 @@ Eight fields, one per column of the `documents` table in the [data model](data-m
 ## The text check
 
 - **Read the text layer** of every page. A PDF made from a scan or photo has pictures and no text layer.
-- **Refuse** when the whole file has almost no text: fewer than 200 characters in total, or fewer than 25 per page on average. *The exact numbers are tuned on the fake scanned PDF and the fake text PDFs in the Medical PDFs step.*
+- **Refuse** when the whole file has almost no text: fewer than 200 characters in total, or fewer than 25 per page on average. **Tuned on the 15 fake PDFs, and kept at 200 and 25:** the text PDFs have between 320 characters in total (09) and 671 (01) on one page, the 39-page report averages 406 per page, the partly scanned file averages 264 per page, and the scan has 0. Nothing sits near the line, so the starting numbers stay. They are untested on a real scan, which may carry a stamp or a page number: that is a few characters a page, still under 25.
 - **A partly scanned file** (some pages with text, some without) passes if it meets the rule. The pages with no text are skipped, and the upload result lists their page numbers so the user knows they are not searchable.
 - **No OCR.** Reading a scan is out of scope: it is slow, wrong often enough to be dangerous in a medical document, and needs another model.
 - **It runs first.** The check comes before any model call, so a refused file costs milliseconds.
+- **Built:** `check_pdf(data)` in `app/ask_notes/pdf_check.py` does every check in "Upload and limits" for one file. In order: empty, type by content (`%PDF-`), size, can it be opened, page count, then the text rule. It returns the text of each page and the blank page numbers, or raises `PdfRefused` with the status, code and message of "Refusals". It reads the file with pdfplumber and calls no model. Any error inside the parser (a damaged page, a malformed object) is `unreadable`, never a crash, and pdfminer's warnings, which print pieces of a damaged file, are turned off: the log gets only the error's class name.
+- **The route for it is built too:** `POST /documents` in `app/ask_notes/documents_router.py` reads a multipart body with exactly one file in the field `file` (no file, a second file or any other field is `bad_upload`), allows a body of about 10 MB (a bigger one is refused as `too_large` before it is read; every other route keeps its 1 MB limit), and runs `check_pdf`. Until the later steps exist, a PDF that passes gets back only `{"page_count", "blank_pages"}`: nothing is extracted, embedded or saved.
 
 ## Chunking
 
@@ -86,16 +88,15 @@ Eight fields, one per column of the `documents` table in the [data model](data-m
 | File type | PDF only | Both hops. By the first bytes of the file (`%PDF-`), not only the name or the type the browser sends. |
 | File size | 10 MB | The TS API counts bytes as they arrive; FastAPI counts again. |
 | Pages | 50 | FastAPI, from the PDF's page count, before reading any text. |
-| Files per request | 1 | The TS API. No file, or a second file, is a `400` there ([API reference](api-reference.md)); Python never sees it. |
+| Files per request | 1 | Both hops. No file, or a second file, is `bad_upload` `400` in Python (built); the TS API answers its own `400` first once it is built ([API reference](api-reference.md)). |
 
 - **A multipart upload:** one file in a field named `file`, nothing else.
 - **Why these numbers:** the system design plans for up to 50 documents of about 30 pages. 50 pages leaves room for a long report, and 10 MB is far above a text PDF of 50 pages. A bigger limit holds the one local model for minutes, and a question asked at the same time waits.
-- **What has to change in the code** (none of this is built):
-  - `BodySizeLimit` in `app/core/request_limits.py` refuses any body over 1,000,000 bytes. The upload route needs its own 10 MB limit.
-  - The TS API reads only JSON (`express.json()` in `api/src/app.ts`). It needs a multipart reader.
-  - FastAPI needs a multipart reader (`python-multipart`) for `UploadFile`.
-  - Each of these is a new dependency, so **each needs your approval** before it is added.
-- **The parser is not chosen here.** PyMuPDF, pdfplumber and Docling are the candidates. The Medical PDFs step picks one by testing sections, tables and page numbers on 5 fake PDFs. It is also a new dependency.
+- **What had to change in the code:**
+  - `BodySizeLimit` in `app/core/request_limits.py` refused any body over 1,000,000 bytes. **Built:** it takes a limit and a refusal per path, and `/documents` allows about 10 MB; every other route keeps 1 MB.
+  - FastAPI needed a multipart reader. **Built:** `python-multipart` was already installed through `fastapi[standard]`, so no new dependency was added.
+  - The TS API reads only JSON (`express.json()` in `api/src/app.ts`). **Not built:** it needs a multipart reader, which is a new dependency and **needs your approval** before it is added.
+- **The parser:** PyMuPDF, pdfplumber and Docling were the candidates. **pdfplumber was added for the text check** (the owner approved it: MIT licence, pure Python, reads tables). The parse step still tests sections, tables and page numbers on 5 fake PDFs, and can replace it if it does worse.
 - **The parser has no network.** It only reads the bytes it is given.
 
 ## Storage
@@ -130,6 +131,7 @@ Every refusal says what is wrong and what to do, in plain words. The message is 
 | A broken or locked PDF | `422` | `unreadable` | This PDF can't be read. It may be damaged or password protected. |
 | The model failed twice | `503` | `fields_failed` | The model could not read the fields of this PDF. Nothing was saved. Try again. |
 | Ollama is down or too slow | `503` | `model_down` | The model is not responding. Is Ollama running? |
+| No file, or more than one | `400` | `bad_upload` | Upload exactly one PDF file. |
 | The database or the disk failed | `500` | `save_failed` | Saving failed. Nothing was saved. Try again. |
 | The same file again | `200` | none | Not an error: the saved document, with `created: false`. |
 
