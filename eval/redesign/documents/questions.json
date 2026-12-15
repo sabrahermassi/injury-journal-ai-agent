@@ -1,5 +1,5 @@
 {
-  "about": "15 starting questions for the fake PDFs in this folder. All people and values are invented. Pages are PDF page numbers. The seed of the Medical PDFs golden set.",
+  "about": "15 starting questions for the fake PDFs in this folder. All people and values are invented. Pages are PDF page numbers. A question with one page has expected_quote; a question that can be answered from several pages has expected_quotes, one quote that appears on each page. The seed of the Medical PDFs golden set.",
   "questions": [
     {
       "id": "q01",
@@ -71,7 +71,10 @@
       "answerable": true,
       "expected_document": "11-knee-long-report.pdf",
       "expected_pages": [21, 38],
-      "expected_quote": "20 4/10 125 degrees static cycling"
+      "expected_quotes": [
+        {"page": 21, "quote": "Knee flexion measured at 125 degrees."},
+        {"page": 38, "quote": "20 4/10 125 degrees static cycling"}
+      ]
     },
     {
       "id": "q09",
