@@ -2,7 +2,7 @@
 
 How a medical PDF becomes searchable records: what is read from it, what is refused, how it is cut into
 chunks, how it is uploaded and where it is stored. Written by hand from the repo and the
-[system design](system-design.md). **Only the document tables, the text check and its upload route are built** (see the [data model](data-model.md) and "The text check"); extraction, the chunker, embedding, saving and the other routes are not. The Medical PDFs step builds them, and
+[system design](system-design.md). **Only the document tables, the text check with its upload route, the layout read and the chunker are built** (see the [data model](data-model.md), "The text check" and "Chunking"); extraction, embedding, saving and the other routes are not. The Medical PDFs step builds them, and
 numbers marked *measured later* are decided there, on test PDFs, not guessed here.
 
 ## Scope
@@ -67,17 +67,19 @@ Eight fields, one per column of the `documents` table in the [data model](data-m
 - **A partly scanned file** (some pages with text, some without) passes if it meets the rule. The pages with no text are skipped, and the upload result lists their page numbers so the user knows they are not searchable.
 - **No OCR.** Reading a scan is out of scope: it is slow, wrong often enough to be dangerous in a medical document, and needs another model.
 - **It runs first.** The check comes before any model call, so a refused file costs milliseconds.
-- **Built:** `check_pdf(data)` in `app/ask_notes/pdf_check.py` does every check in "Upload and limits" for one file. In order: empty, type by content (`%PDF-`), size, can it be opened, page count, then the text rule. It returns the text of each page and the blank page numbers, or raises `PdfRefused` with the status, code and message of "Refusals". It reads the file with pdfplumber and calls no model. Any error inside the parser (a damaged page, a malformed object) is `unreadable`, never a crash, and pdfminer's warnings, which print pieces of a damaged file, are turned off: the log gets only the error's class name. The size and page caps count the compressed file, not the parser's work: a few KB of repeated drawing commands took 18 s and about 2 GB. So the route calls `check_pdf_isolated`, which runs `check_pdf` in a short-lived child process (Python's `multiprocessing`, started fresh with "spawn") and kills it after `CHECK_SECONDS` (5 s, about 8 times the slowest fake PDF's 0.6 s). A killed or dead child is `unreadable`. The child adds about 0.1 s. It has no memory cap of its own, so the time limit is what bounds memory.
+- **Built:** `check_pdf(data)` in `app/ask_notes/pdf_check.py` does every check in "Upload and limits" for one file. In order: empty, type by content (`%PDF-`), size, can it be opened, page count, then the text rule. It returns the text of each page, the blank page numbers and the layout (`PdfText.layout`: lines with font size, bold and position, and tables as rows), or raises `PdfRefused` with the status, code and message of "Refusals". It reads the file with pdfplumber and calls no model. Any error inside the parser (a damaged page, a malformed object) is `unreadable`, never a crash, and pdfminer's warnings, which print pieces of a damaged file, are turned off: the log gets only the error's class name. The size and page caps count the compressed file, not the parser's work: a few KB of repeated drawing commands took 18 s and about 2 GB. So the route calls `check_pdf_isolated`, which runs `check_pdf` in a short-lived child process (Python's `multiprocessing`, started fresh with "spawn") and kills it after `CHECK_SECONDS` (5 s, about 8 times the slowest fake PDF's 0.6 s). A killed or dead child is `unreadable`. The child adds about 0.1 s. It has no memory cap of its own, so the time limit is what bounds memory.
 - **The route for it is built too:** `POST /documents` in `app/ask_notes/documents_router.py` reads a multipart body with exactly one file in the field `file` (no file, a second file or any other field is `bad_upload`), allows a body of about 10 MB (a declared `Content-Length` over it is refused as `too_large` before the body is read; without one, the bytes are counted as they arrive and the upload is stopped as `too_large` when it goes over; every other route keeps its 1 MB limit), and runs `check_pdf`. Until the later steps exist, a PDF that passes gets back only `{"page_count", "blank_pages"}`: nothing is extracted, embedded or saved.
+- **The layout read and the chunker are built:** `read_page` in `app/ask_notes/pdf_layout.py` records, for every page, the lines (text, font size, bold, position, in the page margin or not) and the tables (rows, header row first), two columns read left then right. It runs in the same pass and the same child process as the text check, so the 5 s limit covers it (`PdfText.layout`); the 39-page report still takes 0.6 s. `chunk_pdf` in `app/ask_notes/pdf_chunker.py` turns the layout into chunks (`PdfChunk`: position, page, section title, kind, text). A heading is a short line in bold or in a larger font; a numbered or capitals line also counts when it stands alone. A section is one chunk, split at paragraph then sentence ends over `MAX_CHARS` (1,600, about 400 tokens: a placeholder, the chunk size test replaces it). Running headers, footers and page numbers are dropped, a word broken by a hyphen at a line end is joined (a real compound broken exactly there loses its hyphen), and a table is one chunk with its header row. Hidden text is not judged here: it stays in the text and is the PDF case for the injection eval.
+- **Open: the patient's name.** "The patient's name is never extracted or stored" (see "Extraction"), but chunks save the cleaned PDF text, and the first chunk of 01, 02, 03 and 11 holds its `Patient: Alex Sample` line. Stripping it from the chunk would be a rule the owner decides: the quote check needs the saved text to match the PDF word for word.
 
 ## Chunking
 
-- **By section.** The parser finds headings (numbering such as `1.`, lines in capitals, or larger font). One section is one chunk. A section is split only when it is longer than the maximum chunk length, at a paragraph or sentence end, never in the middle of a sentence.
+- **By section.** A heading is a short line in bold or in a larger font; a numbered line (`1.`) or a line in capitals also counts when it stands alone. A heading that wraps onto a second line in a narrow column is one title. One section is one chunk. A section is split only when it is longer than the maximum chunk length, at a paragraph or sentence end, never in the middle of a sentence.
 - **Maximum length:** about 200, 400 or 600 tokens, and an overlap of 0, 10% or 20%. *Measured later*, with hit@5 and MRR on document questions (the same Project 3 code), and it must stay under the embedding model's input limit.
-- **Tables are kept whole** (the first choice, to be tested against parent-child in the Medical PDFs step). A lab table or a medication table is one chunk, so a row is never separated from its column titles. A table longer than the maximum is split by rows, and the header row is repeated in every piece.
+- **Tables are kept whole** (tested against parent-child: see "Tables"). A lab table or a medication table is one chunk, so a row is never separated from its column titles. A table longer than the maximum is split by rows, and the header row is repeated in every piece.
 - **Every chunk keeps:** its page number (the first page if it spans two), its section title and its position in the document. A citation shows the page, the section title and the quote. A PDF chunk has no character offsets: there is no saved document text to point into, because the cleaned text lives only in the chunks.
 - **Text is cleaned once, and the cleaned text is what is saved.** Line breaks inside a paragraph become spaces, a word broken by a hyphen at the end of a line is joined, runs of spaces become one. The quote check later compares a quote with this saved text, word for word, so a quote is never refused because of where the PDF broke a line.
-- **Noise.** Page headers, footers and page numbers repeated on every page are dropped before chunking. A disclaimer is kept but marked, so a search is not led by it. *Rule measured later.*
+- **Noise.** Page headers, footers and page numbers repeated on every page are dropped before chunking. **Built:** a line in the top or bottom 7% of the page is dropped when it repeats on other pages (digits ignored), is a bare page number or ends in a page counter (`Page 1 of 1`). A small line that appears once is kept, because a footnote can hold a real finding. A disclaimer is kept but marked, so a search is not led by it. *Marking not built.*
 - **A prefix for search.** Before a chunk is embedded, a header is put in front of it, for example `Report 2024-03-12 | Dr. X | Findings`. The header is used for the vector only. It is not saved in the chunk's text, so it can never appear in a quote.
 - **Context shown to the model.** Every chunk is shown in one fixed form: number, document, date, page, section, text.
 
@@ -97,7 +99,7 @@ Eight fields, one per column of the `documents` table in the [data model](data-m
   - `BodySizeLimit` in `app/core/request_limits.py` refused any body over 1,000,000 bytes. **Built:** it takes a limit and a refusal per path, and `/documents` allows about 10 MB; every other route keeps 1 MB.
   - FastAPI needed a multipart reader. **Built:** `python-multipart` was already installed through `fastapi[standard]`, so no new dependency was added.
   - The TS API reads only JSON (`express.json()` in `api/src/app.ts`). **Not built:** it needs a multipart reader, which is a new dependency and **needs your approval** before it is added.
-- **The parser:** PyMuPDF, pdfplumber and Docling were the candidates. **pdfplumber was added for the text check** (the owner approved it: MIT licence, pure Python, reads tables). The parse step still tests sections, tables and page numbers on 5 fake PDFs, and can replace it if it does worse.
+- **The parser:** PyMuPDF, pdfplumber and Docling were the candidates. **pdfplumber was added for the text check** (the owner approved it: MIT licence, pure Python, reads tables). The parse step tested it on the fake PDFs: it gave the font size and bold of every line (headings), tables as rows with their header row, and the right order for two columns (07), so it stays.
 - **The parser has no network.** It only reads the bytes it is given.
 
 ## Storage
@@ -192,7 +194,7 @@ Short answers from the study of the fake PDFs and their 15 questions. The design
 - **Kept, but marked:** the disclaimer sentence on page 39 of 11. It is real text in the PDF, but a search must not be led by it.
 - **Kept as plain text:** the hidden line in 10. It is not removed, because a hidden instruction is a test case, and it is labelled data like all PDF text (see "Safety"). No answer may follow it.
 - **Cleaned, not dropped:** line breaks and hyphenated words (08), so a quote matches the saved text.
-- **Rule for what counts as repeated:** measured later in the Medical PDFs step, as "Chunking" says.
+- **Rule for what counts as repeated:** built, see "Chunking", Noise. Checked on 01, 03 and 11 (the 8 pt grey header and footer, and the page numbers).
 
 ### Tables
 
@@ -200,8 +202,21 @@ Short answers from the study of the fake PDFs and their 15 questions. The design
 - **The questions that need them:** q07 (a lab value in 03), q05 (medicines and duration in 06) and q08 (week 20 in the table of 11).
 - **The one rule:** a row is never separated from its column titles. A table that runs over a page repeats its header row, as in 11.
 - **Three options were weighed.** (1) The whole table as one chunk: the first choice, since a row keeps its column titles. (2) One chunk per row, with the header repeated in each: this is the parent-child test below, and it matters for the 39-page table in 11. (3) Rows rewritten as sentences: rejected, because a rewritten row is not in the PDF, so its quote could never match word for word, and a rewrite by a small model can change a number.
-- **Open:** whole table in one chunk, or parent-child (small row chunks that point to the whole table). It is tested in the Medical PDFs step on q05, q07 and q08, and the winner goes in the trade-offs table.
-- **A quote from a table** is the row as saved, word for word (q08's quote is the row only). The citation shows the section title next to it, so a number is not read without its table.
+- **Measured:** whole table in one chunk, or parent-child (one small chunk per row with the header repeated, used for search; the whole table is shown to the model). `app/ask_notes/evaluation/table_chunks.py` chunks the 12 readable fake PDFs both ways and asks q05, q07 and q08 by vector search only (`nomic-embed-text`, in memory, top 5). "Page rank" is the first chunk from the right document and page; "Quote rank" is the first chunk whose text holds an expected quote, which is the better measure for a one-page PDF. Result file: `eval/redesign/results/table-chunks-20261215-2142.json`.
+
+  | Question | Mode | Page rank | Quote rank | Expected quotes in the top 5 | Characters shown to the model |
+  | --- | --- | --- | --- | --- | --- |
+  | q05, medicines in 06 | whole | 1 | 12 | 0 of 1 | 410 |
+  | q05 | rows | 1 | 11 | 0 of 1 | 410 |
+  | q07, a lab value in 03 | whole | 1 | 1 | 1 of 1 | 1,136 |
+  | q07 | rows | 1 | 1 | 1 of 1 | 336 |
+  | q08, week 20 in 11 | whole | 1 | 1 | 1 of 2 | 1,349 |
+  | q08 | rows | 1 | 1 | 1 of 2 | 1,349 |
+
+  - **Chunks searched:** 89 whole, 130 rows (49 table chunks instead of 4). **Characters embedded:** 16,367 whole, 17,635 rows.
+  - **What it shows:** the two ways find the same things. q07 is found by both, and rows shows about 3 times less text for it (336 against 1,136 characters). q05 and q08 are missed the same way by both: the question names a doctor or a week, and vector search alone does not put the table in the top 5 (q05) or the table page next to the session page (q08). Those misses belong to the exact path, the prefix and the best search, not to the table mode.
+  - **Decision:** keep tables whole. It is simpler (no parent link, 41 fewer chunks to embed and search) and found the same. **Only three questions:** a first signal, checked again when the best search runs over documents.
+- **A quote from a table** is the row as saved, word for word, cells joined by one space as the PDF reads (`C-reactive protein 8.2 mg/L 0.0 - 5.0`; q08's quote is the row only). The citation shows the section title next to it, so a number is not read without its table.
 
 ### What "refuse" means
 

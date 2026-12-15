@@ -1,0 +1,87 @@
+"""The layout reader: lines with font and position, tables as rows, two columns in reading order."""
+
+from pathlib import Path
+
+from app.ask_notes.pdf_check import check_pdf
+from app.ask_notes.pdf_layout import Line, Table, column_gap
+
+FAKE_PDFS = Path(__file__).parents[2] / "eval" / "redesign" / "documents"
+
+
+def layout_of(name: str) -> list[Line | Table]:
+    return check_pdf((FAKE_PDFS / name).read_bytes()).layout
+
+
+def lines_of(name: str) -> list[Line]:
+    return [item for item in layout_of(name) if isinstance(item, Line)]
+
+
+def chars(*spans: tuple[float, float], count: int = 10) -> list[dict[str, float]]:
+    return [{"x0": start, "x1": end} for start, end in spans for _ in range(count)]
+
+
+def test_two_columns_have_a_gap_in_the_middle() -> None:
+    gap = column_gap(chars((57, 280), (310, 540)), width=595)
+    assert gap is not None and 280 < gap < 310
+
+
+def test_one_column_has_no_gap() -> None:
+    assert column_gap(chars((57, 540)), width=595) is None
+
+
+def test_a_line_across_the_middle_means_one_column() -> None:
+    assert column_gap(chars((57, 280), (310, 540), (57, 540), count=1), width=595) is None
+
+
+def test_a_narrow_space_between_words_is_not_a_column_gap() -> None:
+    assert column_gap(chars((57, 290), (294, 540)), width=595) is None
+
+
+def test_a_gap_with_text_on_one_side_only_is_not_two_columns() -> None:
+    assert column_gap([*chars((57, 280), count=50), *chars((310, 330), count=1)], width=595) is None
+
+
+def test_a_heading_is_bold_and_larger_than_the_body_text() -> None:
+    lines = lines_of("01-knee-consultation.pdf")
+    heading = next(line for line in lines if line.text == "1. History")
+    body = next(line for line in lines if line.text.startswith("Pain in the left knee"))
+    assert heading.bold and heading.size == 13.0
+    assert not body.bold and body.size == 11.0
+
+
+def test_the_running_header_and_footer_are_marked_as_margin_lines() -> None:
+    lines = lines_of("11-knee-long-report.pdf")
+    footers = [line for line in lines if line.text.startswith("Fictional test data")]
+    assert len(footers) == 39 and all(line.in_margin and line.size == 8.0 for line in footers)
+    assert not any(line.in_margin for line in lines if line.text.startswith("Session"))
+
+
+def test_every_line_knows_its_page() -> None:
+    pages = {line.page for line in lines_of("11-knee-long-report.pdf")}
+    assert pages == set(range(1, 40))
+
+
+def test_a_table_is_rows_with_a_header_row_and_its_text_is_not_also_a_line() -> None:
+    layout = layout_of("03-lab-results.pdf")
+    tables = [item for item in layout if isinstance(item, Table)]
+    assert len(tables) == 1
+    assert tables[0].rows[0] == ["Test", "Result", "Unit", "Reference range"]
+    assert ["C-reactive protein", "8.2", "mg/L", "0.0 - 5.0"] in tables[0].rows
+    assert not any("C-reactive protein" in item.text for item in layout if isinstance(item, Line))
+
+
+def test_a_table_over_two_pages_is_one_table_per_page_each_with_the_header_row() -> None:
+    tables = [item for item in layout_of("11-knee-long-report.pdf") if isinstance(item, Table)]
+    assert [table.page for table in tables] == [38, 39]
+    assert all(table.rows[0] == ["Week", "Pain", "Flexion", "Main exercise"] for table in tables)
+
+
+def test_two_columns_are_read_left_then_right() -> None:
+    texts = [line.text for line in lines_of("07-neck-two-columns.pdf") if not line.in_margin]
+    assert texts.index("Background") < texts.index("Examination") < texts.index("Diagnosis") < texts.index("Advice given")
+    assert "Neck stiffness and headaches for six weeks in" in texts  # a column line, not mixed with the other column
+
+
+def test_the_footer_of_a_two_column_page_is_read_once_and_whole() -> None:
+    footers = [line.text for line in lines_of("07-neck-two-columns.pdf") if line.in_margin]
+    assert footers == ["Fictional test data. Not a real patient. Page 1 of 1"]

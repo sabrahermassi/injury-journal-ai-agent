@@ -1,0 +1,252 @@
+"""Cut a PDF's layout (pdf_layout.py) into chunks: one per section, split only when too long, each with its page.
+
+The rules are in docs/redesign/pdf-ingestion-spec.md, "Chunking". In short:
+- A heading is a short line in bold or in a larger font. A numbered line (`1. History`) or a line in capitals also counts,
+  when it stands alone on its own lines. The text between two headings is one section.
+- A section is split only when it is longer than MAX_CHARS, at a paragraph end first, then at a sentence end.
+- A table is its own chunk, with its header row. Two ways to keep it: "whole" (one chunk) or "rows" (parent-child: one
+  small chunk per row with the header repeated, and the whole table as the parent for the answer).
+- The text saved is cleaned: line breaks inside a paragraph become spaces, a word broken by a hyphen at the end of a
+  line is joined, runs of spaces become one. The quote check later compares with this text.
+- Running headers, footers and page numbers are dropped.
+
+This file reads no PDF and calls no model: it takes the layout and returns chunks, so every rule is a plain test.
+"""
+
+import re
+from collections import Counter
+from dataclasses import dataclass
+from typing import Literal
+
+from app.ask_notes.chunker import sentence_spans
+from app.ask_notes.pdf_layout import Item, Line, Table
+
+# About 400 tokens. A placeholder: the next step (chunk size and embedding test) measures 200, 400 and 600 tokens and
+# overlaps of 0, 10% and 20%, and replaces both numbers. No overlap yet.
+MAX_CHARS = 1600
+
+PARAGRAPH_GAP = 0.8  # a gap between two lines of more than this many font sizes starts a new paragraph
+TITLE_FACTOR = 1.4  # a line this much larger than the body text is the document's title, not a section heading
+MAX_HEADING_CHARS = 80
+NUMBERED = re.compile(r"^\d+(\.\d+)*\.?\s+\S")  # 1. History, 2.1 Plan
+PAGE_NUMBER = re.compile(r"^(page\s+)?\d+(\s+(of|/)\s+\d+)?$", re.IGNORECASE)
+PAGE_COUNTER = re.compile(r"\bpage\s+\d+(\s+(of|/)\s+\d+)?$", re.IGNORECASE)  # "... Page 1 of 1" ends a footer
+ENDS_A_SENTENCE = (".", "!", "?", ":")
+
+TableMode = Literal["whole", "rows"]
+
+
+@dataclass(frozen=True)
+class PdfChunk:
+    position: int  # 0, 1, 2 ... in document order
+    page: int  # the first page the chunk's text is on
+    section_title: str | None  # None before the first heading, and in a letter with no headings
+    kind: Literal["text", "table", "table_row"]
+    text: str
+    # A table_row chunk points at its whole table (kind "table"), which is shown to the model instead of the row.
+    # In "rows" mode the table chunk itself is not searched: only its rows are.
+    parent_position: int | None = None
+
+
+def is_page_noise(line: Line, pages_with_text: Counter[str]) -> bool:
+    """A running header, footer or page number: in the page margin and repeated on other pages, a bare number, or a
+    line that ends in a page counter.
+
+    A line that appears once is kept, however small: a footnote or small print can hold a real finding.
+    """
+    if not line.in_margin:
+        return False
+    return pages_with_text[repeat_key(line.text)] > 1 or bool(PAGE_NUMBER.match(line.text) or PAGE_COUNTER.search(line.text))
+
+
+def repeat_key(text: str) -> str:
+    return re.sub(r"\d+", "#", text.lower())  # "Page 2 of 39" and "Page 3 of 39" are the same running footer
+
+
+def starts_new_paragraph(previous: Line, line: Line) -> bool:
+    """The gap between two lines is bigger than a line break, or the second line is higher up (the next column)."""
+    return line.top < previous.top or line.page != previous.page or line.top - previous.bottom > PARAGRAPH_GAP * line.size
+
+
+def is_heading(line: Line, before: Line | None, after: Line | None, body_size: float) -> bool:
+    if len(line.text) > MAX_HEADING_CHARS or line.text.endswith(".") or line.size >= body_size * TITLE_FACTOR:
+        return False
+    by_font = line.bold or line.size > body_size + 0.5
+    letters = [char for char in line.text if char.isalpha()]
+    by_pattern = bool(NUMBERED.match(line.text)) or (len(letters) >= 3 and line.text == line.text.upper())
+    on_its_own = (before is None or starts_new_paragraph(before, line)) and (after is None or starts_new_paragraph(line, after))
+    return by_font or (by_pattern and on_its_own)
+
+
+def join_lines(lines: list[str]) -> str:
+    """One paragraph of text from its lines: a word broken by a hyphen at a line end is joined, the rest by a space."""
+    text = lines[0]
+    for line in lines[1:]:
+        if text.endswith("-") and len(text) > 1 and text[-2].islower() and line[:1].islower():
+            text = text[:-1] + line  # satis- / factorily. A real compound broken exactly there loses its hyphen.
+        else:
+            text = f"{text} {line}"
+    return " ".join(text.split())
+
+
+@dataclass
+class Section:
+    title: str | None
+    # ("text", page, paragraph) or ("table", page, Table), in reading order
+    blocks: list[tuple[str, int, str | Table]]
+
+
+def sections_of(layout: list[Item]) -> list[Section]:
+    lines = [item for item in layout if isinstance(item, Line)]
+    body = Counter[float]()
+    for line in lines:
+        if not line.in_margin:
+            body[line.size] += len(line.text)
+    if not body:
+        return []
+    body_size = body.most_common(1)[0][0]
+    pages_with_text: Counter[str] = Counter()
+    for key in {(line.page, repeat_key(line.text)) for line in lines if line.in_margin}:
+        pages_with_text[key[1]] += 1
+    kept = [item for item in layout if not (isinstance(item, Line) and is_page_noise(item, pages_with_text))]
+
+    sections = [Section(None, [])]
+    paragraph: list[Line] = []
+    last_heading: Line | None = None  # the heading line just before this one, when a heading wraps onto a second line
+
+    def end_paragraph() -> None:
+        if paragraph:
+            sections[-1].blocks.append(("text", paragraph[0].page, join_lines([line.text for line in paragraph])))
+            paragraph.clear()
+
+    text_lines = [item for item in kept if isinstance(item, Line)]
+    index = {id(line): number for number, line in enumerate(text_lines)}
+    for item in kept:
+        if isinstance(item, Table):
+            end_paragraph()
+            last_heading = None
+            sections[-1].blocks.append(("table", item.page, item))
+            continue
+        number = index[id(item)]
+        before = text_lines[number - 1] if number > 0 else None
+        after = text_lines[number + 1] if number + 1 < len(text_lines) else None
+        if is_heading(item, before, after, body_size):
+            end_paragraph()
+            wraps = last_heading is not None and not sections[-1].blocks and not starts_new_paragraph(last_heading, item)
+            if wraps and sections[-1].title:  # a long heading in a narrow column wraps: one title, not two sections
+                sections[-1].title = f"{sections[-1].title} {item.text}"
+            else:
+                sections.append(Section(item.text, []))
+            last_heading = item
+            continue
+        last_heading = None
+        if paragraph and starts_new_paragraph(paragraph[-1], item):
+            # A paragraph that goes on over a page break: no sentence end before it, and a small letter after it.
+            previous = paragraph[-1]
+            continues = item.page == previous.page + 1 and not previous.text.endswith(ENDS_A_SENTENCE) and item.text[:1].islower()
+            if not continues:
+                end_paragraph()
+        paragraph.append(item)
+    end_paragraph()
+    return [section for section in sections if section.blocks]
+
+
+def pack(parts: list[tuple[int, str]], max_chars: int) -> list[tuple[int, str]]:
+    """Group (page, text) parts into pieces of at most max_chars, joined by a line break. The page is the first part's."""
+    pieces: list[tuple[int, str]] = []
+    current: list[str] = []
+    page = 0
+    size = 0
+    for part_page, text in parts:
+        if current and size + 1 + len(text) > max_chars:
+            pieces.append((page, "\n".join(current)))
+            current, size = [], 0
+        if not current:
+            page = part_page
+        current.append(text)
+        size += len(text) + (1 if len(current) > 1 else 0)
+    if current:
+        pieces.append((page, "\n".join(current)))
+    return pieces
+
+
+def split_paragraph(page: int, text: str, max_chars: int) -> list[tuple[int, str]]:
+    """A paragraph over max_chars is cut at sentence ends (a single longer sentence is cut at max_chars)."""
+    if len(text) <= max_chars:
+        return [(page, text)]
+    return pack_sentences([(page, text[start:end]) for start, end in sentence_spans(text, max_chars)], max_chars)
+
+
+def pack_sentences(sentences: list[tuple[int, str]], max_chars: int) -> list[tuple[int, str]]:
+    pieces: list[tuple[int, str]] = []
+    current: list[str] = []
+    page = 0
+    for sentence_page, sentence in sentences:
+        if current and len(" ".join(current)) + 1 + len(sentence) > max_chars:
+            pieces.append((page, " ".join(current)))
+            current = []
+        if not current:
+            page = sentence_page
+        current.append(sentence)
+    if current:
+        pieces.append((page, " ".join(current)))
+    return pieces
+
+
+def row_text(row: list[str]) -> str:
+    return " ".join(cell for cell in row if cell)  # as the PDF reads: "C-reactive protein 8.2 mg/L 0.0 - 5.0"
+
+
+def table_pieces(table: Table, max_chars: int) -> list[str]:
+    """The table as text, header row first. Longer than max_chars: split by rows, the header row repeated in each piece."""
+    header, *rows = [row_text(row) for row in table.rows]
+    whole = "\n".join([header, *rows])
+    if len(whole) <= max_chars or not rows:
+        return [whole]
+    pieces: list[str] = []
+    current: list[str] = []
+    for row in rows:
+        if current and len("\n".join([header, *current, row])) > max_chars:
+            pieces.append("\n".join([header, *current]))
+            current = []
+        current.append(row)
+    pieces.append("\n".join([header, *current]))
+    return pieces
+
+
+def chunk_pdf(layout: list[Item], table_mode: TableMode = "whole", max_chars: int = MAX_CHARS) -> list[PdfChunk]:
+    """The chunks of a document, in order. Pages are numbered from 1."""
+    if max_chars <= 0:
+        raise ValueError("max_chars must be positive")
+    chunks: list[PdfChunk] = []
+
+    def add(page: int, title: str | None, kind: Literal["text", "table", "table_row"], text: str, parent: int | None = None) -> int:
+        chunks.append(PdfChunk(len(chunks), page, title, kind, text, parent))
+        return len(chunks) - 1
+
+    for section in sections_of(layout):
+        paragraphs: list[tuple[int, str]] = []
+
+        def flush_text() -> None:
+            parts = [piece for page, text in paragraphs for piece in split_paragraph(page, text, max_chars)]
+            for page, text in pack(parts, max_chars):
+                add(page, section.title, "text", text)
+            paragraphs.clear()
+
+        for kind, page, content in section.blocks:
+            if kind == "text":
+                assert isinstance(content, str)
+                paragraphs.append((page, content))
+                continue
+            flush_text()
+            assert isinstance(content, Table)
+            if table_mode == "whole":
+                for piece in table_pieces(content, max_chars):
+                    add(page, section.title, "table", piece)
+            else:
+                header, *rows = [row_text(row) for row in content.rows]
+                parent = add(page, section.title, "table", "\n".join([header, *rows]))
+                for row in rows:
+                    add(page, section.title, "table_row", f"{header}\n{row}", parent)
+        flush_text()
+    return chunks
