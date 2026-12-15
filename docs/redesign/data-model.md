@@ -22,7 +22,7 @@ erDiagram
 
 ## Tables
 
-The SQL is in `app/ask_notes/schema.sql`, `app/core/query_log.sql`, `app/agent/memory_facts.sql`,
+The SQL is in `app/ask_notes/schema.sql`, `app/ask_notes/documents.sql`, `app/core/query_log.sql`, `app/agent/memory_facts.sql`,
 `app/agent/write_requests.sql` and `app/agent/journal_view.sql`.
 
 ### `notes`: one row per note
@@ -41,21 +41,24 @@ The SQL is in `app/ask_notes/schema.sql`, `app/core/query_log.sql`, `app/agent/m
 - **Unique:** `(user_id, content_hash)`. The same person cannot save the same note twice.
 - **Indexes:** `(user_id, body_part)` and `(user_id, note_date)`, for the filters.
 
-### `chunks`: one row per piece of a note, with its vector
+### `chunks`: one row per piece of a note or a PDF, with its vector
 
 | Column | Type | Rules |
 | --- | --- | --- |
 | `id` | `BIGSERIAL` | Primary key. |
-| `note_id` | `BIGINT` | Not null. Foreign key to `notes(id)`, `ON DELETE CASCADE`: a deleted note takes its chunks with it. |
-| `position` | `INTEGER` | Not null. 0, 1, 2 ... order inside the note. |
-| `start_offset`, `end_offset` | `INTEGER` | Not null. Where the chunk sits in `notes.text`, used to show citations. |
+| `note_id` | `BIGINT` | Null for a PDF chunk. Foreign key to `notes(id)`, `ON DELETE CASCADE`: a deleted note takes its chunks with it. |
+| `document_id` | `BIGINT` | Null for a note chunk. Foreign key to `documents(id)`, `ON DELETE CASCADE`. See "Document tables". |
+| `page`, `section_title` | `INTEGER`, `TEXT` | Null for a note chunk. The PDF page and section a PDF chunk came from. |
+| `position` | `INTEGER` | Not null. 0, 1, 2 ... order inside the note or document. |
+| `start_offset`, `end_offset` | `INTEGER` | Set for a note chunk, null for a PDF chunk. Where the chunk sits in `notes.text`, used to show citations. |
 | `text` | `TEXT` | Not null. |
 | `embedding` | `vector(768)` | Not null. See "Vectors". |
 | `embed_model` | `TEXT` | Not null. The model that made the vector. |
 
-- **Unique:** `(note_id, position, embed_model)`. Saving a note again cannot duplicate its chunks.
-- **Indexes:** `hnsw (embedding vector_cosine_ops)` for closest-vector search, and `(note_id)` for "all chunks of this note".
-- **No `user_id` column:** a chunk belongs to a person through its note. Every search joins `notes` and filters on `notes.user_id`.
+- **Check rules:** exactly one of `note_id` and `document_id` is set, and the offsets are set exactly when `note_id` is set.
+- **Unique:** `(note_id, position, embed_model)` and `(document_id, position, embed_model)`. Saving a note or a document again cannot duplicate its chunks.
+- **Indexes:** `hnsw (embedding vector_cosine_ops)` for closest-vector search, `(note_id)` for "all chunks of this note" and `(document_id)` for "all chunks of this document".
+- **No `user_id` column:** a chunk belongs to a person through its note or its document. Every search joins `notes` (or `documents`) and filters on its `user_id`. Today's note searches join only `notes`, so they never return a PDF chunk.
 
 ### `query_log`: one row per question
 
@@ -124,7 +127,7 @@ FROM notes WHERE user_id = 'demo';
 
 ### `user_id` on every row
 
-- **Present on:** `notes`, `query_log`, `memory_facts` and `write_requests`. `chunks` reach it through `notes`.
+- **Present on:** `notes`, `documents`, `query_log`, `memory_facts` and `write_requests`. `chunks` reach it through `notes` or `documents`.
 - **Why:** login (Project 4.2) then needs no new column: it exists and every query already filters on it.
 - **Not enough for the SQL tool:** the `journal` view filters on the fixed value `'demo'`, not on the signed-in user. Project 4.2 must change the view to filter on the signed-in user before `askDatabase` can answer for anyone else.
 - **Today:** there is no login, so the value is `'demo'`. The agent reads only that user, and the `journal` view says so.
@@ -145,11 +148,11 @@ FROM notes WHERE user_id = 'demo';
 - **`query_log` grew in Project 3 and 4.1:** the eval columns, `faithful` and `answer_relevant`, and the outcomes `needs_confirmation` and `needs_clarification` (a run waiting for the user).
 - **`write_requests.claim_id`:** added after the first version, so an owner-only finish and release could be enforced.
 
-### Planned: document tables (Medical PDFs step)
+### Document tables (Medical PDFs step)
 
-Not built yet. The design, to confirm in that step:
+The SQL is built in `app/ask_notes/documents.sql` and run by `setup_db` after `schema.sql`. Nothing writes to these tables yet: `ingest()` and the search changes below come in later sub-steps.
 
-`documents`: one row per uploaded PDF.
+`documents`: one row per uploaded PDF. The title shown is `original_name`; there is no separate title column.
 
 | Column | Type | Rules |
 | --- | --- | --- |
@@ -164,7 +167,8 @@ Not built yet. The design, to confirm in that step:
 | `created_at` | `TIMESTAMPTZ` | Not null, default `now()`. |
 
 - **Unique:** `(user_id, file_hash)`. Uploading the same report twice does nothing.
-- **Index:** `(user_id, doc_date)`.
+- **The same document means the same file hash.** Title plus date is not used: two different reports can share both.
+- **Indexes:** `(user_id, doc_date)` for the date filter and `(user_id, body_part)` for the body-part filter, the same two filters as `notes`.
 
 `chunks` takes the PDF's chunks too, so one search covers notes and PDFs:
 
@@ -173,7 +177,9 @@ Not built yet. The design, to confirm in that step:
 - A new nullable `page` column holds the PDF page of a chunk, so a quote can show its page.
 - A new nullable `section_title` column holds the heading of the section a PDF chunk came from.
 - `start_offset` and `end_offset` become nullable. They are set for a note chunk (its place in `notes.text`) and null for a PDF chunk: a PDF has no saved text to point into, so its citation shows the page, the section title and the quote. A check rule: the offsets are set exactly when `note_id` is set.
-- A second unique rule `(document_id, position, embed_model)` keeps a re-ingested PDF from duplicating its chunks.
+- A second unique rule `(document_id, position, embed_model)` keeps a re-ingested PDF from duplicating its chunks. A new index `(document_id)` serves "all chunks of this document"; the vector index is reused.
+- **Re-reading a document with a better parser** deletes its chunks and inserts the new ones in one transaction, so a failure leaves the old chunks. There is no generation column: that comes in Project 4.2.
+- `documents` is in `WRITER_TABLES` (`app/ask_notes/setup_db.py`), so the service user can read and write it.
 - **Why one table:** the best search, the vector index and the quote check already read `chunks`. A second chunks table would mean a second index and a merge of two result lists. The cost is a nullable foreign key and the check rule.
 - **Code that must change with it:**
   - The vector and BM25 queries join `notes` on `note_id` (`app/ask_notes/retrieve.py`, `app/rag_evals/bm25.py`), so a PDF chunk would never be returned. Both must also return chunks that belong to a document, filtered on `documents.user_id`.
@@ -199,7 +205,7 @@ Not built yet. The design, to confirm in that step:
 | Role | Where it comes from | What it can do | Used by |
 | --- | --- | --- | --- |
 | `injury` | `POSTGRES_USER` in `docker-compose.yml`, a superuser | Everything. Owns the tables. | `setup_db` and the benchmark's role setup (`ADMIN_DATABASE_URL`). Also the AI service, until `ADMIN_DATABASE_URL` is set. |
-| `injury_writer` | `DATABASE_URL`, made by `setup_db` when `ADMIN_DATABASE_URL` is set | Log in; `SELECT`, `INSERT`, `UPDATE`, `DELETE` on the five tables; use their sequences. Nothing else. | The AI service for every read and write. |
+| `injury_writer` | `DATABASE_URL`, made by `setup_db` when `ADMIN_DATABASE_URL` is set | Log in; `SELECT`, `INSERT`, `UPDATE`, `DELETE` on the six tables; use their sequences. Nothing else. | The AI service for every read and write. |
 | `injury_reader` | `READER_DATABASE_URL`, made by `setup_db` | Log in, and `SELECT` on the `journal` view. Nothing else. | The agent's SQL tool (`askDatabase`). |
 | `redesign_eval` | Made by `app/redesign/compare.py`, `NOLOGIN` | Reads one temporary copy of one user's rows. | The re-architecture benchmark, for the model's untrusted SQL. |
 
@@ -213,7 +219,7 @@ Not built yet. The design, to confirm in that step:
 **`injury_writer` in detail** (built in `setup_writer`, `app/ask_notes/setup_db.py`)
 
 - Two connection URLs. `ADMIN_DATABASE_URL` is the database owner (`injury`): only `setup_db` and the benchmark's role setup use it (`connect(admin=True)`). `DATABASE_URL` is the writer: the service uses it for everything else.
-- Created `LOGIN NOSUPERUSER NOCREATEDB NOCREATEROLE`. `REVOKE ALL` on every table and sequence in `public`, then `SELECT`, `INSERT`, `UPDATE` and `DELETE` on `notes`, `chunks`, `query_log`, `memory_facts` and `write_requests` (the `WRITER_TABLES` list), and `USAGE` on the sequences. No `CREATE`, no `ALTER`, no `DROP`, no `TRUNCATE`. The owner keeps the tables, so the writer can't change them.
+- Created `LOGIN NOSUPERUSER NOCREATEDB NOCREATEROLE`. `REVOKE ALL` on every table and sequence in `public`, then `SELECT`, `INSERT`, `UPDATE` and `DELETE` on `notes`, `chunks`, `documents`, `query_log`, `memory_facts` and `write_requests` (the `WRITER_TABLES` list), and `USAGE` on the sequences. No `CREATE`, no `ALTER`, no `DROP`, no `TRUNCATE`. The owner keeps the tables, so the writer can't change them.
 - `setup_db` then checks what the role can really do, through role membership or `PUBLIC` too, and stops with an error if it owns a table, can truncate, can create a schema or an object anywhere, or belongs to any other role. A role it can `SET ROLE` to counts, even with `INHERIT FALSE`, because it lends that role's rights (owning a table, making roles).
 - It cannot be the admin, the reader or a superuser, and `DATABASE_URL` must name the same database as `ADMIN_DATABASE_URL`.
 - **Why:** a bug or an injection in the service can then change rows but never the schema or the roles.

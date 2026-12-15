@@ -8,6 +8,7 @@ from psycopg.conninfo import conninfo_to_dict
 from app.core.db import connect
 
 SCHEMA_PATH = Path(__file__).with_name("schema.sql")
+DOCUMENTS_PATH = Path(__file__).with_name("documents.sql")  # Project 4.2: medical PDFs, and the columns chunks gain
 QUERY_LOG_PATH = Path(__file__).parents[1] / "core" / "query_log.sql"  # Project 3: one row per question
 WRITE_REQUESTS_PATH = Path(__file__).parents[1] / "agent" / "write_requests.sql"  # Project 4: confirmed writes
 MEMORY_FACTS_PATH = Path(__file__).parents[1] / "agent" / "memory_facts.sql"  # Project 4: long-term facts
@@ -20,14 +21,14 @@ def setup_db() -> None:
     It connects as ADMIN_DATABASE_URL (or DATABASE_URL when that is not set): the one user that may change the schema.
     """
     with connect(with_vectors=False, admin=True) as conn:
-        for path in (SCHEMA_PATH, QUERY_LOG_PATH, WRITE_REQUESTS_PATH, MEMORY_FACTS_PATH, JOURNAL_VIEW_PATH):
+        for path in (SCHEMA_PATH, DOCUMENTS_PATH, QUERY_LOG_PATH, WRITE_REQUESTS_PATH, MEMORY_FACTS_PATH, JOURNAL_VIEW_PATH):
             conn.execute(path.read_text(encoding="utf-8"))  # our own trusted files, never user input
         setup_writer(conn)  # first: it refuses a writer that is also the reader, before the reader is touched
         setup_reader(conn)
 
 
 # The tables the service reads and writes. A new table is added here, then setup_db is run again.
-WRITER_TABLES = ("notes", "chunks", "query_log", "memory_facts", "write_requests")
+WRITER_TABLES = ("notes", "chunks", "documents", "query_log", "memory_facts", "write_requests")
 
 
 def user_of(url_name: str) -> tuple[str, str] | None:
