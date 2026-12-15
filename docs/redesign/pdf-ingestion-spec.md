@@ -203,11 +203,44 @@ Short answers from the study of the fake PDFs and their 15 questions. The design
 ### What "refuse" means
 
 - **Two kinds.** Refusing an upload (the codes in "Refusals", for example the scan in 12 and the 55 pages in 15) and refusing an answer (the PDFs and notes do not hold it).
-- **Refusing an answer** uses the same text as notes, "I could not find that in your notes." (`NOT_FOUND` in `app/ask_notes/answer.py`), with no citations. Whether the PDF case needs its own wording is decided in the requirements.
-- **Ambiguous questions are not refused and not guessed.** When a question fits several documents (for example "my knee report" when 01 and 11 both match), the answer lists the matching documents with their dates and asks which one. Nothing is cited until the user picks. *A proposal, to be confirmed in the requirements.*
+- **Refusing an answer** uses the same text as notes, "I could not find that in your notes." (`NOT_FOUND` in `app/ask_notes/answer.py`), with no citations. PDFs use the same text: one wording, no code change.
+- **Ambiguous questions are not refused and not guessed.** When a question fits several documents (for example "my knee report" when 01 and 11 both match), the answer lists the matching documents with their dates and asks which one. Nothing is cited until the user picks.
 - **Refuse, never guess:** q11, q12 and q15 ask for something no PDF holds (blood type, a CT scan, a doctor who is not in the files).
 - **A question that asks for advice or a judgment** (q13, q14) is refused with the reason: the agent does not give medical advice or judge a value, and the user can ask for the result itself (see q07).
 - **Every refusal says why and what to try next,** and shows no file name or document text.
+
+## Requirements
+
+One user on one laptop. The build steps are checked against this list; the detail lives in the sections above.
+
+### What the user can do
+
+- **Upload a PDF** (`POST /documents`, limits in "Upload and limits").
+- **See whether it was read or refused,** with the reason and what to try next (codes in "Refusals").
+- **Check and fix the 8 extracted fields** (planned `PUT /documents/{id}/fields`, not yet in the API reference: its route is designed in the Medical PDFs step; fields in "What is extracted").
+- **Ask a question across notes and PDFs** with the same ask path as notes.
+- **Open the source page** of a citation (no route yet: how the page is served is designed in the Medical PDFs step).
+
+### What every answer must contain
+
+- **A claim from a PDF** has the document, the page, the section title and a quote word for word from the saved, cleaned chunk text.
+- **A claim from a note** has the note id and its quote, as today.
+- **A mixed answer** shows which claim comes from a note and which from a PDF (q10).
+- **The quote check runs on every answer.** An answer with a quote that does not match is sent back to the model once; if it still fails, the answer is refused, never shown.
+
+### When it must refuse
+
+- **An upload** is refused with one of the codes in "Refusals".
+- **An answer** is refused with `NOT_FOUND` and no citations when no note and no PDF holds it.
+- **A question that asks for advice or a judgment** is refused with the reason, as in "What 'refuse' means".
+- **An unclear question** is not refused: the agent lists the matching documents and asks which one.
+
+### Out of scope here
+
+- Other users and login.
+- The queue and hosting (Project 4.2).
+- Scans and photos.
+- Medical advice.
 
 ## What happens next
 
