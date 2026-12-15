@@ -75,7 +75,7 @@ TEXT_END
    - **Not fixed:** give the decision. Say why it was not changed, or that it needs my decision and what you would pick. Leave the thread open.
    - **In every reply:** never write `@coderabbitai` or any other `@name`, and never ask a bot to review again. If a command is blocked by a permission rule, do not reword it to get around the rule: tell me.
 
-Top-level comments and review summaries are not threads and cannot be resolved. If any exist, post one `gh pr comment <number> --repo <owner>/<repo> --body-file "$f"`, with the text written to a file as shown above, that lists what was fixed and what was not, and what is left to me. Never write an `@name` in it. Skip it if you already posted one for the same state.
+Top-level comments and review summaries are not threads and cannot be resolved. If any exist, post one `gh pr comment <number> --repo <owner>/<repo> --body-file "$f"`, with the text written to a file as shown above, that lists what was fixed and what was not, and what is left to me. Apply the "In every reply" rules to it: never write an `@name`. Skip it if you already posted one for the same state.
 
 Reply to a thread, with the reply written to a file as shown above:
 

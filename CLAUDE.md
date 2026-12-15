@@ -12,8 +12,6 @@ RAG over long notes (P2), retrieval evals (P3), an agent with tools (P4), re-arc
 
 ## Tech stack
 
-- Python 3.12 (FastAPI, Pydantic, psycopg) for the AI service. TypeScript (Express, Zod) for the API. React + Vite for the web.
-- Postgres 17 with pgvector, from `docker-compose.yml`.
 - Ollama, local models set in `.env`: `LLM_MODEL` (`qwen2.5:3b`), `EMBED_MODEL` (`nomic-embed-text`), optional `GUARD_MODEL` (`llama-guard3:8b`). The search reranker is MiniLM.
 - Don't add retrieval infrastructure or an agent framework unless I ask.
 
@@ -72,7 +70,7 @@ A change to search, the agent, a prompt, the emergency check or the embeddings a
 ## Sources of truth
 
 - Code beats docs. Verify an important claim in the code before repeating it.
-- Per project: `docs/<project>/README.md`. Re-architecture design (Project 4.1): `docs/redesign/` (`system-design.md`, `data-model.md`, `api-reference.md`, `pdf-ingestion-spec.md`, `threat-model.md`).
+- Re-architecture design (Project 4.1): `docs/redesign/` (`system-design.md`, `data-model.md`, `api-reference.md`, `pdf-ingestion-spec.md`, `threat-model.md`).
 - Agent results and limits: `docs/agent/slo-performance.md`. The security design: `docs/redesign/threat-model.md`.
 - The course hub is a separate page; see "Course hub" below.
 
@@ -87,9 +85,7 @@ A change to search, the agent, a prompt, the emergency check or the embeddings a
 How the owner wants a session to behave.
 
 **Talking**
-- Plain English, short, one idea per line. No walls of text.
 - Before each step, say in one or two sentences what you are about to do.
-- Answer a yes/no question with yes or no, at most one short line. Answer exactly what was asked.
 - Use concrete before/after tables when a number or a behaviour changes.
 - The product is an "agent", never an "assistant".
 - Own a mistake in one line, then fix it.

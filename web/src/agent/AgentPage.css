@@ -131,8 +131,8 @@ button.cite:hover:not(:disabled) {
 mark {
   border-radius: 4px;
   padding: 0 2px;
-  background: #f2dd8f;
-  color: #142922;
+  background: var(--mark);
+  color: var(--on-mark);
 }
 
 /* The confirm card: written by our code, with a coloured edge for how it ended. */
