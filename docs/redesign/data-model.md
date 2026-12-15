@@ -7,7 +7,7 @@ Written by hand from the SQL files in the repo and the [system design](system-de
 ## Overview
 
 - **One database:** Postgres 17 with the pgvector extension (Docker, `pgvector/pgvector:pg17`), database `injury_ai`.
-- **Five tables and one view:** `notes`, `chunks`, `query_log`, `memory_facts`, `write_requests`, and the view `journal`.
+- **Six tables and one view:** `notes`, `chunks`, `documents`, `query_log`, `memory_facts`, `write_requests`, and the view `journal`.
 - **A second database for evals:** `injury_eval` has the same schema. The golden runner loads the 80 synthetic notes there, and refuses to run on any database whose name does not end in `_eval`.
 - **No real note text in git.** The notes and facts hold real health text, so `data/` and `.env` are git-ignored. `query_log` and `write_requests` hold ids, numbers and fingerprints only.
 - **Not in the database:** the pending confirm cards, conversation memory and paused questions live in the AI service's process. PDF files will live on disk (planned).

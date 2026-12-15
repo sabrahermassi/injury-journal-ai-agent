@@ -74,7 +74,7 @@ The system should be:
 6. **Fast, matched to user tolerance** (p95, models warm)
    - Interactive: ask, first token under 2 s, simple answer under 5 s, multi-step answer under 15 s. Browse under 500 ms (under 1 s with text).
    - Tolerant: save a note under 3 s, doctor report under 5 s.
-   - Background-like: a 50-page PDF under 2 min, with progress shown.
+   - Background-like: a 50-page PDF under 2 min. The upload runs inside one request, so the page shows "processing a PDF" while it waits, with no progress bar: real progress comes with the queue in Project 4.2.
    - Cold start (first question after startup) is measured separately. The Llama Guard check adds about 0.4 s per message when it is on. *Tested by:* total time from the query log over the golden set. The log has no first-token column yet, so the first-token target needs one.
 7. **Cost-bounded**
    - At most 6 model calls in the agent loop plus 2 repairs (an `askNotes` call inside a tool can make up to 2 more generation attempts, not counted in the 6; the 90 s budget and the 30 s tool timeout only stop the agent waiting: a timed-out `askNotes` keeps generating in the background, its result is thrown away, and nothing stops it early), a 90 s budget for the question (checked between steps, so a tool started near the end can run up to 30 s past it), 30 s per tool. There is no token cap: the 6-call limit is the limit (decided in the SLO step, see [slo-performance.md](../agent/slo-performance.md)), and token counts are logged. Every model call should set its context size (`num_ctx`) explicitly, so nothing is silently cut (to build: the app sets none; only the benchmark code does). *Tested by:* loop-limit tests and tokens per question in the query log.
@@ -301,6 +301,65 @@ sequenceDiagram
 - The same file twice stops at the hash check.
 - A scan stops at the text check.
 - The other flows (save a note, browse, report, confirm) are short and need no diagram.
+
+### Walk-through: one upload and one question
+
+The Project 4.1 boxes, plus the upload path. `U1` to `U6` mark where an upload can stop and `Q1` to `Q5` where a question can. The routes are in the [API reference](api-reference.md), the refusal codes in the [PDF ingestion spec](pdf-ingestion-spec.md).
+
+```mermaid
+flowchart TB
+    W["Web"] -->|U1| T["TS API"]
+    T --> F["FastAPI"]
+    F --> I["Ingest"]
+    I -->|U2| TC["Text check"]
+    TC -->|U3| PS["Parse, chunk"]
+    PS -->|U4| O["Ollama"]
+    I -->|U5| DB["Postgres"]
+    I -->|U6| D["PDF files"]
+    F --> E["Emergency"]
+    E -->|Q1| A["Agent loop"]
+    E --> R["Router, opt."]
+    R --> A
+    C["MCP client"] --> MS["MCP server"]
+    MS --> TL
+    A -->|Q2| O
+    A -->|Q4| TL["Tools"]
+    TL --> S["Best search"]
+    S -->|Q3| DB
+    S --> M["MiniLM rerank"]
+    A -->|Q5| T
+    F --> J["Journal"]
+    F --> N["Save note"]
+    F --> RP["Report"]
+    J --> S
+    N --> O
+    N --> DB
+    RP --> DB
+```
+
+**One upload** (a 3-page lab report, file 03): the page sends the file, and the answer is the fields or one refusal.
+
+| Point | Step | It stops when | The user sees |
+| --- | --- | --- | --- |
+| U1 | The TS API reads the file: type, size, one file. | Not a PDF, over 10 MB, or more than one file. | `not_pdf` 415, `too_large` 413, or `400`. |
+| U2 | Python: same hash, page count, text check. | A repeat is not a failure (`200`, `created: false`). Over 50 pages, an empty file, a scan. | `too_many_pages`, `empty`, `no_text` (all 422). |
+| U3 | Parse sections and tables, then chunk. | A broken or locked PDF. | `unreadable` 422. |
+| U4 | Extract the 8 fields, embed the chunks (Ollama). | The model answers wrongly twice, or Ollama is down or too slow. | `fields_failed` or `model_down` (503). |
+| U5 | One commit: the document row and its chunks. | The database fails. Everything is rolled back and the temporary file deleted. | `save_failed` 500. |
+| U6 | The file is renamed to its final name. | The process dies after the commit: the document exists without its file. | Nothing now; the next upload of the same file writes it again, and opening the file says to upload it again. |
+
+- After U6 the fields go back to the page for the user to check. A fix goes through `PUT /api/documents/:id/fields` (`400`, `404`, `502`).
+- A question asked during an upload may wait, because one Ollama serves one request at a time. The page says "processing a PDF".
+
+**One question** (the answer is a value in a PDF table, q07): the question travels the main flow, and the sources can be notes and document pages.
+
+| Point | Step | It stops when | The user sees |
+| --- | --- | --- | --- |
+| Q1 | Emergency check, before any model. | A crisis: only the fixed message. A medical emergency: a warning above the answer. | The message, or the warning and then the answer. |
+| Q2 | The agent picks a tool (Ollama). | Ollama is down or too slow. | An `error` event: the model is not responding. The stream is already `200`. |
+| Q3 | Best search over note chunks and document chunks (the question is embedded first). | Nothing matches, or Ollama can't embed. Postgres down is a clear `503` (to build). | "I could not find that in your notes." with no citations, or the error. |
+| Q4 | `askNotes` answers from the 5 best chunks and quotes them. | A quote is not word for word in its chunk: one retry, then the same refusal. A question that asks for advice or a lab judgment is refused with the reason (a prompt rule: no code checks the answer for it yet). | The refusal, never an unchecked quote. |
+| Q5 | The answer check (numbers, links, medical warning), then the `done` event. | The check fails: repair, at most twice, then a refusal. | The answer with its citations: a note citation, a PDF citation (document, page, section, quote), or both. Opening a PDF citation loads `/api/documents/:id/file#page=N`. |
 
 ### What the diagram shows
 
