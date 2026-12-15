@@ -30,7 +30,6 @@ All three are optional:
 - The branch is never `main`.
 - On `main`: I must have named a branch, or stop and ask. Run `git pull --ff-only`, then `git switch -c <branch>`. If either fails, show the error and stop.
 - On any other branch: stay there. If I named a different branch, stop and ask.
-- Run `git branch --show-current` and confirm it is the branch you will commit to.
 - Count `git rev-list --count main..HEAD`. Zero means this is the first commit on the branch. More than zero means it is a later commit.
 
 ## 3. Stage
@@ -77,7 +76,7 @@ Only after a successful push, and only if this branch has an open pull request: 
 - List the threads with their state:
 
 ```
-gh api graphql -f query='query($o:String!,$r:String!,$n:Int!){repository(owner:$o,name:$r){pullRequest(number:$n){reviewThreads(first:100){nodes{id isResolved isOutdated path line comments(first:20){nodes{author{login} body}}}}}}}' -f o=<owner> -f r=<repo> -F n=<number>
+gh api graphql -f query='query($o:String!,$r:String!,$n:Int!){repository(owner:$o,name:$r){pullRequest(number:$n){reviewThreads(first:100){nodes{id isResolved path comments(first:20){nodes{author{login} body}}}}}}}' -f o=<owner> -f r=<repo> -F n=<number>
 ```
 
 - Look only at unresolved threads. Skip a thread whose last comment is already from my account (`gh api user --jq .login`), so a second run never replies twice. For each, compare its concern with the branch's commits and the current files, not only the commit you just made. Read `git log --oneline main..HEAD` and `git diff --merge-base main HEAD`, then decide: fixed, not fixed, or I disagree.
@@ -97,7 +96,7 @@ gh api graphql -f query='mutation($id:ID!){resolveReviewThread(input:{threadId:$
 ```
 
 - Top-level comments and review summaries are not threads and cannot be resolved. If the commit fixed what they raised, post one `gh pr comment <number> --repo <owner>/<repo> --body "<summary>"` that lists what was fixed and what was not.
-- Never close or merge the pull request. Never edit or delete anyone's comment.
+- Never close the pull request. Never edit or delete anyone's comment.
 
 ### Listen for answers
 
