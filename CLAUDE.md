@@ -110,4 +110,4 @@ How the owner wants a session to behave.
 - Review flow for each PR: CodeRabbit or the Claude reviewer, then one fix commit on the open PR, then merge. When review comments are pasted, check each one against the code, sort them into relevant and not relevant, fix the relevant ones, and say why the others are skipped.
 
 **Course hub**
-- The course hub is a separate page that another session maintains. Don't edit it. If it needs a change, write the owner a short prompt to paste there. Read it yourself before asking the owner to paste hub text.
+- The course hub is a separate page that another session maintains. Don't edit it. If it needs a change, write the owner a short prompt to paste there. The owner pastes the hub step being worked on. Don't try to read the hub.
