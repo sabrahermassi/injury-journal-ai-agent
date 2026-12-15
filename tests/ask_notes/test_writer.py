@@ -66,8 +66,32 @@ def test_the_writer_can_change_rows(two_users: str) -> None:
 
 
 @needs_db
+def test_the_writer_can_change_documents_and_their_chunks(two_users: str) -> None:
+    user = f"test-{uuid.uuid4()}"
+    with connect() as conn:  # DATABASE_URL, now the writer
+        row = conn.execute(
+            "INSERT INTO documents (user_id, file_hash, file_path, original_name, page_count)"
+            " VALUES (%s, %s, 'data/docs/test.pdf', 'test.pdf', 1) RETURNING id",
+            (user, f"test-{uuid.uuid4()}"),
+        ).fetchone()
+        assert row is not None
+        conn.execute(
+            "INSERT INTO chunks (document_id, position, page, text, embedding, embed_model)"
+            " VALUES (%s, 0, 1, 'Plan: rest', %s::vector, 'nomic-embed-text')",
+            (row[0], str([1.0] + [0.0] * 767)),
+        )  # the chunk id comes from a sequence the writer may use
+        conn.execute("UPDATE documents SET doctor = 'Dr Test' WHERE id = %s", (row[0],))
+        assert conn.execute("SELECT doctor FROM documents WHERE id = %s", (row[0],)).fetchone() == ("Dr Test",)
+        conn.execute("DELETE FROM documents WHERE id = %s", (row[0],))  # its chunk goes with it
+        assert conn.execute("SELECT count(*) FROM chunks WHERE document_id = %s", (row[0],)).fetchone() == (0,)
+        conn.commit()
+
+
+@needs_db
 @pytest.mark.parametrize("statement", [
     "DROP TABLE notes",
+    "DROP TABLE documents",
+    "TRUNCATE documents",
     "DROP VIEW journal",
     "ALTER TABLE notes ADD COLUMN stolen int",
     "CREATE TABLE stolen (x int)",
