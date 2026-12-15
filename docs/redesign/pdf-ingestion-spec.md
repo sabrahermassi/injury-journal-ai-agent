@@ -73,7 +73,7 @@ Eight fields, one per column of the `documents` table in the [data model](data-m
 - **By section.** The parser finds headings (numbering such as `1.`, lines in capitals, or larger font). One section is one chunk. A section is split only when it is longer than the maximum chunk length, at a paragraph or sentence end, never in the middle of a sentence.
 - **Maximum length:** about 200, 400 or 600 tokens, and an overlap of 0, 10% or 20%. *Measured later*, with hit@5 and MRR on document questions (the same Project 3 code), and it must stay under the embedding model's input limit.
 - **Tables are kept whole.** A lab table or a medication table is one chunk, so a row is never separated from its column titles. A table longer than the maximum is split by rows, and the header row is repeated in every piece.
-- **Every chunk keeps:** its page number (the first page if it spans two), its section title, its position in the document, and its character offsets. The page and the offsets are what a citation shows.
+- **Every chunk keeps:** its page number (the first page if it spans two), its section title and its position in the document. A citation shows the page, the section title and the quote. A PDF chunk has no character offsets: there is no saved document text to point into, because the cleaned text lives only in the chunks.
 - **Text is cleaned once, and the cleaned text is what is saved.** Line breaks inside a paragraph become spaces, a word broken by a hyphen at the end of a line is joined, runs of spaces become one. The quote check later compares a quote with this saved text, word for word, so a quote is never refused because of where the PDF broke a line.
 - **Noise.** Page headers, footers and page numbers repeated on every page are dropped before chunking. A disclaimer is kept but marked, so a search is not led by it. *Rule measured later.*
 - **A prefix for search.** Before a chunk is embedded, a header is put in front of it, for example `Report 2024-03-12 | Dr. X | Findings`. The header is used for the vector only. It is not saved in the chunk's text, so it can never appear in a quote.
@@ -104,7 +104,7 @@ Eight fields, one per column of the `documents` table in the [data model](data-m
 | --- | --- |
 | The PDF file | `data/docs/<sha256>.pdf` on disk, git-ignored. Named by its hash, so the same file is the same path. |
 | The hash, the path, the original file name, the page count and the eight fields | The `documents` table. |
-| The chunks, their vectors and their page numbers | The `chunks` table, with `document_id` set (see the [data model](data-model.md)). |
+| The chunks, their vectors, their page numbers and their section titles | The `chunks` table, with `document_id` set (see the [data model](data-model.md)). |
 
 - **One transaction.** The document row and all its chunks are saved together. If any step fails, nothing is saved.
 - **The file is written under a temporary name first**, unique to each upload (`data/docs/<sha256>.<random>.tmp`). After the commit succeeds, it is renamed to `<sha256>.pdf` (a rename is atomic, and both files hold the same bytes). If the commit fails, only that upload's own temporary file is deleted. A failed upload can therefore never delete the final file that a saved document points to.

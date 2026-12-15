@@ -171,11 +171,13 @@ Not built yet. The design, to confirm in that step:
 - `note_id` becomes nullable, and a new nullable `document_id` references `documents(id)` with `ON DELETE CASCADE`.
 - A check rule: exactly one of `note_id` and `document_id` is set.
 - A new nullable `page` column holds the PDF page of a chunk, so a quote can show its page.
+- A new nullable `section_title` column holds the heading of the section a PDF chunk came from.
+- `start_offset` and `end_offset` become nullable. They are set for a note chunk (its place in `notes.text`) and null for a PDF chunk: a PDF has no saved text to point into, so its citation shows the page, the section title and the quote. A check rule: the offsets are set exactly when `note_id` is set.
 - A second unique rule `(document_id, position, embed_model)` keeps a re-ingested PDF from duplicating its chunks.
 - **Why one table:** the best search, the vector index and the quote check already read `chunks`. A second chunks table would mean a second index and a merge of two result lists. The cost is a nullable foreign key and the check rule.
 - **Code that must change with it:**
   - The vector and BM25 queries join `notes` on `note_id` (`app/ask_notes/retrieve.py`, `app/rag_evals/bm25.py`), so a PDF chunk would never be returned. Both must also return chunks that belong to a document, filtered on `documents.user_id`.
-  - `RetrievedChunk` and `Citation` require a `note_id`. They must be able to name a PDF and its page instead.
+  - `RetrievedChunk` and `Citation` require a `note_id` and offsets. They must be able to name a PDF, its page and its section title instead.
 
 ### Planned: first-token time in `query_log`
 
