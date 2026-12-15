@@ -67,7 +67,7 @@ Eight fields, one per column of the `documents` table in the [data model](data-m
 - **A partly scanned file** (some pages with text, some without) passes if it meets the rule. The pages with no text are skipped, and the upload result lists their page numbers so the user knows they are not searchable.
 - **No OCR.** Reading a scan is out of scope: it is slow, wrong often enough to be dangerous in a medical document, and needs another model.
 - **It runs first.** The check comes before any model call, so a refused file costs milliseconds.
-- **Built:** `check_pdf(data)` in `app/ask_notes/pdf_check.py` does every check in "Upload and limits" for one file. In order: empty, type by content (`%PDF-`), size, can it be opened, page count, then the text rule. It returns the text of each page and the blank page numbers, or raises `PdfRefused` with the status, code and message of "Refusals". It reads the file with pdfplumber and calls no model. Any error inside the parser (a damaged page, a malformed object) is `unreadable`, never a crash, and pdfminer's warnings, which print pieces of a damaged file, are turned off: the log gets only the error's class name.
+- **Built:** `check_pdf(data)` in `app/ask_notes/pdf_check.py` does every check in "Upload and limits" for one file. In order: empty, type by content (`%PDF-`), size, can it be opened, page count, then the text rule. It returns the text of each page and the blank page numbers, or raises `PdfRefused` with the status, code and message of "Refusals". It reads the file with pdfplumber and calls no model. Any error inside the parser (a damaged page, a malformed object) is `unreadable`, never a crash, and pdfminer's warnings, which print pieces of a damaged file, are turned off: the log gets only the error's class name. The size and page caps count the compressed file, not the parser's work: a few KB of repeated drawing commands took 18 s and about 2 GB. So the route calls `check_pdf_isolated`, which runs `check_pdf` in a short-lived child process (Python's `multiprocessing`, started fresh with "spawn") and kills it after `CHECK_SECONDS` (5 s, about 8 times the slowest fake PDF's 0.6 s). A killed or dead child is `unreadable`. The child adds about 0.1 s. It has no memory cap of its own, so the time limit is what bounds memory.
 - **The route for it is built too:** `POST /documents` in `app/ask_notes/documents_router.py` reads a multipart body with exactly one file in the field `file` (no file, a second file or any other field is `bad_upload`), allows a body of about 10 MB (a declared `Content-Length` over it is refused as `too_large` before the body is read; without one, the bytes are counted as they arrive and the upload is stopped as `too_large` when it goes over; every other route keeps its 1 MB limit), and runs `check_pdf`. Until the later steps exist, a PDF that passes gets back only `{"page_count", "blank_pages"}`: nothing is extracted, embedded or saved.
 
 ## Chunking
@@ -88,6 +88,7 @@ Eight fields, one per column of the `documents` table in the [data model](data-m
 | File type | PDF only | Both hops. By the first bytes of the file (`%PDF-`), not only the name or the type the browser sends. |
 | File size | 10 MB | The TS API counts bytes as they arrive; FastAPI counts again. |
 | Pages | 50 | FastAPI, from the PDF's page count, before reading any text. |
+| Parse time | 5 s | FastAPI. The parser runs in a child process that is killed at the limit; the answer is `unreadable`. At most 2 children run at once; a third upload waits. |
 | Files per request | 1 | Both hops. No file, or a second file, is `bad_upload` `400` in Python (built); the TS API answers its own `400` first once it is built ([API reference](api-reference.md)). |
 
 - **A multipart upload:** one file in a field named `file`, nothing else.
@@ -128,7 +129,7 @@ Every refusal says what is wrong and what to do, in plain words. The message is 
 | Over the page limit | `422` | `too_many_pages` | This PDF has more than 50 pages. |
 | A scan or photo | `422` | `no_text` | This PDF has no readable text (it's a scan). Upload a PDF with selectable text. |
 | An empty file | `422` | `empty` | This file is empty. |
-| A broken or locked PDF | `422` | `unreadable` | This PDF can't be read. It may be damaged or password protected. |
+| A broken or locked PDF, or one the parser can't finish in 5 s | `422` | `unreadable` | This PDF can't be read. It may be damaged, locked or too complex. Try saving it again. |
 | The model failed twice | `503` | `fields_failed` | The model could not read the fields of this PDF. Nothing was saved. Try again. |
 | Ollama is down or too slow | `503` | `model_down` | The model is not responding. Is Ollama running? |
 | No file, or more than one | `400` | `bad_upload` | Upload exactly one PDF file. |

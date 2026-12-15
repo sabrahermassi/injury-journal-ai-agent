@@ -1,12 +1,17 @@
 import logging
+import multiprocessing
+import os
 import random
+import time
+import zlib
 from pathlib import Path
 from typing import Any
 
 import pdfplumber
 import pytest
 
-from app.ask_notes.pdf_check import MAX_BYTES, REFUSALS, PdfRefused, check_pdf, looks_like_scan
+from app.ask_notes import pdf_check
+from app.ask_notes.pdf_check import CHECK_SECONDS, MAX_BYTES, MAX_CHILDREN, REFUSALS, PdfRefused, check_pdf, check_pdf_isolated, looks_like_scan
 
 FAKE_PDFS = Path(__file__).parents[2] / "eval" / "redesign" / "documents"  # the 15 invented PDFs, no real patient
 
@@ -131,3 +136,80 @@ def test_a_damaged_pdf_writes_no_pieces_of_the_file_to_the_logs(caplog: pytest.L
     assert not [record for record in caplog.records if record.name.startswith(("pdfminer", "pdfplumber"))]
     ours = [record.getMessage() for record in caplog.records if record.name == "app.ask_notes.pdf_check"]
     assert ours == ["PDF could not be read: MalformedPDFException"]  # the class name only, never the message
+
+
+def drawing_bomb(repeats: int) -> bytes:
+    """A one-page PDF of a few KB whose page repeats a text command `repeats` times: small to send, slow to read."""
+    stream = zlib.compress(b"BT /F1 12 Tf (Hello world, knee pain) Tj ET\n" * repeats)
+    objects = [
+        b"<< /Type /Catalog /Pages 2 0 R >>",
+        b"<< /Type /Pages /Kids [3 0 R] /Count 1 >>",
+        b"<< /Type /Page /Parent 2 0 R /MediaBox [0 0 612 792] /Contents 4 0 R /Resources << /Font << /F1 5 0 R >> >> >>",
+        b"<< /Length %d /Filter /FlateDecode >>\nstream\n" % len(stream) + stream + b"\nendstream",
+        b"<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica >>",
+    ]
+    out, offsets = b"%PDF-1.4\n", []
+    for number, body in enumerate(objects, start=1):
+        offsets.append(len(out))
+        out += b"%d 0 obj\n" % number + body + b"\nendobj\n"
+    xref = len(out)
+    out += b"xref\n0 %d\n0000000000 65535 f \n" % (len(objects) + 1)
+    out += b"".join(b"%010d 00000 n \n" % offset for offset in offsets)
+    return out + b"trailer\n<< /Size %d /Root 1 0 R >>\nstartxref\n%d\n%%%%EOF" % (len(objects) + 1, xref)
+
+
+def test_the_isolated_check_gives_the_same_text_as_the_plain_check() -> None:
+    data = read("01-knee-consultation.pdf")
+    assert check_pdf_isolated(data) == check_pdf(data)
+
+
+def test_a_refusal_in_the_child_comes_back_with_its_own_code() -> None:
+    assert refused_isolated(read("12-scanned.pdf")).code == "no_text"
+    assert refused_isolated(read("14-password-protected.pdf")).code == "unreadable"
+
+
+def refused_isolated(data: bytes, seconds: float = CHECK_SECONDS) -> PdfRefused:
+    with pytest.raises(PdfRefused) as caught:
+        check_pdf_isolated(data, seconds)
+    return caught.value
+
+
+def test_a_file_that_makes_the_parser_work_too_long_is_stopped_and_unreadable() -> None:
+    bomb = drawing_bomb(40_000)  # a few KB; read to the end it takes about 18 s and about 2 GB
+    assert len(bomb) < 10_000
+    started = time.monotonic()
+    error = refused_isolated(bomb, seconds=1.0)
+    assert (error.status, error.code) == (422, "unreadable")
+    assert time.monotonic() - started < 4  # it was stopped, not read to the end
+    assert multiprocessing.active_children() == []  # and the child is gone
+
+
+def test_a_normal_file_is_not_slowed_to_the_limit() -> None:
+    started = time.monotonic()
+    check_pdf_isolated(read("11-knee-long-report.pdf"))  # the slowest fake PDF, 39 pages
+    assert time.monotonic() - started < CHECK_SECONDS / 2
+
+
+def dies_without_answering(connection: Any, data: bytes) -> None:
+    os._exit(1)  # like a child that ran out of memory: no answer, no error
+
+
+def test_a_child_that_dies_without_answering_is_unreadable(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setattr(pdf_check, "run_check_in_child", dies_without_answering)
+    assert refused_isolated(read("01-knee-consultation.pdf")).code == "unreadable"
+
+
+def test_a_file_refused_for_its_bytes_alone_starts_no_child(monkeypatch: pytest.MonkeyPatch) -> None:
+    def no_child(*args: Any, **kwargs: Any) -> Any:
+        raise AssertionError("a process was started")
+
+    monkeypatch.setattr(multiprocessing, "get_context", no_child)
+    assert refused_isolated(b"").code == "empty"
+    assert refused_isolated(b"not a pdf").code == "not_pdf"
+    assert refused_isolated(b"%PDF-" + b"0" * MAX_BYTES).code == "too_large"
+
+
+def test_a_stopped_child_gives_its_place_back() -> None:
+    refused_isolated(drawing_bomb(40_000), seconds=0.5)
+    for _ in range(MAX_CHILDREN + 1):  # a leaked place would make this wait for ever
+        check_pdf_isolated(read("01-knee-consultation.pdf"))

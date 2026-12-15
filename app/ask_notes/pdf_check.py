@@ -8,7 +8,10 @@ in an error: the message is fixed text.
 
 import io
 import logging
+import multiprocessing
+import threading
 from dataclasses import dataclass
+from multiprocessing.connection import Connection
 
 import pdfplumber
 
@@ -25,6 +28,15 @@ MAX_PAGES = 50
 MIN_TOTAL_CHARS = 200
 MIN_CHARS_PER_PAGE = 25
 
+# How long the check may run in its child process, start-up included. The slowest of the 15 fake PDFs (39 pages) takes
+# 0.6 s in the parser. The cap is about 8 times that, so a slow real report passes and a file built to make the
+# parser work for minutes is stopped early, before it can use gigabytes of memory.
+CHECK_SECONDS = 5.0
+# How many children may run at once; the next upload waits for a free place. Each can use gigabytes for up to
+# CHECK_SECONDS, so this bounds the memory many uploads together can take. One user on a laptop needs 2.
+MAX_CHILDREN = 2
+child_places = threading.BoundedSemaphore(MAX_CHILDREN)
+
 # code: (status, message). The same table as "Refusals" in the spec; the model and disk refusals come with later steps.
 REFUSALS: dict[str, tuple[int, str]] = {
     "not_pdf": (415, "This file is not a PDF. Upload a PDF."),
@@ -32,7 +44,7 @@ REFUSALS: dict[str, tuple[int, str]] = {
     "too_many_pages": (422, "This PDF has more than 50 pages."),
     "no_text": (422, "This PDF has no readable text (it's a scan). Upload a PDF with selectable text."),
     "empty": (422, "This file is empty."),
-    "unreadable": (422, "This PDF can't be read. It may be damaged or password protected."),
+    "unreadable": (422, "This PDF can't be read. It may be damaged, locked or too complex. Try saving it again."),
     "bad_upload": (400, "Upload exactly one PDF file."),  # no file, or more than one: made by the upload route
 }
 
@@ -58,14 +70,19 @@ def looks_like_scan(pages: list[str]) -> bool:
     return total < MIN_TOTAL_CHARS or total / len(pages) < MIN_CHARS_PER_PAGE
 
 
-def check_pdf(data: bytes) -> PdfText:
-    """Check an uploaded file and read its text layer. Returns the text, or raises PdfRefused."""
+def check_bytes(data: bytes) -> None:
+    """The checks that need no parser: empty, type by content, size. Raises PdfRefused."""
     if not data:
         raise PdfRefused("empty")
     if not data.startswith(b"%PDF-"):  # by content, not by the file name or the type the browser sends
         raise PdfRefused("not_pdf")
     if len(data) > MAX_BYTES:
         raise PdfRefused("too_large")
+
+
+def check_pdf(data: bytes) -> PdfText:
+    """Check an uploaded file and read its text layer. Returns the text, or raises PdfRefused."""
+    check_bytes(data)
     try:
         with pdfplumber.open(io.BytesIO(data)) as pdf:
             if len(pdf.pages) > MAX_PAGES:  # before reading any text
@@ -84,3 +101,48 @@ def check_pdf(data: bytes) -> PdfText:
     if looks_like_scan(pages):
         raise PdfRefused("no_text")
     return PdfText(pages=pages, blank_pages=[number for number, text in enumerate(pages, start=1) if not text])
+
+
+def run_check_in_child(connection: Connection, data: bytes) -> None:
+    """The child process: run the check and send back the text, or the refusal's code. Nothing else leaves it."""
+    try:
+        connection.send(("text", check_pdf(data)))
+    except PdfRefused as error:
+        connection.send(("refused", error.code))
+    finally:
+        connection.close()
+
+
+def check_pdf_isolated(data: bytes, seconds: float = CHECK_SECONDS) -> PdfText:
+    """check_pdf in a short-lived child process that is killed when it runs over `seconds`.
+
+    The size and page caps count the compressed file, not the work the parser does: a few KB of repeated drawing
+    commands can take minutes and gigabytes. In a child, such a file costs the child, not the API. A child that is
+    killed, or that dies, is `unreadable`, the same refusal as a damaged file. "spawn" starts a clean process: forking
+    a server that has threads can copy a held lock into the child.
+    """
+    check_bytes(data)  # a file refused for its bytes alone costs no process
+    context = multiprocessing.get_context("spawn")
+    with child_places:  # at most MAX_CHILDREN at once
+        receiver, sender = context.Pipe(duplex=False)
+        child = context.Process(target=run_check_in_child, args=(sender, data), daemon=True)
+        child.start()
+        sender.close()  # only the child holds the sending end, so a child that dies ends the wait at once
+        try:
+            if not receiver.poll(seconds):
+                logger.warning("PDF check stopped after %.1f s", seconds)
+                raise PdfRefused("unreadable")
+            try:
+                kind, value = receiver.recv()
+            except EOFError as error:  # the child died before it answered (for example it ran out of memory)
+                logger.warning("PDF check ended without an answer")
+                raise PdfRefused("unreadable") from error
+        finally:
+            if child.is_alive():
+                child.kill()
+            child.join()
+            receiver.close()
+    if kind == "refused":
+        raise PdfRefused(value)
+    assert isinstance(value, PdfText)
+    return value

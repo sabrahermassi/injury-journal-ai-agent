@@ -12,7 +12,7 @@ from starlette.concurrency import run_in_threadpool
 from starlette.exceptions import HTTPException as StarletteHTTPException
 from starlette.datastructures import UploadFile
 
-from app.ask_notes.pdf_check import MAX_BYTES, REFUSALS, PdfRefused, check_pdf
+from app.ask_notes.pdf_check import MAX_BYTES, REFUSALS, PdfRefused, check_pdf_isolated
 
 router = APIRouter(tags=["documents"])
 
@@ -54,7 +54,7 @@ async def read_one_file(request: Request) -> bytes:
 async def upload_document(request: Request) -> TextCheckResult:
     data = await read_one_file(request)
     try:
-        result = await run_in_threadpool(check_pdf, data)  # reading 50 pages takes seconds: not on the event loop
+        result = await run_in_threadpool(check_pdf_isolated, data)  # waits for a child process: not on the event loop
     except PdfRefused as error:
         raise refusal(error.code) from error
     return TextCheckResult(page_count=len(result.pages), blank_pages=result.blank_pages)

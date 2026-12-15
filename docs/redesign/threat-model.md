@@ -87,8 +87,8 @@ S spoofing (pretending to be someone), T tampering (changing data), R repudiatio
 | B6 MCP client to server | I | The client reads note text; its provider receives it. | D18 |
 | B6 | E | The client calls a write tool, a file tool or reads the environment. | D18 |
 | B6 | D | The client calls tools in a loop. | D10 |
-| B7 PDF file to parser | T | A crafted PDF exploits the parser. | D17 (partly: caps only, the parser is not isolated) |
-| B7 | D | A huge or deeply nested PDF uses all memory. | D17 (partly: the size and page caps are built and `POST /documents` calls them) |
+| B7 PDF file to parser | T | A crafted PDF exploits the parser. | D17 (partly: the check runs in a child process that is killed after 5 s; no network or file-system limit) |
+| B7 | D | A huge or deeply nested PDF uses all memory. | D17 (partly: the size and page caps and a 5 s kill of the child process are built; the child has no memory cap) |
 | B7 | E | An uploaded PDF served back inline (`GET /api/documents/:id/file`) runs a script, or is read as another file type, on the app's own address. | D32 (not built) |
 | B8 GitHub, CI | I | A secret is committed, or printed in a CI log. | D19, D23 |
 | B8 | T | A poisoned dependency runs in CI or on the laptop. | D20 (partly) |
@@ -104,7 +104,7 @@ Each one, with the file that implements it. Tests are in `tests/`.
 | --- | --- | --- | --- |
 | D1 | The TS API binds to `127.0.0.1`; an empty `API_HOST` counts as not set | `api/src/config.ts`, `api/src/server.ts`; `api/tests/config.test.ts` | Built (`API_HOST` can open it on purpose) |
 | D2 | Every request is validated, and Python's answers too. Unknown fields are refused. Text has length limits and no NUL. | Zod in `api/src/*/schemas.ts`; Pydantic and `StrictRequest` in `app/core/request_limits.py` | Built |
-| D3 | A request body over 1 MB is refused, except `POST /documents`, which allows about 10 MB (a PDF). No rate limit. | `BodySizeLimit` in `app/core/request_limits.py` | Partly |
+| D3 | A request body over 1 MB is refused, except `POST /documents`, which allows about 10 MB (a PDF). No rate limit, but at most 2 PDF-reading child processes run at once; the next upload waits. | `BodySizeLimit` in `app/core/request_limits.py` | Partly |
 | D4 | React shows text, never HTML. | `web/src` | Built |
 | D5 | Errors carry short messages; logs hold the error type, never the text. | `app/agent/router.py`, `app/core/query_log.py` | Built |
 | D6 | The SQL the model writes: one `SELECT`, checked on its query plan, run by a read-only user that can read only the `journal` view, 5 s timeout, 100 rows. | `app/agent/database.py` (`clean`, `check_plan`, `run_query`), `app/agent/journal_view.sql`, `setup_reader` and `check_reader_isolated` in `app/ask_notes/setup_db.py` | Built |
@@ -118,7 +118,7 @@ Each one, with the file that implements it. Tests are in `tests/`.
 | D14 | Each write has an idempotency key; the confirm text and card are written by code from the real arguments. | `app/agent/writes.py`, `confirmation_text` and `confirm_card` in `app/agent/agent.py` | Partly: no record of who confirmed (one user) |
 | D15 | Note text reaches the model labelled as data, followed by a reminder of the user's question. | `DATA_LABEL`, `end_of_data` in `app/agent/agent.py` | Built |
 | D16 | Memory is passed as quoted data, never as the system message. | `app/agent/memory.py` | Built |
-| D17 | A PDF parser with no network, a page cap and a size cap | [PDF ingestion spec](pdf-ingestion-spec.md); the caps are in `check_pdf`, `app/ask_notes/pdf_check.py`, tested in `tests/ask_notes/test_pdf_check.py` | **Partly.** The 10 MB and 50 page caps are built and `POST /documents` (Python) calls them; the TS API hop is not built. The parser (pdfplumber) opens no network connection, and no test proves it. |
+| D17 | A PDF parser with no network, a page cap, a size cap and a 5 s kill of the child process that reads the file | [PDF ingestion spec](pdf-ingestion-spec.md); the caps are in `check_pdf`, `app/ask_notes/pdf_check.py`, tested in `tests/ask_notes/test_pdf_check.py` | **Partly.** The 10 MB and 50 page caps are built, and `POST /documents` (Python) runs the check in a child process (`check_pdf_isolated`) that is killed after 5 s and answers `unreadable`. A few KB of repeated drawing commands took 18 s and about 2 GB without it; a test proves the kill. The child has no memory cap of its own (macOS does not enforce one), so a file can still use memory for up to 5 s. The TS API hop is not built. The parser (pdfplumber) opens no network connection, and no test proves it. |
 | D18 | MCP: three read tools only, stdio only (no port), read-only database role, the emergency check on the question, note text labelled as data, logs without arguments or results. | `app/agent/mcp_server.py` | Built |
 | D19 | `.env` and `data/` are git-ignored; the logs hold ids and numbers only. The secret scan is D23. | `.gitignore`, `app/core/query_log.py` | Built |
 | D20 | Lock files pin the dependencies, and CI audits them (D23). No automatic updates. | `uv.lock`, `api/package-lock.json`, `web/package-lock.json` | Partly |
