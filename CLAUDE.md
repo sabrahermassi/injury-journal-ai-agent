@@ -52,7 +52,7 @@ A change to search, the agent, a prompt, the emergency check or the embeddings a
 - Prefer the simple solution over a new layer or abstraction.
 - Refusals and "no answer" messages say why, and what the user can try next (for example the emergency message, and "I could not find that in your notes.").
 - Read files as UTF-8; writes to stores are atomic.
-- Docs: one README per project in `docs/<project>/`: what it does, how it works, decisions and trade-offs, results, commands. A separate doc only for a data model, a security design, a setup guide or generated results. No build steps, no status checklists, no table of every file. Mermaid labels 14 characters or fewer, one line, no `<br/>`.
+- Docs: one README per project in `docs/<project>/`: what it does, how it works, decisions and trade-offs, results, commands. A separate doc only for a data model, a security or safety design, a setup guide or generated results. No build steps, no status checklists, no table of every file. Mermaid labels 14 characters or fewer, one line, no `<br/>`.
 
 ## Safe changes
 

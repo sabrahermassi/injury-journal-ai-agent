@@ -1,7 +1,7 @@
 # Decision: how the agent answers from the journal
 
 Project 4.1, step 1, "Choose and justify". Based on the numbers in [benchmark.md](benchmark.md)
-(66 questions, 80 synthetic notes, qwen2.5:3b). Status: **proposed**, waiting for approval.
+(66 questions, 80 synthetic notes, qwen2.5:3b). Status: **chosen**. The system design and the agent are built on it.
 
 ## The choice
 
