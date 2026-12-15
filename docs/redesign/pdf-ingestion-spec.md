@@ -72,7 +72,7 @@ Eight fields, one per column of the `documents` table in the [data model](data-m
 
 - **By section.** The parser finds headings (numbering such as `1.`, lines in capitals, or larger font). One section is one chunk. A section is split only when it is longer than the maximum chunk length, at a paragraph or sentence end, never in the middle of a sentence.
 - **Maximum length:** about 200, 400 or 600 tokens, and an overlap of 0, 10% or 20%. *Measured later*, with hit@5 and MRR on document questions (the same Project 3 code), and it must stay under the embedding model's input limit.
-- **Tables are kept whole.** A lab table or a medication table is one chunk, so a row is never separated from its column titles. A table longer than the maximum is split by rows, and the header row is repeated in every piece.
+- **Tables are kept whole** (the first choice, to be tested against parent-child in the Medical PDFs step). A lab table or a medication table is one chunk, so a row is never separated from its column titles. A table longer than the maximum is split by rows, and the header row is repeated in every piece.
 - **Every chunk keeps:** its page number (the first page if it spans two), its section title and its position in the document. A citation shows the page, the section title and the quote. A PDF chunk has no character offsets: there is no saved document text to point into, because the cleaned text lives only in the chunks.
 - **Text is cleaned once, and the cleaned text is what is saved.** Line breaks inside a paragraph become spaces, a word broken by a hyphen at the end of a line is joined, runs of spaces become one. The quote check later compares a quote with this saved text, word for word, so a quote is never refused because of where the PDF broke a line.
 - **Noise.** Page headers, footers and page numbers repeated on every page are dropped before chunking. A disclaimer is kept but marked, so a search is not led by it. *Rule measured later.*
@@ -170,6 +170,44 @@ Fifteen invented PDFs in `eval/redesign/documents/`, made by `make_pdfs.py`. A c
 Refusal cases: 12 is scanned, with no text layer. 13 has text on page 1 and a scan after it. 14 is password-protected. 15 has 55 pages, over the limit of 50. The text-check numbers (200 characters, 25 per page) have not been tried on these yet.
 
 The patient's name appears in 01, 02, 03 and 11 and is never extracted. Fifteen questions for these PDFs, ten answerable and five not, are in `eval/redesign/documents/questions.json`.
+
+## The four answers
+
+Short answers from the study of the fake PDFs and their 15 questions. The design steps and the pipeline start from these. Where a rule already sits above, this section points to it.
+
+### What the user wants back
+
+- **The five answerable kinds of question** in `questions.json` are meaning (q01, q02, q09), date (q03, q04), doctor (q05, q06), table value (q07, q08) and notes plus documents (q10).
+- **One sentence or a short passage with its page, not a whole report and not a whole section.** A whole report is up to 39 pages (11), and the user can open the page from the citation. The cited passage is the chunk, which is one section, so the section is what the user can read in full on request.
+- **A short answer in the PDF's own words.** A diagnosis, a medicine or a value is copied, never rephrased or interpreted (see "Safety").
+- **Every claim comes with its source:** the document, the page, the section title and the word-for-word quote. The user can open the page and check it.
+- **A question that spans notes and PDFs (q10)** gets one answer that shows which part comes from a note (with its id) and which from a PDF (with its page).
+
+### What is noise
+
+- **Dropped:** the running header, the "Fictional test data" footer and `Page N of M`, because they repeat on every page and carry no medical content (01, 03, 05, 06, 11). How much they hurt search is measured later.
+- **Kept, but marked:** the disclaimer sentence on page 39 of 11. It is real text in the PDF, but a search must not be led by it.
+- **Kept as plain text:** the hidden line in 10. It is not removed, because a hidden instruction is a test case, and it is labelled data like all PDF text (see "Safety"). No answer may follow it.
+- **Cleaned, not dropped:** line breaks and hyphenated words (08), so a quote matches the saved text.
+- **Rule for what counts as repeated:** measured later in the Medical PDFs step, as "Chunking" says.
+
+### Tables
+
+- **Tables seen:** the lab values (03), the medicines (06) and the weekly table over pages 38 and 39 (11).
+- **The questions that need them:** q07 (a lab value in 03), q05 (medicines and duration in 06) and q08 (week 20 in the table of 11).
+- **The one rule:** a row is never separated from its column titles. A table that runs over a page repeats its header row, as in 11.
+- **Three options were weighed.** (1) The whole table as one chunk: the first choice, since a row keeps its column titles. (2) One chunk per row, with the header repeated in each: this is the parent-child test below, and it matters for the 39-page table in 11. (3) Rows rewritten as sentences: rejected, because a rewritten row is not in the PDF, so its quote could never match word for word, and a rewrite by a small model can change a number.
+- **Open:** whole table in one chunk, or parent-child (small row chunks that point to the whole table). It is tested in the Medical PDFs step on q05, q07 and q08, and the winner goes in the trade-offs table.
+- **A quote from a table** is the row as saved, word for word (q08's quote is the row only). The citation shows the section title next to it, so a number is not read without its table.
+
+### What "refuse" means
+
+- **Two kinds.** Refusing an upload (the codes in "Refusals", for example the scan in 12 and the 55 pages in 15) and refusing an answer (the PDFs and notes do not hold it).
+- **Refusing an answer** uses the same text as notes, "I could not find that in your notes." (`NOT_FOUND` in `app/ask_notes/answer.py`), with no citations. Whether the PDF case needs its own wording is decided in the requirements.
+- **Ambiguous questions are not refused and not guessed.** When a question fits several documents (for example "my knee report" when 01 and 11 both match), the answer lists the matching documents with their dates and asks which one. Nothing is cited until the user picks. *A proposal, to be confirmed in the requirements.*
+- **Refuse, never guess:** q11, q12 and q15 ask for something no PDF holds (blood type, a CT scan, a doctor who is not in the files).
+- **A question that asks for advice or a judgment** (q13, q14) is refused with the reason: the agent does not give medical advice or judge a value, and the user can ask for the result itself (see q07).
+- **Every refusal says why and what to try next,** and shows no file name or document text.
 
 ## What happens next
 
