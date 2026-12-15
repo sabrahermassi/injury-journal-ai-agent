@@ -2,7 +2,7 @@
 
 How a medical PDF becomes searchable records: what is read from it, what is refused, how it is cut into
 chunks, how it is uploaded and where it is stored. Written by hand from the repo and the
-[system design](system-design.md). **Nothing here is built yet.** The Medical PDFs step builds it, and
+[system design](system-design.md). **Only the document tables are built** (see the [data model](data-model.md)); the upload, the chunker and the routes are not. The Medical PDFs step builds them, and
 numbers marked *measured later* are decided there, on test PDFs, not guessed here.
 
 ## Scope
@@ -58,7 +58,7 @@ Eight fields, one per column of the `documents` table in the [data model](data-m
 - **How:** the same method as note fields. The model (`qwen2.5:3b`) answers in JSON, Pydantic validates it, and a wrong answer is sent back once with the exact error. A second failure refuses the upload (see "Refusals"). The pattern is in `app/semantic_search/extraction/extract.py`.
 - **Checked in code, not trusted.** As with notes, a rule checks the model's answer against the text: a date must appear in the PDF's text in a form we can read, or it becomes null (the way `check_date` works for notes). A medication or diagnosis that is not in the text is dropped.
 - **Where it reads:** the first pages hold the header (clinic, doctor, date), so extraction reads the first 2 pages and the section titled diagnosis, plan or follow-up, not all 50 pages. *Which pages exactly: measured later.*
-- **The user confirms.** The upload page shows the fields, and the user can fix any of them, like the fix on a note (`PUT /notes/{id}/fields`). The planned endpoint for it is `PUT /documents/{id}/fields`, designed in the Medical PDFs step.
+- **The user confirms.** The upload page shows the fields, and the user can fix any of them, like the fix on a note (`PUT /notes/{id}/fields`). The planned endpoint for it is `PUT /documents/{document_id}/fields` (`PUT /api/documents/:id/fields` on the TS API), designed in the [API reference](api-reference.md).
 
 ## The text check
 
@@ -86,7 +86,7 @@ Eight fields, one per column of the `documents` table in the [data model](data-m
 | File type | PDF only | Both hops. By the first bytes of the file (`%PDF-`), not only the name or the type the browser sends. |
 | File size | 10 MB | The TS API counts bytes as they arrive; FastAPI counts again. |
 | Pages | 50 | FastAPI, from the PDF's page count, before reading any text. |
-| Files per request | 1 | Both hops. |
+| Files per request | 1 | The TS API. No file, or a second file, is a `400` there ([API reference](api-reference.md)); Python never sees it. |
 
 - **A multipart upload:** one file in a field named `file`, nothing else.
 - **Why these numbers:** the system design plans for up to 50 documents of about 30 pages. 50 pages leaves room for a long report, and 10 MB is far above a text PDF of 50 pages. A bigger limit holds the one local model for minutes, and a question asked at the same time waits.
@@ -217,9 +217,9 @@ One user on one laptop. The build steps are checked against this list; the detai
 
 - **Upload a PDF** (`POST /documents`, limits in "Upload and limits").
 - **See whether it was read or refused,** with the reason and what to try next (codes in "Refusals").
-- **Check and fix the 8 extracted fields** (planned `PUT /documents/{id}/fields`, not yet in the API reference: its route is designed in the Medical PDFs step; fields in "What is extracted").
+- **Check and fix the 8 extracted fields** (`PUT /api/documents/:id/fields`, designed in the [API reference](api-reference.md); fields in "What is extracted").
 - **Ask a question across notes and PDFs** with the same ask path as notes.
-- **Open the source page** of a citation (no route yet: how the page is served is designed in the Medical PDFs step).
+- **Open the source page** of a citation (`GET /api/documents/:id/file`, opened at the page with `#page=N`, designed in the [API reference](api-reference.md)).
 
 ### What every answer must contain
 

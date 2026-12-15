@@ -17,7 +17,7 @@ flowchart LR
 - **Web page** (React, `:5173`): calls only the TS API. In development, Vite passes `/api` to `:3000`.
 - **TS API** (Express + Zod, `:3000`): the only entry the page uses. It checks every request, and every answer from Python, against a Zod schema.
 - **AI service** (FastAPI, `:8000`): does the work. It checks every request again with Pydantic.
-- **All bodies are JSON**, except the agent stream, which is Server-Sent Events.
+- **All bodies are JSON**, except the agent stream (Server-Sent Events), the PDF upload (multipart, planned) and the saved PDF file (planned).
 - **No login.** Every endpoint works on the user `demo`. Login comes in Project 4.2.
 - **Same limits on both hops.** Text limits are written twice, in Zod and in Pydantic, and `api/tests/python-contract.test.ts` checks they match. The TS API rejects first, so Python's errors rarely reach the page.
 
@@ -33,6 +33,10 @@ flowchart LR
 | `POST /api/journal` | The notes, filtered, or matching a text | `POST /journal` |
 | `GET /api/journal/body-parts` | The body parts in the notes, for the dropdown | `GET /journal/body-parts` |
 | `GET /api/journal/timeline` | Pain over time per body part | `GET /journal/timeline` |
+| `POST /api/documents` (planned) | Upload a PDF; it is read, and the fields come back or the PDF is refused | `POST /documents` |
+| `GET /api/documents` (planned) | List the saved documents with their fields | `GET /documents` |
+| `PUT /api/documents/:id/fields` (planned) | Correct a document's extracted fields | `PUT /documents/{document_id}/fields` |
+| `GET /api/documents/:id/file` (planned) | The saved PDF, to open at a cited page | `GET /documents/{document_id}/file` |
 
 ### `POST /api/agent/stream`
 
@@ -63,7 +67,7 @@ The `done` event:
 - `stop_reason`: `answered`, `max_steps`, `time_budget`, `empty_reply`, `needs_confirmation`, `needs_clarification` or `failed_check`.
 - `model_calls`, `seconds`.
 - `pending`: null, or the write waiting for the user: `key` (UUID), `tool`, `arguments`, and `card` (`title`, `text`, `action`, written by code from the checked arguments).
-- `citations`: each `note_id`, `chunk_id`, `start`, `end` and `quote`. Empty unless the answer was `answered`.
+- `citations`: each `note_id`, `chunk_id`, `start`, `end` and `quote`. Empty unless the answer was `answered`. Once PDFs are built, a citation is either this note shape, unchanged, or a PDF shape (see "Citations from a PDF" below).
 - `emergency`: null, or the `level` and `message` shown above the answer.
 
 **Errors**
@@ -209,6 +213,10 @@ FastAPI answers on `:8000`. The page never calls it directly. The test page `/do
 | `POST /journal` | as `/api/journal` | `200`, the list of notes | TS API |
 | `GET /journal/body-parts` | none | `200`, the list | TS API |
 | `GET /journal/timeline` | none | `200`, the list | TS API |
+| `POST /documents` (planned) | multipart, one PDF in `file` | `200`, `{document, created, chunks}` | TS API |
+| `GET /documents` (planned) | none | `200`, `{documents: [...]}` | TS API |
+| `PUT /documents/{document_id}/fields` (planned) | as `/api/documents/:id/fields` | `200`, the document | TS API |
+| `GET /documents/{document_id}/file` (planned) | none | `200`, the PDF bytes | TS API |
 | `POST /extract` | `{"note": "..."}`, 1 to 20,000 characters | `200`, the extracted fields; nothing is saved | Nothing: a Project 1 endpoint, for the `/docs` page |
 | `POST /index` | `{"notes": [...]}`, 1 to 100 notes | `200`, `{total, added, rebuilt}` | Nothing: Project 1, writes the old JSON file, not Postgres |
 
@@ -231,13 +239,53 @@ FastAPI answers on `:8000`. The page never calls it directly. The test page `/do
 
 Designed in the [system design](system-design.md), not built. Their exact limits and messages are set in the Medical PDFs and Doctor report steps.
 
-### `POST /documents` (planned)
+The document routes are designed here from the [PDF ingestion spec](pdf-ingestion-spec.md) and the [data model](data-model.md). Each exists on both hops: the page calls `/api/documents...` on the TS API, which calls the same path without `/api` on Python. Limits that the spec marks *measured later* are set in the Medical PDFs step.
 
-- **Request:** a multipart upload with one PDF file.
-- **Success:** the saved document's id, its extracted fields (date, doctor, clinic, diagnosis, medications, follow-ups, body part, type), its number of pages and chunks, and `created` (false when the same file was already saved, found by its hash).
-- **Errors:** a scan or photo (no text), a file over the size or page limit, a file that is not a PDF, an empty file, a broken PDF, and the model or the disk failing. Each has its own status, code and message, written in the [PDF ingestion spec](pdf-ingestion-spec.md) (`413`, `415`, `422`, `503`, `500`). Python never answers `502` here: on the TS API `502` stays "the AI service is not available". The limits are 10 MB, 50 pages and one file.
-- **Both hops:** the TS API checks the size and type before passing the file on.
-- **Citations from a PDF** (changes the `done` event's `citations`): a PDF citation has no `note_id`, `start` or `end`. It carries the document id, the `page`, the `section_title` and the `quote` (see the [data model](data-model.md)). The exact fields are set in the Medical PDFs step.
+**The document** (used by the upload, the list and the fix): `id`, `title` (the original file name, shown as the title), `page_count`, and the 8 extracted fields: `doc_date` (`YYYY-MM-DD` or null), `doctor`, `clinic`, `diagnosis`, `medications`, `follow_ups`, `body_part` (text or null) and `doc_type` (`report`, `letter`, `lab_result` or null). The patient's name is never in it.
+
+### `POST /api/documents` and `POST /documents` (planned)
+
+- **Request:** a multipart upload with one PDF in a field named `file`, and nothing else. The TS API counts the bytes as they arrive (10 MB) and checks the first bytes (`%PDF-`) before passing the file on; Python checks again.
+- **What it does:** everything inside the request, no queue: same-hash check, page count, text check, parse, extract the fields, chunk, embed, save (the steps in the spec's "The upload, step by step"). It can take up to the 2 minutes the system design allows for 50 pages, so the TS API's timeout for this route is longer than for the others (value set in the Medical PDFs step), and the page shows "processing a PDF" while it waits.
+- **Success:** `200`, `{"document": {...}, "created": true, "chunks": 9}`. `document` is the same object the list and the fix return (`id`, `title`, `page_count` and the 8 fields), so the page has one shape to read. `created` is false when the same file was already saved (found by its hash): the saved document comes back and nothing is read again.
+- **Errors:** each refusal has a status, a `code` and a message, written once in the spec's "Refusals" (`not_pdf` 415, `too_large` 413, `too_many_pages` 422, `no_text` 422, `empty` 422, `unreadable` 422, `fields_failed` 503, `model_down` 503, `save_failed` 500). Python's body is `{"detail": {"code": "...", "message": "..."}}`, and the TS API passes it on only when it matches that shape. Python never answers `502` here: on the TS API `502` stays "the AI service is not available". `400` on the TS API, `{"error": "Upload exactly one PDF file."}`: no file, or more than one. It has no `code`: it is a request-shape error like the other `400`s, and Python never sees it because the TS API checks first.
+- **Nothing is half saved:** every refusal leaves the database and `data/docs/` as they were.
+
+### `GET /api/documents` and `GET /documents` (planned)
+
+- **Request:** none. One user and at most about 50 documents, so there are no filters and no paging.
+- **Success:** `200`, `{"documents": [...]}`, each a document as above. Newest `doc_date` first, documents with no date last, then newest upload first. The page opens the fix form from this list, so it needs no extra call.
+- **Errors:** `502` on the TS API, `{"error": "The documents service is not available."}`, when Python fails or can't be reached.
+
+### `PUT /api/documents/:id/fields` and `PUT /documents/{document_id}/fields` (planned)
+
+- **Request:** `id` in the path, a whole number of at least 1. The body has all 8 fields, all required, and null means unknown (a missing field would clear it, so leaving one out is an error), the same rule as a note's fields. `doc_date` is a real date as `YYYY-MM-DD`; `doc_type` is `report`, `letter`, `lab_result` or null; the text fields have a length limit set in the Medical PDFs step, written in Zod and in Pydantic like the note limits. Unknown fields are rejected.
+- **What it changes:** only these 8 fields. The hash, the file, the chunks and the vectors stay as they are.
+- **Success:** `200`, the corrected document.
+- **Errors:**
+
+| Status | Body | When |
+| --- | --- | --- |
+| `400` | `{"error": "Invalid document id or fields."}` | The id or the body fails the schema. |
+| `404` | `{"error": "Document not found."}` | No such document for this user. Another user's document also gives 404, not 403. |
+| `502` | `{"error": "The documents service is not available."}` | Python failed or can't be reached. |
+
+### `GET /api/documents/:id/file` and `GET /documents/{document_id}/file` (planned)
+
+- **What "open a page" means:** the page has no saved text of its own (the data model keeps the chunks, the page number and the section title, not the page text). So the route returns the saved PDF, and the web page opens it at the cited page with `#page=N` after the URL, which the browser's PDF viewer understands. No page is rendered on the server, so no library is needed.
+- **Request:** `id` in the path, a whole number of at least 1.
+- **Success:** `200`, the file bytes, `Content-Type: application/pdf`, `Content-Disposition: inline; filename="document-<id>.pdf"` (never the original file name), and `X-Content-Type-Options: nosniff`. The file is only ever served as `application/pdf`, to be opened by the browser's own PDF viewer, which runs a PDF's scripts in its own sandbox. A `Content-Security-Policy: sandbox` header is not set, because it can stop some browsers' viewers from opening a PDF at all (not tested yet): the Medical PDFs step tests it in the browsers the owner uses, and if it works it is added; if not, the file is served as a download and the `#page=N` jump is lost.
+- **Errors:** `400` `{"error": "Invalid document id."}`. `404` `{"error": "Document not found."}` when there is no such document for this user, and `{"error": "The file is missing. Upload it again."}` when the row exists but the file does not (the next upload of the same file writes it again). `502` as above.
+- **The path never comes from the request:** the file is found from the `documents` row, never from a name or path the client sends.
+
+### Citations from a PDF (changes the `done` event's `citations`)
+
+`askNotes` keeps its contract: the same request and the same events. Its sources are now notes **and** document pages.
+
+- **A note citation is unchanged:** `note_id`, `chunk_id`, `start`, `end`, `quote`. Nothing is added to it, so today's clients keep working.
+- **A PDF citation** has `document_id` in place of `note_id`, and no `start` or `end`: `document_id`, `chunk_id`, `page`, `section_title`, `quote`, and for display `title` and `doc_date`. The `quote` is word for word from the saved chunk text.
+- **How a client tells them apart:** a citation has `note_id` or `document_id`, never both. The Zod schema is a union on that. The page opens a note citation with `GET /api/notes/:id`, and a PDF citation with `GET /api/documents/:id/file#page=N`.
+- **A mixed answer** (note and PDF) carries both shapes in one list.
 
 ### `GET /report` (planned)
 
@@ -253,12 +301,13 @@ One list for the whole app. The page shows the `error` text as it is.
 | Status | Where | Meaning | What the user can do |
 | --- | --- | --- | --- |
 | `400` | TS API | The request is wrong: the body fails the schema, or an id is not a number. `issues` lists the problems. | Fix the input. A bug in the page if it comes from a normal click. |
-| `404` | TS API, Python | The note or the pending save does not exist for this user. | Reload, or ask again. |
-| `413` | Python | The body is over 1 MB. The TS API's own JSON limit is 100 KB, so this rarely gets through. | Send less. |
-| `422` | Python | The body fails the Pydantic model. The TS API checks the same rules first. The page never sees a `422`: the TS API turns it into `502` (on the agent stream, into an `error` event). | A bug in the schemas. The contract test (`api/tests/python-contract.test.ts`) compares the main schema properties, not every validator, so drift can go unseen. |
+| `404` | TS API, Python | The note, the document or the pending save does not exist for this user. | Reload, or ask again. |
+| `413` | Python | The body is over 1 MB. The TS API's own JSON limit is 100 KB, so this rarely gets through. | Send less. A PDF upload (planned) has its own 10 MB limit, with code `too_large`. |
+| `415`, `413`, `422`, `503`, `500` with a `code` | TS API, Python | A PDF upload (planned) was refused: `not_pdf`, `too_large`, `too_many_pages`, `no_text`, `empty`, `unreadable`, `fields_failed`, `model_down` or `save_failed`. The page chooses its text from the `code`. Table in the [PDF ingestion spec](pdf-ingestion-spec.md). | What the message says, for example upload a PDF with selectable text. |
+| `422` | Python | The body fails the Pydantic model. The TS API checks the same rules first. The page never sees a `422`: the TS API turns it into `502` (on the agent stream, into an `error` event). The one exception is a PDF upload (planned): its refusals (`too_many_pages`, `no_text`, `empty`, `unreadable`) are `422` with a `code`, passed through. | A bug in the schemas. The contract test (`api/tests/python-contract.test.ts`) compares the main schema properties, not every validator, so drift can go unseen. |
 | `502` | TS API | Python can't be reached, failed, or answered something the schema does not allow. | Start the AI service, then try again. |
-| `503` | Python, and the confirm route | Ollama is down or too slow, or a confirmed write failed (nothing saved). | Start Ollama, or press Confirm again. It can't save twice. |
-| `500` | Python | An unexpected bug. The TS API turns it into `502`. | Report it, with the `X-Request-ID` if there is one. |
+| `503` | Python, and the confirm route | Ollama is down or too slow, or a confirmed write failed (nothing saved). A PDF upload (planned) also gives `fields_failed` and `model_down` with a `code`. | Start Ollama, or press Confirm again. It can't save twice. |
+| `500` | Python | An unexpected bug. The TS API turns it into `502`, except `save_failed` on a PDF upload (planned), which keeps its `500` and its `code`. | Report it, with the `X-Request-ID` if there is one. |
 | `error` event | Agent stream | The run failed after the stream started. | Ask again. |
 
 **Known gaps**
