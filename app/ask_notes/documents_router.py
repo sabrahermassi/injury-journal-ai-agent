@@ -9,6 +9,7 @@ docs/redesign/api-reference.md. The file's name and text are never logged or put
 from fastapi import APIRouter, HTTPException, Request
 from pydantic import BaseModel
 from starlette.concurrency import run_in_threadpool
+from starlette.exceptions import HTTPException as StarletteHTTPException
 from starlette.datastructures import UploadFile
 
 from app.ask_notes.pdf_check import MAX_BYTES, REFUSALS, PdfRefused, check_pdf
@@ -36,7 +37,7 @@ async def read_one_file(request: Request) -> bytes:
     """The bytes of the one file in the field `file`. No file, a second file or any other field is refused."""
     try:
         form = await request.form(max_files=10, max_fields=10)
-    except HTTPException as error:
+    except StarletteHTTPException as error:  # the form reader raises Starlette's base class; FastAPI's is a subclass
         if error.status_code == 413:  # BodySizeLimit stopped a body sent in chunks: keep its coded refusal
             raise
         raise refusal("bad_upload") from error  # the form reader can't read the body, or it has too many parts

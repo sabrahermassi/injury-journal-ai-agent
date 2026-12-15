@@ -84,6 +84,16 @@ def test_a_body_sent_in_chunks_over_the_limit_is_still_too_large() -> None:
     assert_refused(response, "too_large")
 
 
+def test_a_multipart_body_with_no_boundary_is_refused() -> None:
+    response = client.post("/documents", content=b"x", headers={"content-type": "multipart/form-data"})
+    assert_refused(response, "bad_upload")
+
+
+def test_eleven_files_are_refused_as_a_bad_upload() -> None:
+    files = [("file", (f"{number}.pdf", b"%PDF-1.4", "application/pdf")) for number in range(11)]
+    assert_refused(client.post("/documents", files=files), "bad_upload")
+
+
 def test_two_files_are_refused() -> None:
     files = [("file", ("a.pdf", pdf("01-knee-consultation.pdf"), "application/pdf")),
              ("file", ("b.pdf", pdf("02-shoulder-letter.pdf"), "application/pdf"))]
