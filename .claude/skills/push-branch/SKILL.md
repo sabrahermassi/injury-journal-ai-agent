@@ -37,7 +37,7 @@ All three are optional:
 - If I named paths: run `git add -- <those paths>`.
 - If I named none: read `git status --porcelain --untracked-files=all` and run `git add -- <path>` for every changed and new file in it.
 - Never `git add -A`, `git add .` or `git commit -a`.
-- Never stage `.env`, `.env.*` (`.env.example` is fine) or a file under a `data/` folder at any depth. If one is in the status list, stage nothing and stop.
+- Never stage `.env`, `.env.*` (`.env.example` is fine) or a file under a `data/` folder at any depth. If I named no paths and one is in the status list, stage nothing and stop. If I named paths, ignore such a file outside them: the check on the staged list below catches any that get staged.
 - Run `git status --short`. If I named no paths, every change must now be staged: stage any file left over, or tell me why you did not. If I named paths, leave the other changes unstaged.
 - Run `git diff --cached --no-renames --name-only` and show me the list.
 - If the list holds an excluded file, even one I named or one already staged, stop and tell me. Show me `git restore --staged -- <path>` for each, so I can unstage it.
@@ -54,10 +54,16 @@ All three are optional:
 
 ## 5. Commit and push
 
-- `git commit -m "<message>"` (skip this when step 1 sent you straight to the push).
-- Before pushing, if the branch's remote is not `origin` (`git config branch.<branch>.remote`), stop and say so: the link in step 6 is built from `origin`.
-- If the branch has an upstream (`git rev-parse --abbrev-ref @{u}` works): `git push`.
-- Otherwise: `git push -u origin <branch>`.
+Messages and replies can hold backticks, `$` and quotes, which the shell would run or break on. So the text goes in a file, never inside shell quotes. Write it to a temporary file with a quoted heredoc, then pass the file:
+
+```
+f=$(mktemp) && cat > "$f" <<'TEXT_END'
+<the text>
+TEXT_END
+```
+
+- `git commit -F "$f"` (skip this when step 1 sent you straight to the push).
+- `git push -u origin <branch>`. Naming `origin` keeps the push and the link in step 6 on the same repository.
 - Never force-push. If git refuses the commit or the push, show the error and stop. Do not pull or rebase to get around it.
 
 ## 6. Link and report
