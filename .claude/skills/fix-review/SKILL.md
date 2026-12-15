@@ -54,6 +54,8 @@ Then stop and wait for my answer.
 
 Change code only for the numbers I approved. Every unresolved thread in the report still gets a reply in step 5.
 
+If no code changed (every approved item is already fixed or not fixed), skip steps 2 to 4: no check, no staging, no commit and no push. Go to step 5.
+
 Messages and replies can hold backticks, `$` and quotes, which the shell would run or break on. So the text goes in a file, never inside shell quotes. Write it to a temporary file with a quoted heredoc, then pass the file:
 
 ```
