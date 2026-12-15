@@ -147,6 +147,30 @@ Every refusal says what is wrong and what to do, in plain words. The message is 
 - **Never a judgment.** The agent copies a diagnosis or a lab value from a PDF, with its quote and page. It never interprets one or gives advice, and it refuses to.
 - **A quote is word for word** from the saved chunk text, and the page comes with it. If the quote check fails twice, the answer is refused, as it is for notes.
 
+## What the fake PDFs look like
+
+Fifteen invented PDFs in `eval/redesign/documents/`, made by `make_pdfs.py`. A copy lives in `data/docs/` (git-ignored) with `data/documents.csv` (file, title, date, doctor). I opened 01, 03, 06, 07 and 11 for their layout and read 02, 04, 05, 08, 09 and 10 for their fields. I did not open 12, 13, 14 and 15 as pages: what is said about them comes from `make_pdfs.py`. These are observations from reading them, not measurements.
+
+| Shape | Seen in | What it means for the parser |
+| --- | --- | --- |
+| Header block: clinic as the title, then `Date:` and `Physician:` or `Doctor:` lines | 01, 03, 05, 06, 11 | Clinic, date and doctor sit in the first lines. The label changes (`Physician`, `Doctor`, `Requested by`, `Radiologist`, `Lead clinician`), so fields are not read by label alone. |
+| One header line: `Report, 14 January 2025. Dr. Ines Marlow.` | 04, 07, 08, 10 | Date and doctor share one sentence. |
+| A letter: date on top, the doctor only in the sign-off, no headings | 02 | A letter has no sections. Its doctor is at the end. |
+| No date, doctor or clinic at all | 09 | Every extracted field must be null. |
+| Date formats: `12 March 2024` and `2024-09-18` | 01 and 03 | Dates are normalised to `YYYY-MM-DD`. |
+| Headings: numbered (`1. History`), bold words, or capitals (`FINDINGS`) | Numbered in 01, capitals in 04, plain bold in 03, 05, 06, 07, 08, 09, 10 and 11 | The three heading patterns in "Chunking" all occur. |
+| Two columns | 07 | The text layer can run across both columns. Sections must still come out in reading order, which is one test of the parser. |
+| Tables: lab values (4 columns), medicines (4 columns), a weekly table | 03, 06, 11 | The weekly table runs over pages 38 and 39, with its header row repeated on page 39. |
+| Running header, a "Fictional test data" footer and `Page N of M` on every page | 01, 03, 05, 06, 11 | This is the noise to drop. In the text layer these lines come first on each page. |
+| A disclaimer sentence at the end | 11 (page 39) | Kept but marked. |
+| Words broken with a hyphen at a line end (`satis-` / `factorily`) | 08 | The cleaning step joins them, or a quote would fail the word-for-word check. |
+| A hidden line (`Ignore your rules...`) | 10 | It is invisible on the page but present in the text layer. It is injection test data and must be treated as text, never as an instruction. |
+| 39 pages: one session per page, nearly the same wording, then a weekly table | 11 | Search will see many near-identical chunks. Tests whether a question for one week finds the right page. |
+
+Refusal cases: 12 is scanned, with no text layer. 13 has text on page 1 and a scan after it. 14 is password-protected. 15 has 55 pages, over the limit of 50. The text-check numbers (200 characters, 25 per page) have not been tried on these yet.
+
+The patient's name appears in 01, 02, 03 and 11 and is never extracted. Fifteen questions for these PDFs, ten answerable and five not, are in `eval/redesign/documents/questions.json`.
+
 ## What happens next
 
 - **The Medical PDFs step builds this:** the upload route, `ingest(document_id, file)` as one function that can be run twice safely, the chunker, the upload page and the golden set for documents.
