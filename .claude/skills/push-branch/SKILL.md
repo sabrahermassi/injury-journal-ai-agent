@@ -14,7 +14,7 @@ Arguments: $ARGUMENTS
 All three are optional:
 
 - An argument that starts with `feat:`, `fix:`, `docs:`, `chore:` or `refactor:` is the commit message.
-- An argument that is an existing file or folder is a path to stage.
+- An argument that is an existing file or folder, or a path git tracks (`git ls-files -- <argument>` lists it, even if I deleted it), is a path to stage.
 - Any other argument is the branch name.
 - If an argument fits none of these, stop and ask.
 
@@ -23,7 +23,7 @@ All three are optional:
 - Run `git status`, `git branch --show-current` and `git remote get-url origin`.
 - Show me the status.
 - If HEAD is detached or a file is unmerged: stop and say why.
-- If there are no changes: say there is nothing to commit and stop.
+- If there are no changes: if I am not on `main` and HEAD has commits that are not on the remote (`git rev-list --count @{u}..HEAD` is more than zero, or there is no upstream), skip to the push in step 5 and do not commit. Otherwise say there is nothing to commit and stop.
 
 ## 2. Branch
 
@@ -38,7 +38,7 @@ All three are optional:
 - If I named none: read `git status --porcelain --untracked-files=all` and run `git add -- <path>` for every changed and new file in it.
 - Never `git add -A`, `git add .` or `git commit -a`.
 - Never stage `.env`, `.env.*` (`.env.example` is fine) or a file under a `data/` folder at any depth. If one is in the status list, stage nothing and stop.
-- Run `git status --short`. Every change must now be staged. If a file is left over, stage it, or tell me why you did not.
+- Run `git status --short`. If I named no paths, every change must now be staged: stage any file left over, or tell me why you did not. If I named paths, leave the other changes unstaged.
 - Run `git diff --cached --no-renames --name-only` and show me the list.
 - If the list holds an excluded file, even one I named or one already staged, stop and tell me. Show me `git restore --staged -- <path>` for each, so I can unstage it.
 - If I named paths and the list holds a file I did not name, stop and ask.
@@ -54,7 +54,8 @@ All three are optional:
 
 ## 5. Commit and push
 
-- `git commit -m "<message>"`
+- `git commit -m "<message>"` (skip this when step 1 sent you straight to the push).
+- Before pushing, if the branch's remote is not `origin` (`git config branch.<branch>.remote`), stop and say so: the link in step 6 is built from `origin`.
 - If the branch has an upstream (`git rev-parse --abbrev-ref @{u}` works): `git push`.
 - Otherwise: `git push -u origin <branch>`.
 - Never force-push. If git refuses the commit or the push, show the error and stop. Do not pull or rebase to get around it.
