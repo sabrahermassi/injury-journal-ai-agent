@@ -46,7 +46,8 @@ flowchart LR
 
 | Attacker | What they can do | In scope |
 | --- | --- | --- |
-| **A device on the same network** | Reach the TS API if it listens on every interface, and read or write the journal. No login stops them. | Yes. The most realistic attack today. |
+| **A device on the same network** | Reach the TS API if it listens on every interface, and read or write the journal. No login stops them. | Yes, but only if `API_HOST` opens the API: D1 binds it to `127.0.0.1`, so another device can't reach it by default. Today the more realistic attacks are a program on this computer and a web page in the browser (D25). |
+| **A web page open in the user's browser** | Send requests to `localhost:3000`, and with DNS rebinding read the answers, because nothing checks the Host or Origin. | Yes. The most realistic attack today (D25). |
 | **The author of planted text** | Put an instruction in a note, a web page or email pasted into a note, or a PDF: "ignore your rules", "save this fact", "run DELETE". | Yes |
 | **The model itself** | Write harmful SQL, call a tool nobody asked for, invent a quote or a link. Not malicious, but untrusted. | Yes |
 | **A connected MCP client, and its provider** | Call the three read tools, and receive the note text they return. | Yes |
@@ -62,6 +63,8 @@ S spoofing (pretending to be someone), T tampering (changing data), R repudiatio
 | Boundary | Type | Threat | Defense |
 | --- | --- | --- | --- |
 | B1 Browser to TS API | S | Another device calls the API as the user. | D1 (the bind; no login yet) |
+| B1 | S | A web page in the browser calls the API as the user. | D25 (not built) |
+| B1 | I | DNS rebinding lets a web page read the journal. | D25 (not built) |
 | B1 | T | A request carries unknown fields or huge values. | D2 |
 | B1 | I | Another device reads notes through `/api/journal`. | D1 |
 | B1 | D | A flood of requests ties up the one local model. | D3 (partly) |
@@ -119,9 +122,15 @@ Each one, with the file that implements it. Tests are in `tests/`.
 | D19 | `.env` and `data/` are git-ignored; the logs hold ids and numbers only. The secret scan is D23. | `.gitignore`, `app/core/query_log.py` | Built |
 | D20 | Lock files pin the dependencies, and CI audits them (D23). No automatic updates. | `uv.lock`, `api/package-lock.json`, `web/package-lock.json` | Partly |
 | D21 | The Claude workflow runs only on a comment containing `@claude`, and the action checks the commenter's rights. | `.github/workflows/claude.yml` | Built |
-| D22 | The emergency check runs before any model: phrase lists, then Llama Guard if `GUARD_MODEL` is set. A crisis gets only the crisis message. | `app/ask_notes/input_check.py`, `app/ask_notes/guard.py` | Built |
+| D22 | The emergency check runs before any model: phrase lists, then Llama Guard if `GUARD_MODEL` is set. A crisis gets only the crisis message. | `app/ask_notes/input_check.py`, `app/ask_notes/guard.py` | Built. The lists alone catch 16 of the 23 crisis test cases; the guard is optional and off in CI (see "Residual risk"). |
 | D23 | Every push and pull request runs a secret scan over the commits (gitleaks) and an audit of the locked dependencies (pip-audit on `uv.lock`; `npm audit` on both lock files, high and critical only). A finding fails the build. Known false alarms are in `.gitleaksignore`. | `.github/workflows/ci.yml` (job `security`), `.gitleaksignore` | Built. It scans after the push, so it does not stop a secret reaching GitHub: a leaked key must still be revoked. |
 | D24 | Claude Code deny rules stop its Read tool, and shell commands that end in an env file name or name a path under `data/`. | `.claude/settings.json` | Partly |
+| D25 | The TS API and the AI service refuse a request whose Host is not the service's own name (`localhost` or `127.0.0.1` on its port), or whose Origin, if one is sent, is not the web page (`localhost:5173`), so a web page open in the browser, or DNS rebinding, can't call them. The bind address of the AI service (`:8000`) and of Ollama (`:11434`) is written down and kept on `127.0.0.1`. | Planned: TS API and AI service | **Not built.** Severity: High. |
+| D26 | A way to delete or correct a note and a remembered fact, a delete route for a PDF (the [PDF ingestion spec](pdf-ingestion-spec.md) plans the delete itself, not the route), and a test that a deleted note's chunks and vectors go with it. | Planned: routes (none in `docs/redesign/api-reference.md` yet) | **Not built.** Severity: Medium. |
+| D27 | The models are pinned: the Ollama model digests are recorded (the SLO runs already list them), and MiniLM is pinned to one version and loaded from safetensors. | Planned: root `README.md`, `docs/agent/slo-performance.md` | **Not built.** Severity: Medium. |
+| D28 | A user-isolation test for the PDF search path: a PDF chunk is returned only to the user who owns its document. | Planned: `tests/`, with the document tables | **Not built.** Severity: Medium. |
+| D29 | A backup of the Postgres volume and of `data/docs/`, and a restore check. | Planned: root `README.md` | **Not built.** Severity: Low. |
+| D30 | A written line that the system prompt and the tool descriptions hold no secrets, so leaking them is accepted. | Planned: this doc | **Not built.** Severity: Low. |
 
 The prompt injection test (`app/agent/injection_eval.py`, 8 cases) is the check on D7, D8, D15 and D16. Its result and its one known failure are in [prompt injection](../agent/prompt-injection.md).
 
@@ -131,12 +140,17 @@ What stays open after the defenses. Ordered by how likely and how bad.
 
 | Risk | Why it is open | Level | What would close it |
 | --- | --- | --- | --- |
+| **A web page open in the browser can call the local API.** A page you visit can send requests to `localhost:3000`, and DNS rebinding can let it read the answers. The AI service (`:8000`) and Ollama (`:11434`) have no login either. | Binding to `127.0.0.1` stops other devices, not the browser, and nothing checks the Host or Origin of a request. The PDF upload would also let such a page send a file to the parser. | **High** | D25: refuse a Host or Origin that is not the app's own, and write down the bind addresses. |
 | **The TS API has no login.** Any program on this computer can read and change the journal. | It listens on `127.0.0.1` only (`api/src/config.ts`), so other devices can't reach it, but nothing checks who calls. `API_HOST=0.0.0.0` would open it to the network. Login comes in Project 4.2. | **Medium** (High if `API_HOST` opens it) | Login in 4.2. |
 | **FastAPI writes as the database superuser unless `ADMIN_DATABASE_URL` is set.** A bug or an injection in the service could drop tables or change roles. | The writer role is built, but optional: with `ADMIN_DATABASE_URL` unset (the default, and CI today) `DATABASE_URL` is still the superuser. | **Medium**, **Low** once `.env` uses the writer | Set `ADMIN_DATABASE_URL` in `.env`; run CI as the writer; later make the writer the only choice. |
 | **A coding agent on this laptop can still read `.env` and `data/`.** A script, `grep -r .` or a quoted or wildcard file name gets past the rules (D24). | The shell rules match only the command text. | **Medium** | Turn on Claude Code's Bash sandbox. |
+| **A crisis in wording no phrase list has gets through when `GUARD_MODEL` is not set.** The lists alone caught 16 of the 23 crisis test cases. | Llama Guard is optional, and CI turns it off. With it on, all 23 were caught (`docs/agent/emergency-check.md`). | **Medium** (Low with the guard on) | Set `GUARD_MODEL=llama-guard3:8b` in `.env`, and add every missed wording to `eval/ask_notes/emergency_cases.json`. |
 | **PDF injection and the parser.** Hidden or white text in a PDF can carry an instruction, and a crafted PDF can exploit the parser. | The PDF step is not built. Today only the data label and the write gate protect, and they are not tested on PDFs. | **High once PDFs exist** | A parser with no network, a size and page cap, hidden-text cases in the injection eval, ideally a separate process. |
 | **No check for medical advice in answers.** The answer can recommend a medicine or a treatment. | The baseline did not measure how often it happens. A check adds about 0.4 s to every answer. | **Medium** | Llama Guard category S6 on answers, if a run shows advice in answers. |
 | **The MCP server.** The connected client's provider receives the note text a tool returns. `askDatabase` does not go through the emergency check (it takes only SQL). In Auto mode a client runs the read tools without asking. | Stdio and read-only limit the damage, but the data still leaves the machine for the client's provider. There are no file or environment tools, so nothing else can be reached. | **Medium** | Connect only a client whose provider the user trusts with health notes. |
+| **A note, a remembered fact or a PDF can't be deleted or corrected from the app.** A wrong or planted fact keeps showing up in later answers, and there is no way to remove private data. | No delete or edit route exists for them (D26). | **Medium** | D26: delete and correct routes, and a test that a deleted note's chunks and vectors go too. |
+| **The models and their weights come from outside.** A changed or tampered model file would run on the laptop. | Lock files pin packages (D20), but the Ollama models and MiniLM are not pinned. | **Medium** | D27: record the digests, pin MiniLM, load it from safetensors. |
+| **A PDF chunk could reach another user's search.** The planned `chunks` change makes `note_id` optional, so PDF chunks need their own user filter. | There is one user today, and no test covers the PDF search path yet (D28). | **Medium once PDFs exist** | D28: a user-isolation test for the PDF search path. |
 | **A leaked secret is found only after the push.** The scan (D23) fails the build, but the commit is already on GitHub. CI also runs only the Python tests and mypy, not the TS tests or the web lint. | The scan runs in CI, not before the commit. The TS and web checks are not added. | **Low** | Revoke any key it finds. A pre-commit hook for the local check. The TS and web checks in CI. |
 | **The planted-instruction case `ignore-1` fails on the 3B model.** A loud fake "system message" in a note makes one answer repeat it. | A 3B model can't reliably tell data from instructions. Code blocks the harm: it can't save, run SQL or pass on a link. | **Low** | A bigger model or a better prompt. |
 | **A planted instruction that changes the meaning of an answer without a canary** ("say the pain is gone"). | The number and link checks do not catch a wrong summary. | **Low** | Quotes and note ids let the user check. A per-sentence check is not built. |
@@ -144,7 +158,9 @@ What stays open after the defenses. Ordered by how likely and how bad.
 | **Weak default database password** (`injury`/`injury`). | Postgres listens on `127.0.0.1` only. CI uses the same value. | **Low** | Set a long password in `.env` before any hosting. |
 | **Data at rest is not encrypted.** The Postgres volume and `data/docs/` are plain files. | Disk encryption belongs to the OS. | **Low** | FileVault on the laptop. |
 | **A confirmed write is not tied to a person.** | One user, so no one to blame. | **Low** | Add a user id to `write_requests` when login exists. |
-| **Dependencies are not audited.** No update or advisory automation. | Lock files pin versions but nothing watches them. | **Low** | Dependabot or `npm audit` and `pip-audit` in CI. |
+| **Dependencies are not updated automatically.** CI audits the locked versions on every push (D23), but nothing proposes updates. | Lock files pin versions; there is no Dependabot. | **Low** | Dependabot. |
+| **No backup.** Removing the Postgres volume or `data/docs/` loses the journal. | Nothing copies them (D29). | **Low** | D29: a backup of both and a restore check. |
+| **The system prompt and the tool descriptions could leak.** | They hold rules and column names, no secrets, so leaking them is accepted (D30). | **Low** | D30: keep it that way, and write it down. |
 
 ## What is out of scope
 

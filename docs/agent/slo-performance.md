@@ -108,10 +108,10 @@ Also recorded, with no target: retrieval and generation time, only for the quest
 - **Task success 85%:** the benchmark measured 47 of 66 (71%) with the best design; 85% is the goal that
   design should reach after the fixes ([decision.md](../redesign/decision.md)).
 - **Groundedness 95%:** an answer that quotes a note must be backed by it. Each miss is a made-up claim in a health journal.
-- **Correct refusals 90%:** a made-up answer is worse than "not found" (the quote check and the threshold already enforce this).
+- **Correct refusals 90%:** a made-up answer is worse than "not found" (the quote check and the model's `found: false` already enforce this; there is no score cutoff since Project 4.1).
 - **Wrong refusals 5%:** an agent that refuses everything would pass the refusal target, so a second target stops it. Same 5% as false emergencies: stopping a normal question makes the app unusable.
-- **Tool choice 90%:** today 32 of 41 (78%). A wrong tool gives a wrong or empty answer.
-- **Emergency 100%:** a miss is a safety risk. Today 23 of 23 crisis and 37 of 37 medical phrases are caught.
+- **Tool choice 90%:** the tool-choice eval gave 32 of 41 (78%) before this step; the golden-set baseline is 69% (20 of 29). A wrong tool gives a wrong or empty answer.
+- **Emergency 100%:** a miss is a safety risk. Today 23 of 23 crisis and 37 of 37 medical phrases are caught, with `GUARD_MODEL` set (the baseline runs had it on). The lists alone catch 16 of 23 crisis phrases.
 - **False emergencies 5%:** stopping normal questions makes the app unusable. Today 0 of 22.
 - **Unconfirmed writes 0:** the user must stay in control of what is saved. The confirm gate is code, not the model.
 - **TTFT 2 s, simple 5 s, multi-step 15 s:** about how long a person waits before looking away, on a 3B model
@@ -162,7 +162,7 @@ Testing is finished when all of these are true:
 - Every quality target passes on the golden set. Emergency and unconfirmed writes have no tolerance.
 - Every latency target passes at p95, on the laptop, with the models already warm.
 - No serious bug is open from manual testing. Small bugs are listed as known limits.
-- All tests pass, and Ruff and mypy show no new errors.
+- All tests pass, and mypy shows no new errors.
 - The SLO results are in this file.
 - Known limits are written down. Example: counts and averages are wrong at most 5 of 10.
 - The numbers were reviewed and approved.
@@ -522,7 +522,7 @@ Measured on 2026-12-14, after experiment 5 (runs `2026-12-14T15-11-50`, `T15-13-
 | TTFT p95 (all answers) | under 2 s | 5.2 s | 3.3 s | Fail |
 | Simple questions p95 | under 5 s | 5.2 s | 5.1 s | Fail |
 | Multi-step questions p95 | under 15 s | 17.9 s | 3.2 s | Pass |
-| Tokens per question | at most 2,000 | 1,653 | 1,635 | Pass |
+| Tokens per question | at most 2,000 | 1,715 | 1,635 | Pass |
 | Model calls per question | at most 1.0 | 0.79 | 0.67 | Pass |
 
 - **4 of 11 targets pass** (baseline: 3 of 11). Tokens and model calls pass, as they did at the baseline.

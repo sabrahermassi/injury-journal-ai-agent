@@ -85,7 +85,7 @@ and passes all of them. Both kinds of check are needed.
 | React shows text, never HTML | the web app | XSS |
 | Unknown fields rejected (422) | `StrictRequest` in `app/core/request_limits.py`, and `SearchFilters` | a request quietly carrying fields we never check |
 | Length limits on every text field and list | each request model | huge values reaching the model or database |
-| Body over 1 MB refused (413) before it is read | `BodySizeLimit` in `app/api.py` | running out of memory while parsing |
+| Body over 1 MB refused (413) before it is read | `BodySizeLimit` in `app/core/request_limits.py`, added in `app/api.py` | running out of memory while parsing |
 
 The TS API checks the same limits with Zod first, so a mistake is a 400 with the reason, not a
 422 from Python that the TS API reports as a 502. `api/tests/python-contract.test.ts` checks every

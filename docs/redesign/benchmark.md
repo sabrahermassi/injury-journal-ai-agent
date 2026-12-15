@@ -10,7 +10,7 @@ saved results by `app.redesign.benchmark`, so it can't drift from them). The tab
 
 | Option | What goes to the model | Model calls per question |
 | --- | --- | --- |
-| rag | the 5 closest chunks by vector search, only those scoring 0.65 or more (what the agent's notes tool uses today) | 1 (0 when nothing passes the cutoff) |
+| rag | the 5 closest chunks by vector search, only those scoring 0.65 or more (what the agent's notes tool used when this was run) | 1 (0 when nothing passes the cutoff) |
 | rag-best | the 5 chunks from Project 3's chosen search: BM25 + vector fused 0.3 / 0.7, MiniLM reranks 20 to 5, no cutoff | 1 |
 | cag | every note, oldest first, with `num_ctx` set so nothing is cut | 1 |
 | sql | the model writes a SELECT on the journal, code runs it, the model answers from the rows | 2 (3 with the one retry) |
@@ -50,7 +50,7 @@ The answer prompt is the same for all six: only what goes in the context changes
 | cag, **7B** | extracted | 51 (77%), about 46 after checking by hand | 1.8 s | 1.0 | ~5,870 |
 | summary | extracted | 42 (64%) | 5.5 s | 1.0 | ~7,540 |
 | summary | true | 41 (62%) | 5.2 s | 1.0 | ~6,830 |
-| rag (today) | extracted | 41 (62%) | 1.1 s | 0.8 | ~270 |
+| rag (then) | extracted | 41 (62%) | 1.1 s | 0.8 | ~270 |
 | sql, fixed prompt | extracted | 17 (26%) | 2.3 s | 2.0 | ~305 |
 | sql, fixed prompt | true | 18 (27%) | 2.3 s | 2.0 | ~303 |
 | sql, first prompt | extracted | 10 (15%) | 2.2 s | 2.0 | ~260 |
@@ -76,10 +76,11 @@ Best per kind of question (right / asked):
 
 ## What the numbers show
 
-- **Today's search loses answers.** Project 3's chosen search (rag-best) gets 6 more right than the plain
-  vector search with the 0.65 cutoff, with the same model and prompt. Project 3 measured this search but it was
-  never connected to the app: `app/agent/tools.py`, `app/ask_notes/answer.py` and `app/ask_notes/router.py`
-  all still call the plain `retrieve()`.
+- **The search then in use lost answers.** Project 3's chosen search (rag-best) gets 6 more right than the plain
+  vector search with the 0.65 cutoff, with the same model and prompt. When this was run, Project 3 had measured this
+  search but it was not connected to the app: `app/agent/tools.py`, `app/ask_notes/answer.py` and
+  `app/ask_notes/router.py` all called the plain `retrieve()`. Since Project 4.1, askNotes (`answer.py`) and
+  the journal search use it through `best_search.py`; the `searchNotes` tool in `tools.py` still calls `retrieve()`.
 - **rag-best and cag are level.** 47 and 46 out of 66 is one question apart. cag sends 15 times the tokens (~5,870 against ~390),
   and its prompt grows with every note: at about 311 tokens a month (a projection from the journal's note dates: dated notes only, see
   [data-measurements.md](data-measurements.md)), it reaches the 32,768-token context in about 7 to 8 years. rag-best sends the same ~390 tokens whatever the journal

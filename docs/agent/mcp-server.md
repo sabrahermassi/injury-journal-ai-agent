@@ -73,8 +73,10 @@ injury-journal tools: how many notes do I have?"
   (Auto mode doesn't): safety comes from the server's checks, not from an Allow button.
 - **Prompt injection:** note text comes back with the step 12 data label, because an outside
   agent can be prompt injected too.
-- **Emergency check:** the same two lists as the web page, on the call's question or query. A crisis gets
-  only the crisis message and the tool does not run; a medical emergency gets the warning on top of the result.
+- **Emergency check:** the same check as the web page (the two lists, then Llama Guard if `GUARD_MODEL` is
+  set), on askNotes' question and searchNotes' query. A crisis gets only the crisis message and the tool does
+  not run; a medical emergency gets the warning on top of the result. **askDatabase is not checked:** it takes
+  only SQL, so the check never sees the user's words for that tool.
 - **Local only (stdio).** The client starts the server as a program on your machine; nothing on the
   network can reach it.
 - **One user.** The tools use the default user `demo` and never take a user id as an argument.
@@ -83,7 +85,7 @@ injury-journal tools: how many notes do I have?"
 - **What leaves your machine:** tool results go to the client's model. With Claude Desktop, quotes
   from your notes are sent to Anthropic. With a local client and model, nothing leaves.
 
-## Production (Project 4.1)
+## Production (Project 4.2)
 
 The basic version is local and has one user. The production version serves over HTTPS (Streamable
 HTTP), signs users in with OAuth and takes the user from the token. Because the tools never take a
