@@ -6,13 +6,14 @@ extract, chunk, embed and save steps come in later sub-steps, and the success bo
 docs/redesign/api-reference.md. The file's name and text are never logged or put in an error.
 """
 
+import anyio
+import anyio.to_thread
 from fastapi import APIRouter, HTTPException, Request
 from pydantic import BaseModel
-from starlette.concurrency import run_in_threadpool
 from starlette.exceptions import HTTPException as StarletteHTTPException
 from starlette.datastructures import UploadFile
 
-from app.ask_notes.pdf_check import MAX_BYTES, REFUSALS, PdfRefused, check_pdf_isolated
+from app.ask_notes.pdf_check import MAX_BYTES, MAX_CHILDREN, REFUSALS, PdfRefused, check_pdf_isolated
 
 router = APIRouter(tags=["documents"])
 
@@ -20,6 +21,11 @@ router = APIRouter(tags=["documents"])
 # A body over it is refused before it is read, with the same coded refusal as a file over 10 MB.
 UPLOAD_BODY_BYTES = MAX_BYTES + 100_000
 UPLOAD_LIMIT = (UPLOAD_BODY_BYTES, {"code": "too_large", "message": REFUSALS["too_large"][1]})
+
+
+# At most MAX_CHILDREN PDFs are read at once; the others wait here, in the event loop. A wait inside the server's shared
+# thread pool would use up its threads (40) and stop other routes, such as the agent's, from starting their own work.
+PDF_READS = anyio.CapacityLimiter(MAX_CHILDREN)
 
 
 class TextCheckResult(BaseModel):
@@ -54,7 +60,7 @@ async def read_one_file(request: Request) -> bytes:
 async def upload_document(request: Request) -> TextCheckResult:
     data = await read_one_file(request)
     try:
-        result = await run_in_threadpool(check_pdf_isolated, data)  # waits for a child process: not on the event loop
+        result = await anyio.to_thread.run_sync(check_pdf_isolated, data, limiter=PDF_READS)  # waits for a child process: not on the event loop
     except PdfRefused as error:
         raise refusal(error.code) from error
     return TextCheckResult(page_count=len(result.pages), blank_pages=result.blank_pages)

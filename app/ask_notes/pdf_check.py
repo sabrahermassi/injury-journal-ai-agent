@@ -9,7 +9,6 @@ in an error: the message is fixed text.
 import io
 import logging
 import multiprocessing
-import threading
 from dataclasses import dataclass
 from multiprocessing.connection import Connection
 
@@ -32,10 +31,10 @@ MIN_CHARS_PER_PAGE = 25
 # 0.6 s in the parser. The cap is about 8 times that, so a slow real report passes and a file built to make the
 # parser work for minutes is stopped early, before it can use gigabytes of memory.
 CHECK_SECONDS = 5.0
-# How many children may run at once; the next upload waits for a free place. Each can use gigabytes for up to
-# CHECK_SECONDS, so this bounds the memory many uploads together can take. One user on a laptop needs 2.
+# How many children may run at once. Each can use gigabytes for up to CHECK_SECONDS, so this bounds the memory many
+# uploads together can take. One user on a laptop needs 2. The upload route enforces it (documents_router.py): the
+# wait has to happen before a thread of the server's shared pool is taken, not inside it.
 MAX_CHILDREN = 2
-child_places = threading.BoundedSemaphore(MAX_CHILDREN)
 
 # code: (status, message). The same table as "Refusals" in the spec; the model and disk refusals come with later steps.
 REFUSALS: dict[str, tuple[int, str]] = {
@@ -123,25 +122,24 @@ def check_pdf_isolated(data: bytes, seconds: float = CHECK_SECONDS) -> PdfText:
     """
     check_bytes(data)  # a file refused for its bytes alone costs no process
     context = multiprocessing.get_context("spawn")
-    with child_places:  # at most MAX_CHILDREN at once
-        receiver, sender = context.Pipe(duplex=False)
-        child = context.Process(target=run_check_in_child, args=(sender, data), daemon=True)
-        child.start()
-        sender.close()  # only the child holds the sending end, so a child that dies ends the wait at once
+    receiver, sender = context.Pipe(duplex=False)
+    child = context.Process(target=run_check_in_child, args=(sender, data), daemon=True)
+    child.start()
+    sender.close()  # only the child holds the sending end, so a child that dies ends the wait at once
+    try:
+        if not receiver.poll(seconds):
+            logger.warning("PDF check stopped after %.1f s", seconds)
+            raise PdfRefused("unreadable")
         try:
-            if not receiver.poll(seconds):
-                logger.warning("PDF check stopped after %.1f s", seconds)
-                raise PdfRefused("unreadable")
-            try:
-                kind, value = receiver.recv()
-            except EOFError as error:  # the child died before it answered (for example it ran out of memory)
-                logger.warning("PDF check ended without an answer")
-                raise PdfRefused("unreadable") from error
-        finally:
-            if child.is_alive():
-                child.kill()
-            child.join()
-            receiver.close()
+            kind, value = receiver.recv()
+        except (EOFError, OSError) as error:  # the child died before it answered, or half way through (it ran out of memory)
+            logger.warning("PDF check ended without an answer")
+            raise PdfRefused("unreadable") from error
+    finally:
+        if child.is_alive():
+            child.kill()
+        child.join()
+        receiver.close()
     if kind == "refused":
         raise PdfRefused(value)
     assert isinstance(value, PdfText)

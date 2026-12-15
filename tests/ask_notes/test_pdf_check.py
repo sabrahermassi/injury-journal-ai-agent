@@ -2,6 +2,7 @@ import logging
 import multiprocessing
 import os
 import random
+import struct
 import time
 import zlib
 from pathlib import Path
@@ -11,7 +12,7 @@ import pdfplumber
 import pytest
 
 from app.ask_notes import pdf_check
-from app.ask_notes.pdf_check import CHECK_SECONDS, MAX_BYTES, MAX_CHILDREN, REFUSALS, PdfRefused, check_pdf, check_pdf_isolated, looks_like_scan
+from app.ask_notes.pdf_check import CHECK_SECONDS, MAX_BYTES, REFUSALS, PdfRefused, check_pdf, check_pdf_isolated, looks_like_scan
 
 FAKE_PDFS = Path(__file__).parents[2] / "eval" / "redesign" / "documents"  # the 15 invented PDFs, no real patient
 
@@ -209,7 +210,11 @@ def test_a_file_refused_for_its_bytes_alone_starts_no_child(monkeypatch: pytest.
     assert refused_isolated(b"%PDF-" + b"0" * MAX_BYTES).code == "too_large"
 
 
-def test_a_stopped_child_gives_its_place_back() -> None:
-    refused_isolated(drawing_bomb(40_000), seconds=0.5)
-    for _ in range(MAX_CHILDREN + 1):  # a leaked place would make this wait for ever
-        check_pdf_isolated(read("01-knee-consultation.pdf"))
+def dies_half_way_through_answering(connection: Any, data: bytes) -> None:
+    os.write(connection.fileno(), struct.pack("!i", 1000) + b"abc")  # a message that says 1000 bytes, then 3, then death
+    os._exit(1)
+
+
+def test_a_child_that_dies_half_way_through_answering_is_unreadable(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setattr(pdf_check, "run_check_in_child", dies_half_way_through_answering)
+    assert refused_isolated(read("01-knee-consultation.pdf")).code == "unreadable"  # the OSError, not the EOFError

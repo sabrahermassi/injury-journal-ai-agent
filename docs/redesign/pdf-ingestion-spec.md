@@ -88,7 +88,7 @@ Eight fields, one per column of the `documents` table in the [data model](data-m
 | File type | PDF only | Both hops. By the first bytes of the file (`%PDF-`), not only the name or the type the browser sends. |
 | File size | 10 MB | The TS API counts bytes as they arrive; FastAPI counts again. |
 | Pages | 50 | FastAPI, from the PDF's page count, before reading any text. |
-| Parse time | 5 s | FastAPI. The parser runs in a child process that is killed at the limit; the answer is `unreadable`. At most 2 children run at once; a third upload waits. |
+| Parse time | 5 s | FastAPI. The parser runs in a child process that is killed at the limit; the answer is `unreadable`. At most 2 children run at once; a third upload waits in the route (an `anyio` limiter), not in a thread of the server's shared pool, so other routes keep their threads. A child that dies half way through its answer is `unreadable` too. |
 | Files per request | 1 | Both hops. No file, or a second file, is `bad_upload` `400` in Python (built); the TS API answers its own `400` first once it is built ([API reference](api-reference.md)). |
 
 - **A multipart upload:** one file in a field named `file`, nothing else.

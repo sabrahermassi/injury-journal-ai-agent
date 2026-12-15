@@ -1,6 +1,7 @@
 """POST /documents, the text check only for now. The fake PDFs are invented; no model, no database."""
 
 from collections.abc import Iterator
+from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 from typing import Any, Protocol
 
@@ -8,8 +9,8 @@ import pytest
 from fastapi.testclient import TestClient
 
 from app.api import app
-from app.ask_notes.documents_router import UPLOAD_BODY_BYTES
-from app.ask_notes.pdf_check import MAX_BYTES, REFUSALS
+from app.ask_notes.documents_router import PDF_READS, UPLOAD_BODY_BYTES
+from app.ask_notes.pdf_check import MAX_BYTES, MAX_CHILDREN, REFUSALS
 
 client = TestClient(app)
 FAKE_PDFS = Path(__file__).parents[2] / "eval" / "redesign" / "documents"
@@ -126,3 +127,15 @@ def test_other_routes_keep_the_1_mb_limit() -> None:
     response = client.post("/notes", content=body, headers={"content-type": "application/json"})
     assert response.status_code == 413
     assert "larger than" in response.json()["detail"]
+
+
+def test_the_wait_for_a_free_child_is_a_limiter_of_two_not_a_thread_of_the_shared_pool() -> None:
+    assert PDF_READS.total_tokens == MAX_CHILDREN == 2
+
+
+def test_more_uploads_than_places_all_get_their_answer() -> None:
+    data = pdf("01-knee-consultation.pdf")
+    with TestClient(app) as one_server:  # one event loop for all five, like the real server (the limiter belongs to it)
+        with ThreadPoolExecutor(max_workers=5) as pool:
+            replies = list(pool.map(lambda _: one_server.post("/documents", files={"file": ("a.pdf", data, "application/pdf")}), range(5)))
+    assert [reply.status_code for reply in replies] == [200] * 5
