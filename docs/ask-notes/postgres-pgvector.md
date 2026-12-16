@@ -150,7 +150,7 @@ flowchart LR
 | `app/core/db.py`             | `connect()`: opens a connection and registers the vector type |
 | `app/ask_notes/schema.sql`   | The tables, rules and indexes                                 |
 | `app/ask_notes/setup_db.py`  | Runs `schema.sql`; safe to run again                          |
-| `tests/ask_notes/test_db.py` | 5 tests on a real database, rolled back after each            |
+| `tests/ask_notes/test_db.py` | Tests on a real database, rolled back after each              |
 
 | Test                               | Checks                           |
 | ---------------------------------- | -------------------------------- |
