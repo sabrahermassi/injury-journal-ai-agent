@@ -230,6 +230,18 @@ def test_every_cut_of_a_sentence_with_decimals_keeps_each_number_whole() -> None
             assert any(number in c.text for c in chunks), (limit, number)
 
 
+def test_a_leading_dot_decimal_is_never_split_from_its_digit() -> None:
+    chunks = chunk_pdf([line("Dose .5 mg daily.", 100)], max_chars=12)
+    assert [c.text for c in chunks] == ["Dose .5 mg", "daily."]
+
+
+def test_a_leading_dot_decimal_at_the_default_limit_stays_whole() -> None:
+    text = "a " * 797 + "Dose .5 mg daily."  # the boundary falls right at the number
+    chunks = chunk_pdf([line(text, 100)])
+    assert len(chunks) == 2 and " ".join(c.text for c in chunks) == text
+    assert chunks[1].text == ".5 mg daily." and not chunks[0].text.endswith(".")
+
+
 def test_a_word_longer_than_the_limit_is_cut_as_the_last_resort() -> None:
     chunks = chunk_pdf([line("x" * 50, 100)], max_chars=20)
     assert [len(c.text) for c in chunks] == [20, 20, 10] and "".join(c.text for c in chunks) == "x" * 50

@@ -5,7 +5,7 @@ The rules are in docs/redesign/pdf-ingestion-spec.md, "Chunking". In short:
   when it stands alone on its own lines. The text between two headings is one section.
 - A section is split only when it is longer than MAX_CHARS, at a paragraph end first, then at a sentence end. One
   sentence longer than MAX_CHARS is the exception: it is cut at the last space that fits, because a piece must fit the
-  limit. A point between two digits (`8.2`) is never a sentence end, and a number is never cut.
+  limit. A point followed at once by a digit (`8.2`, `.5`) is never a sentence end, and a number is never cut.
 - A table row (or header) longer than MAX_CHARS stays whole in its own piece, with the header: a cut row would lose its
   column titles.
 - A table is its own chunk, with its header row. Two ways to keep it: "whole" (one chunk) or "rows" (parent-child: one
@@ -217,12 +217,15 @@ def pack(parts: list[tuple[int, str]], max_chars: int) -> list[tuple[int, str]]:
 
 
 def join_decimals(text: str, spans: list[tuple[int, int]]) -> list[tuple[int, int]]:
-    """Sentence spans where the point of a number (`8.2`) is not a sentence end: `8.` and `2 mg/L.` are one span again."""
+    """Sentence spans where the point of a number (`8.2`, `.5`) is not a sentence end: `8.` and `2 mg/L.` are one span again.
+
+    A point followed at once by a digit, with no space, is part of a number, whatever stands before it.
+    """
     joined: list[tuple[int, int]] = []
     for start, end in spans:
         if joined:
             previous_start, previous_end = joined[-1]
-            decimal = previous_end == start and text[previous_end - 2 : previous_end - 1].isdigit() and text[previous_end - 1] == "." and text[start].isdigit()
+            decimal = previous_end == start and text[previous_end - 1] == "." and text[start].isdigit()
             if decimal:
                 joined[-1] = (previous_start, end)
                 continue

@@ -158,3 +158,31 @@ def test_a_table_across_both_columns_is_read_between_the_text_above_and_the_text
         LEFT, LEFT, RIGHT, RIGHT, "TABLE",
         "Below left text is here for the test of the order", "Below right text is here for the test of the order",
     ]
+
+
+BELOW_LEFT = "Below left text is here for the test of the order"
+BELOW_RIGHT = "Below right text is here for the test of the order"
+
+
+def wide_table_with_side_content(side: str) -> list[Line | Table]:
+    """Two columns of text, then a table that crosses the middle but is not as wide as the page, with `side` beside it."""
+    stream = (
+        text_at(50, 760, LEFT) + text_at(50, 745, LEFT) + text_at(320, 760, RIGHT) + text_at(320, 745, RIGHT)
+        + grid(200, 540, [650, 600, 560], [200, 370, 540])
+        + text_at(205, 630, "Week") + text_at(375, 630, "Pain") + text_at(205, 580, "1") + text_at(375, 580, "6")
+        + side
+        + text_at(50, 500, BELOW_LEFT) + text_at(320, 500, BELOW_RIGHT)
+    )
+    return check_pdf(pdf_with(stream)).layout
+
+
+def test_text_beside_a_table_that_crosses_the_middle_is_kept_and_read_after_the_table() -> None:
+    layout = wide_table_with_side_content(text_at(50, 620, "Side note beside the table"))
+    assert order_of(layout) == [LEFT, LEFT, RIGHT, RIGHT, "TABLE", "Side note beside the table", BELOW_LEFT, BELOW_RIGHT]
+
+
+def test_a_small_table_beside_a_table_that_crosses_the_middle_is_kept_too() -> None:
+    side = grid(50, 150, [640, 620, 600], [50, 100, 150]) + text_at(55, 625, "Dose") + text_at(105, 625, "mg") + text_at(55, 605, "A") + text_at(105, 605, "5")
+    layout = wide_table_with_side_content(side)
+    assert order_of(layout) == [LEFT, LEFT, RIGHT, RIGHT, "TABLE", "TABLE", BELOW_LEFT, BELOW_RIGHT]
+    assert [item.rows for item in layout if isinstance(item, Table)][1] == [["Dose", "mg"], ["A", "5"]]

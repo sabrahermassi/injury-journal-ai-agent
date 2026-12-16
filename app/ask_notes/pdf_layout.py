@@ -117,19 +117,21 @@ def read_page(page: Any, number: int) -> list[Item]:
     def in_margin(obj: dict[str, Any]) -> bool:
         return bool(obj["top"] < height * MARGIN or obj["bottom"] > height * (1 - MARGIN))
 
-    # A table across both columns cuts the page into bands: each band is read left, then right, then the table.
+    # A table across both columns cuts the page into bands, by the top of each such table: a band is read left, then
+    # right, then the table that ends it. The text beside a table (outside its width) falls in the band that starts at the
+    # table's top, so it is read after the table, and nothing is left between two bands.
     across = sorted((entry for entry in tables if entry[0][0] < split < entry[0][2]), key=lambda entry: entry[0][1])
     bands: list[tuple[float, float, Table | None]] = []
     low = -1.0
     for box, table in across:
         bands.append((low, box[1], table))
-        low = box[3]
+        low = box[1]
     bands.append((low, height + 1, None))
     items = []
     for low, high, table_after in bands:
 
         def in_band(obj: dict[str, Any], low: float = low, high: float = high) -> bool:
-            return bool(obj["top"] >= low - 0.5 and obj["bottom"] <= high + 0.5)
+            return bool(low - 0.5 <= obj["top"] < high - 0.5)
 
         # Header and footer lines span the page, so the left column reads them whole and the right column skips them.
         left = page.filter(
@@ -139,7 +141,7 @@ def read_page(page: Any, number: int) -> list[Item]:
             lambda obj, in_band=in_band: outside_tables(obj) and (obj.get("object_type") != "char" or (in_band(obj) and not in_margin(obj) and obj["x0"] >= split - 0.5))
         )
         # A table in one column is read with that column, at its place among the column's lines.
-        inside = [(box, table) for box, table in tables if (box, table) not in across and low <= box[1] < high]
+        inside = [(box, table) for box, table in tables if (box, table) not in across and low - 0.5 <= box[1] < high - 0.5]
         left_tables = [table for box, table in inside if (box[0] + box[2]) / 2 < split]
         right_tables = [table for box, table in inside if (box[0] + box[2]) / 2 >= split]
         left_items: list[Item] = [*lines_of(left, number, height), *left_tables]
