@@ -1,7 +1,17 @@
+import pydantic
 import pytest
 
 from app.ask_notes.evaluation import rerank_cutoff
-from app.ask_notes.evaluation.rerank_cutoff import Scores, best_relevant_score, best_score, collect, keeps_every_good, sweep
+from app.ask_notes.evaluation.rerank_cutoff import (
+    Scores,
+    best_relevant_score,
+    best_score,
+    collect,
+    keeps_every_good,
+    note_bad_questions,
+    split_pdf_questions,
+    sweep,
+)
 from app.ask_notes.retrieve import RetrievedChunk
 from app.rag_evals.golden import load_golden, load_notes
 from app.semantic_search.search import SearchFilters
@@ -56,3 +66,25 @@ def test_collect_scores_good_questions_by_their_relevant_chunk_and_bad_ones_by_t
     scores = collect(Fake(), note_ids, [], [])
     assert scores.good == [2.0] and scores.missed == len(load_golden()) - 1
     assert scores.bad and all(s == float("-inf") for s in scores.bad)  # nothing came back for any bad question
+
+
+def record(answerable: object, question: str = "Q?") -> dict[str, object]:
+    return {"id": "q1", "question": question, "answerable": answerable, "expected_document": "a.pdf", "expected_pages": [1]}
+
+
+def test_the_pdf_questions_are_split_by_a_real_true_or_false() -> None:
+    good, bad = split_pdf_questions([record(True, "A?"), record(False, "B?")])
+    assert [q.question for q in good] == ["A?"] and bad == ["B?"]
+
+
+def test_a_string_for_answerable_is_an_error_not_a_good_question() -> None:
+    with pytest.raises(pydantic.ValidationError):
+        split_pdf_questions([record("false")])
+
+
+def test_the_note_questions_must_be_a_list_of_strings() -> None:
+    assert note_bad_questions('["a", "b"]') == ["a", "b"]
+    with pytest.raises(pydantic.ValidationError):
+        note_bad_questions('["a", 3]')
+    with pytest.raises(pydantic.ValidationError):
+        note_bad_questions('{"a": 1}')

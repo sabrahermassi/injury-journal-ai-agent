@@ -294,7 +294,7 @@ After the rerank and the cutoff, each kept PDF chunk got the previous and next c
 | With neighbours | 30/48 | 27/30 | 0.90 | 3 | 3330 |
 
 - **Result: removed.** Faithfulness is higher (0.90 against 0.77), but 3 answers timed out, so the rule says delete. The gain is not real: the model answered 9 fewer questions, so there were fewer answers to get wrong, and the faithful answers fell from 30 to 27.
-- **Why the timeouts:** the longer prompt (3330 characters against 2384) passes the 60 second model limit. One question (the sling after a shoulder operation) timed out in all 3 runs with neighbours and was faithful in all 3 runs without.
+- **Why the timeouts:** the longer prompt (3330 characters against 2384) passes the 60 second model limit. The 3 timeouts are one question (morning stiffness at the Achilles progress report), once per run; without neighbours it was answered but unfaithful in all 3 runs. The sling question did not time out: it was faithful in all 3 runs without neighbours and refused in all 3 with them. The result file says `keep: false`, the final rule (the run started before the timeout part of the rule was added, so it first printed `true`).
 - **Limits:** 16 questions and 3 runs; a small local judge model; PDF chunks overlap, so a neighbour repeats a few words of the chunk beside it. The code and the eval script were deleted with the result, so this table cannot be rerun from the repo.
 
 ## What the fake PDFs look like

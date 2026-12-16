@@ -18,6 +18,8 @@ from dataclasses import asdict, dataclass
 from datetime import datetime
 from functools import partial
 
+from pydantic import BaseModel, ConfigDict, TypeAdapter
+
 from app.ask_notes.evaluation.chunk_size import answerable_questions, caching, score
 from app.ask_notes.evaluation.pdf_search import DEPTH, MODEL, as_ranking, delete_documents, load_documents, require_eval_database
 from app.ask_notes.evaluation.table_chunks import DOCUMENTS, RESULTS, TOP, DocumentQuestion
@@ -59,6 +61,25 @@ def keeps_every_good(rows: list[Row], found: int) -> Row:
     return max((row for row in rows if row.good_kept == found), key=lambda row: row.cutoff)
 
 
+class QuestionFlag(BaseModel):
+    """The two fields the split reads. Strict: the string "false" is an error, not a truthy value."""
+
+    model_config = ConfigDict(strict=True)
+    answerable: bool
+    question: str
+
+
+def split_pdf_questions(raw: list[dict[str, object]]) -> tuple[list[DocumentQuestion], list[str]]:
+    """The PDF questions with an answer, and the text of the ones without. Every record is checked before it is sorted."""
+    flags = [QuestionFlag.model_validate(item) for item in raw]
+    return answerable_questions(raw), [flag.question for flag in flags if not flag.answerable]
+
+
+def note_bad_questions(text: str) -> list[str]:
+    """The unanswerable note questions: a JSON list of strings, or an error."""
+    return TypeAdapter(list[str]).validate_json(text)
+
+
 def best_relevant_score(chunks: list[RetrievedChunk], relevant: list[bool]) -> float | None:
     """The best score among the relevant chunks of the top 5; None when none of them is relevant."""
     kept = [c.score for c, ok in zip(chunks[:TOP], relevant[:TOP], strict=False) if ok]
@@ -88,7 +109,7 @@ def collect(retriever: Retriever, notes_ids: dict[str, int], pdf_questions: list
             missed += 1
         else:
             good.append(best)
-    bad_questions = json.loads(UNANSWERABLE_PATH.read_text(encoding="utf-8")) + pdf_bad
+    bad_questions = note_bad_questions(UNANSWERABLE_PATH.read_text(encoding="utf-8")) + pdf_bad
     return Scores(good, missed, [best_score(retriever.search(q, TOP)) for q in bad_questions])
 
 
@@ -97,8 +118,7 @@ def main() -> None:
     if require_env("EMBED_MODEL") != MODEL:
         raise SystemExit(f"EMBED_MODEL must be {MODEL}: the PDFs are saved with it.")
     raw = json.loads((DOCUMENTS / "questions.json").read_text(encoding="utf-8"))["questions"]
-    pdf_questions = answerable_questions(raw)
-    pdf_bad = [item["question"] for item in raw if not item["answerable"]]
+    pdf_questions, pdf_bad = split_pdf_questions(raw)
     note_ids = resolve_note_ids(load_notes())
     delete_documents(EVAL_USER)  # only this synthetic user's documents; the test notes stay
     try:

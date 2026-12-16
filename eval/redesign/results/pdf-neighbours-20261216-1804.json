@@ -1,5 +1,5 @@
 {
-  "keep": true,
+  "keep": false,
   "arms": [
     {
       "name": "without neighbours",
