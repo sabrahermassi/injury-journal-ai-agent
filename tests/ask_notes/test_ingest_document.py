@@ -103,6 +103,18 @@ def test_startup_removes_old_leftover_temporary_files_and_keeps_new_ones_and_fin
     assert sorted(p.name for p in ingest.DOCS_DIR.iterdir()) == [new.name, f"{'b' * 64}.pdf"]
 
 
+def test_startup_skips_a_leftover_file_that_another_process_removed_first(models: Models, monkeypatch: pytest.MonkeyPatch) -> None:
+    class ListedThenRemoved:
+        def is_dir(self) -> bool:
+            return True
+
+        def glob(self, pattern: str) -> list[Path]:
+            return [Path(f"/no/such/dir/{'c' * 64}.1234.tmp")]  # listed, but the other process deleted it before stat()
+
+    monkeypatch.setattr(ingest, "DOCS_DIR", ListedThenRemoved())
+    ingest.remove_leftover_temporary_files()  # must not raise FileNotFoundError
+
+
 def test_the_header_is_embedded_but_never_saved_in_the_chunk_text(models: Models) -> None:
     _, fields, chunks = ingest.read_and_embed(pdf(), MODEL)
     assert fields == FIELDS and chunks

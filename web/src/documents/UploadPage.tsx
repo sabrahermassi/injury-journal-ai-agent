@@ -4,7 +4,7 @@ import DocumentCard from "./DocumentCard";
 import { fetchDocuments, uploadDocument, UploadFailed, type SavedDocument } from "./api";
 import "./UploadPage.css";
 
-type Status = "waiting" | "reading" | "saved" | "already" | "refused";
+type Status = "waiting" | "reading" | "saved" | "already" | "refused" | "unsure";
 type Upload = { key: number; name: string; status: Status; message: string };
 
 const LABELS: Record<Status, string> = {
@@ -13,6 +13,7 @@ const LABELS: Record<Status, string> = {
   saved: "Saved",
   already: "Already saved",
   refused: "Not saved",
+  unsure: "Check your documents", // the wait ran out: the PDF may still finish saving
 };
 
 // Project 4.2, Medical PDFs: choose PDFs, see what happened to each one, and check what was read from the saved ones.
@@ -25,12 +26,18 @@ export default function UploadPage({ visit }: { visit: number }) {
   const [attempt, setAttempt] = useState(0); // "Try again" adds one
   const busy = uploads.some((upload) => upload.status === "waiting" || upload.status === "reading");
   const nextKey = useRef(0);
+  const fixes = useRef(0); // goes up with each saved correction: a list asked for before it is older than the correction
 
   useEffect(() => {
     let current = true; // false once a newer request started: a late, older answer is ignored
+    const askedAt = fixes.current;
     fetchDocuments()
       .then((found) => {
         if (!current) return;
+        if (fixes.current !== askedAt) {
+          setAttempt((n) => n + 1); // a correction was saved while this list was on its way: ask again, never show it
+          return;
+        }
         setDocuments(found);
         setError("");
       })
@@ -57,7 +64,8 @@ export default function UploadPage({ visit }: { visit: number }) {
         change(key, { status: result.created ? "saved" : "already", message: result.created ? `${result.chunks} sections made searchable.` : "This file was saved before, so nothing was read again." });
         setDocuments((all) => (all && !all.some((doc) => doc.id === result.document.id) ? [result.document, ...all] : all));
       } catch (failure) {
-        change(key, { status: "refused", message: failure instanceof UploadFailed ? failure.message : "Uploading failed. Are all 3 services running?" });
+        const unsure = failure instanceof UploadFailed && failure.uncertain;
+        change(key, { status: unsure ? "unsure" : "refused", message: failure instanceof UploadFailed ? failure.message : "Uploading failed. Are all 3 services running?" });
       }
     }
     setAttempt((n) => n + 1); // the list from the server is in its own order (newest date first)
@@ -122,6 +130,7 @@ export default function UploadPage({ visit }: { visit: number }) {
               key={document.id}
               document={document}
               onChanged={(fixed) => {
+                fixes.current += 1;
                 setDocuments((all) => all && all.map((doc) => (doc.id === fixed.id ? fixed : doc)));
               }}
             />

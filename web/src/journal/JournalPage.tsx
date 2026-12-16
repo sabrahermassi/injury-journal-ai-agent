@@ -36,6 +36,7 @@ export default function JournalPage({ visit }: { visit: number }) {
   const [needsInput, setNeedsInput] = useState(false); // Search pressed with no text and no filter
   const latest = useRef(0); // number of the latest request: an older answer arriving late is ignored
   const latestBodyParts = useRef(0); // the same for the body part list
+  const latestDocuments = useRef(0); // the same for the documents: only the newest visit may change them
   const documentParts = useRef<string[]>([]); // body parts of the documents: also in the dropdown
   const loadedBodyParts = useRef(false); // a list loaded once stays shown if a later refresh fails
   // The search last submitted: "Try again" repeats it.
@@ -81,13 +82,17 @@ export default function JournalPage({ visit }: { visit: number }) {
   }
 
   function loadDocuments() {
+    const thisRequest = ++latestDocuments.current;
     fetchDocuments()
       .then((found) => {
+        if (thisRequest !== latestDocuments.current) return;
         setDocuments(found);
         documentParts.current = found.flatMap((document) => (document.body_part ? [document.body_part] : []));
         setDocumentsError("");
       })
-      .catch(() => setDocumentsError("Could not load your documents, so the list shows notes only."));
+      .catch(() => {
+        if (thisRequest === latestDocuments.current) setDocumentsError("Could not load your documents, so the list shows notes only.");
+      });
   }
 
   // Each time the page is shown: reload the chart, the dropdown and the documents. The notes wait for a search.

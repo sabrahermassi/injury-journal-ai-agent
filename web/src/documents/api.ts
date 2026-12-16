@@ -19,7 +19,14 @@ export type SavedDocument = DocumentFields & { id: number; title: string; page_c
 export type UploadResult = { document: SavedDocument; created: boolean; chunks: number }; // created: false = already saved
 
 // An upload that failed. `message` is the text for the user: the spec's refusal message, or what the TS API said.
-export class UploadFailed extends Error {}
+// `uncertain`: the wait ran out (504), so the PDF may still finish saving. Only an explicit refusal means "not saved".
+export class UploadFailed extends Error {
+  readonly uncertain: boolean;
+  constructor(message: string, uncertain = false) {
+    super(message);
+    this.uncertain = uncertain;
+  }
+}
 
 const UPLOAD_FALLBACK = "Uploading failed. Are all 3 services running?";
 
@@ -44,7 +51,7 @@ export async function uploadDocument(file: File): Promise<UploadResult> {
   } catch {
     throw new UploadFailed(UPLOAD_FALLBACK);
   }
-  if (!response.ok) throw new UploadFailed(await failureMessage(response));
+  if (!response.ok) throw new UploadFailed(await failureMessage(response), response.status === 504);
   return response.json();
 }
 
