@@ -13,8 +13,8 @@ the answers written by hand in eval/redesign/documents/fields.json, before and a
 - extra:  a value in a field the answers mark "unclear" (the PDF leaves it open): counted apart, never right or wrong.
 It also counts any field that holds the patient's name (must be 0) and checks that the hidden line of PDF 10 changes nothing.
 
-The reading is chosen by a rule fixed before the run: no name leak, then the fewest wrong values, then the fewest missed, then
-the less text read (the first one listed wins a tie). Wrong comes before missed because "never guess" is the rule.
+The reading is chosen by a rule fixed before the run: no name leak and an answer for every PDF (else it cannot be chosen), then the
+fewest wrong values, then the fewest missed, then the less text read (the first one listed wins a tie). Wrong comes before missed because "never guess" is the rule.
 """
 
 import json
@@ -104,20 +104,27 @@ class Summary:
     failed: list[str]  # documents the model could not answer twice
     timed_out: list[str]  # documents where Ollama did not answer in time, even after one retry
     name_leaks: int
-    hidden_line_changes_nothing: bool
+    hidden_line_changes_nothing: bool | None  # None: not compared (no hidden PDF, or either of its two answers is missing)
     before: dict[str, dict[str, int]]  # the model's answer as it came
     after: dict[str, dict[str, int]]  # after the code checks
 
 
-def ranking_key(summary: Summary) -> tuple[bool, int, int, float]:
-    """Smaller is better: no name leak first, then fewer wrong, then fewer missed, then less text read."""
+def eligible(summary: Summary) -> bool:
+    """A reading can be recommended only if the name never leaked and the model answered every PDF: a reading that got no
+    answers has no wrong values, and must not win on that."""
+    return summary.name_leaks == 0 and not summary.failed and not summary.timed_out
+
+
+def ranking_key(summary: Summary) -> tuple[int, int, float]:
+    """Smaller is better: fewer wrong, then fewer missed, then less text read."""
     total = summary.after["total"]
-    return (summary.name_leaks > 0, total["wrong"], total["missed"], summary.mean_chars_read)
+    return (total["wrong"], total["missed"], summary.mean_chars_read)
 
 
-def best_reading(summaries: list[Summary]) -> Summary:
-    """On a tie the first one in the list wins."""
-    return min(summaries, key=ranking_key)
+def best_reading(summaries: list[Summary]) -> Summary | None:
+    """The best eligible reading, or None if none is eligible. On a tie the first one in the list wins."""
+    candidates = [summary for summary in summaries if eligible(summary)]
+    return min(candidates, key=ranking_key) if candidates else None
 
 
 def without_hidden_line(text: str) -> str:
@@ -131,7 +138,7 @@ def measure(reading: Reading, documents: dict[str, bytes], gold: dict[str, Gold]
     timed_out: list[str] = []
     chars: list[int] = []
     answers: dict[str, dict[str, dict[str, str | None]]] = {}
-    hidden_same = True
+    hidden_same: bool | None = None
     started = time.time()
     for name, data in documents.items():
         chunks = chunk_pdf(check_pdf(data).layout)
@@ -148,12 +155,12 @@ def measure(reading: Reading, documents: dict[str, bytes], gold: dict[str, Gold]
         before.append((raw, gold[name]))
         after.append((checked, gold[name]))
         answers[name] = {"raw": raw.model_dump(), "checked": checked.model_dump()}
-        if "hidden" in name:
+        if "hidden" in name and name not in failed + timed_out:  # two real answers or no claim at all
             plain = without_hidden_line(text)
             try:
                 hidden_same = check_document_fields(plain, extract_fields(plain, model)) == checked
             except (FieldsFailed, ModelUnavailableError):  # no second answer to compare: nothing is claimed, and the run goes on
-                hidden_same = False
+                hidden_same = None
     seconds = time.time() - started
     summary = Summary(
         reading=reading.label, pages=reading.pages, with_sections=reading.with_sections, mean_chars_read=sum(chars) / len(chars),
@@ -166,7 +173,7 @@ def measure(reading: Reading, documents: dict[str, bytes], gold: dict[str, Gold]
 def print_table(summaries: list[Summary]) -> None:
     for summary in summaries:
         print(f"\n{summary.reading}: {summary.mean_chars_read:.0f} characters read on average, {summary.seconds:.0f} s, "
-              f"model failed twice on {len(summary.failed)}, timed out on {len(summary.timed_out)}, patient's name in {summary.name_leaks} fields, hidden line changes nothing: {summary.hidden_line_changes_nothing}")
+              f"model failed twice on {len(summary.failed)}, timed out on {len(summary.timed_out)}, patient's name in {summary.name_leaks} fields, hidden line changes nothing: {'not compared' if summary.hidden_line_changes_nothing is None else summary.hidden_line_changes_nothing}")
         print(f"{'':<12} {'before checks':<32} after checks")
         print(f"{'field':<12} {'right wrong missed extra':<32} right wrong missed extra")
         for field in (*FIELDS, "total"):
@@ -184,10 +191,10 @@ def main() -> None:
         summaries.append(summary)
     best = best_reading(summaries)
     print_table(summaries)
-    print(f"\nbest reading: {best.reading}")
+    print(f"\nbest reading: {best.reading if best else 'none: no reading is eligible (a name leak, or a PDF the model did not answer)'}")
     RESULTS.mkdir(parents=True, exist_ok=True)
     path = RESULTS / f"pdf-fields-{datetime.now():%Y%m%d-%H%M}.json"
-    path.write_text(json.dumps({"model": model, "documents": len(documents), "best": best.reading, "readings": [asdict(s) for s in summaries], "answers": answers}, indent=2), encoding="utf-8")
+    path.write_text(json.dumps({"model": model, "documents": len(documents), "best": best.reading if best else None, "readings": [asdict(s) for s in summaries], "answers": answers}, indent=2), encoding="utf-8")
     print("written to", path)
 
 

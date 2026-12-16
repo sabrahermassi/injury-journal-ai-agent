@@ -1,5 +1,5 @@
 {
-  "about": "What each readable fake PDF says in the 8 fields, written by hand from the PDF text. null means the PDF does not say. A list field (medications, follow_ups) is one line per item, joined by a newline. 'also' lists other wordings that are right too. 'unclear' lists fields where the PDF leaves it open: null is right there, and any other value is counted apart, never as right or wrong. Fictional test data only.",
+  "about": "What each readable fake PDF says in the 8 fields, written by hand from the PDF text. null means the PDF does not say. A list field (medications, follow_ups) is one line per item, joined by a newline. 'also' lists other wordings that are right too. 'unclear' lists fields where the PDF leaves it open: null is right there, and any other value is counted apart, never as right or wrong. 18's follow_ups stays unclear on purpose: its only follow-up sentence names the patient, which is never kept. Fictional test data only.",
   "documents": {
     "01-knee-consultation.pdf": {
       "fields": {"doc_date": "2024-03-12", "doctor": "Dr. Nora Halloway", "clinic": "Riverbend Sports Clinic", "diagnosis": "Suspected medial meniscus strain of the left knee.", "medications": "Ibuprofen 400 mg, three times daily with food, for 7 days.", "follow_ups": "Return in four weeks.\nStart physiotherapy twice a week.\nCome back sooner if the knee locks.", "body_part": "left knee", "doc_type": "report"},
@@ -71,14 +71,14 @@
       "unclear": ["diagnosis", "medications"]
     },
     "17-shoulder-operation.pdf": {
-      "fields": {"doc_date": "2025-01-30", "doctor": "Mr. Callum Reeve", "clinic": "Eastmoor Orthopaedic Hospital", "diagnosis": null, "medications": null, "follow_ups": null, "body_part": "right shoulder", "doc_type": "report"},
+      "fields": {"doc_date": "2025-01-30", "doctor": "Mr. Callum Reeve", "clinic": "Eastmoor Orthopaedic Hospital", "diagnosis": null, "medications": null, "follow_ups": "Avoid lifting more than five kilograms above shoulder height until the review on 6 March 2025.", "body_part": "right shoulder", "doc_type": "report"},
       "also": {},
-      "unclear": ["diagnosis", "medications", "follow_ups"]
+      "unclear": ["diagnosis", "medications"]
     },
     "18-hip-letter-long.pdf": {
-      "fields": {"doc_date": "2024-12-03", "doctor": "Dr. Hannah Brandt", "clinic": "Kestrel Medical Group", "diagnosis": null, "medications": null, "follow_ups": null, "body_part": "left hip", "doc_type": "letter"},
-      "also": {},
-      "unclear": ["diagnosis", "medications", "follow_ups"]
+      "fields": {"doc_date": "2024-12-03", "doctor": "Dr. Hannah Brandt", "clinic": "Kestrel Medical Group", "diagnosis": "irritation of the hip flexor tendon", "medications": null, "follow_ups": null, "body_part": "left hip", "doc_type": "letter"},
+      "also": {"diagnosis": ["In my opinion the pain comes from irritation of the hip flexor tendon, not from the joint itself."]},
+      "unclear": ["medications", "follow_ups"]
     }
   }
 }

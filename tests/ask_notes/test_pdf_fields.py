@@ -160,6 +160,13 @@ def test_the_patient_label_is_found_in_any_case(label: str) -> None:
     assert "Alex" not in cleaned and "Sample" not in cleaned
 
 
+def test_the_name_is_replaced_as_whole_words_in_any_case_and_only_when_it_is_a_name() -> None:
+    assert without_patient_name("Patient: Mark\nA Market in May. MARK saw it.") == "\nA Market in May. the patient saw it."  # not inside Market
+    assert without_patient_name("Patient: ALEX SAMPLE\nAlex Sample and alex sample.") == "\nthe patient and the patient."
+    kept = "Patient: Left knee pain\nThe left knee is swollen."
+    assert without_patient_name(kept) == kept  # a side and a body part are not a name: nothing is rewritten
+
+
 def test_the_label_removal_stops_at_the_next_label() -> None:
     assert without_patient_name("Patient: Alex Sample Date: 12 March 2024") == " Date: 12 March 2024"
 
@@ -243,6 +250,23 @@ def test_a_follow_up_line_is_cut_at_its_sentences_and_a_decimal_stays_whole() ->
 
 def test_the_two_characters_backslash_n_in_a_list_are_a_newline() -> None:
     assert fields(medications="\\nIbuprofen 400 mg\\nCodeine 30 mg").medications == "\nIbuprofen 400 mg\nCodeine 30 mg".strip()
+
+
+def test_a_changed_number_is_not_the_same_value() -> None:
+    text = "Prednisolone 2.5 mg daily. Pain is 6/10. Take 400 mg."
+    assert check_document_fields(text, fields(medications="Prednisolone 2.5 mg daily.")).medications == "Prednisolone 2.5 mg daily."
+    assert check_document_fields(text, fields(medications="Prednisolone 25 mg daily.")).medications is None  # the point is part of the dose
+    assert check_document_fields(text, fields(medications="Take 4.00 mg.")).medications is None
+    assert check_document_fields(text, fields(medications="take 400  MG")).medications == "take 400  MG"  # case and spaces still do not matter
+
+
+def test_a_doctor_is_a_clinician_not_a_name_that_happens_to_be_in_the_text() -> None:
+    letter = "Thank you for seeing Alex Sample about the shoulder.\nYours sincerely, Dr. Nora Halloway\nPhysiotherapist: Sam Okafor"
+    assert check_document_fields(letter, fields(doctor="Alex Sample")).doctor is None  # the patient
+    assert check_document_fields(letter, fields(doctor="Dr. Nora Halloway")).doctor == "Dr. Nora Halloway"  # a title
+    assert check_document_fields(letter, fields(doctor="Sam Okafor")).doctor == "Sam Okafor"  # a role label before it
+    signed = "Dear colleague,\nYours sincerely,\nMarcus Oyelaran"
+    assert check_document_fields(signed, fields(doctor="Marcus Oyelaran")).doctor == "Marcus Oyelaran"  # a sign-off before it
 
 
 def test_a_value_must_be_in_one_line_of_the_text_not_across_two() -> None:

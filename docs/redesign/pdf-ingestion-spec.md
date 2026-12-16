@@ -73,12 +73,12 @@ Eight fields, one per column of the `documents` table in the [data model](data-m
 
 `app/ask_notes/evaluation/pdf_fields.py` asks `qwen2.5:3b` for the 8 fields of each of the 15 readable fake PDFs (`uv run --env-file .env python -m app.ask_notes.evaluation.pdf_fields`) and grades every field against answers written by hand, `eval/redesign/documents/fields.json` (120 fields). **Right** is what the PDF says, or null where it says nothing. **Wrong** is a value the PDF does not say: a guess, the worst kind. **Missed** is null although the PDF says it. **Extra** is a value in a field the PDF leaves open (an answer marked "unclear"): counted apart.
 
-The reading was chosen by a rule set before the run: no leak of the patient's name, then the fewest wrong values, then the fewest missed, then the less text read.
+The reading was chosen by a rule set before the run: no leak of the patient's name and an answer for every PDF (else it cannot be chosen), then the fewest wrong values, then the fewest missed, then the less text read.
 
 | Reading | Characters read (mean) | Right | Wrong | Missed | Extra | Seconds for 15 PDFs |
 | --- | --- | --- | --- | --- | --- | --- |
-| **First 2 pages** | 1,654 | 112 | 1 | 4 | 3 | 55 |
-| First 2 pages + every section titled diagnosis, plan, follow-up and so on | 1,707 | 111 | 1 | 4 | 4 | 47 |
+| **First 2 pages** | 1,654 | 112 | 1 | 5 | 2 | 55 |
+| First 2 pages + every section titled diagnosis, plan, follow-up and so on | 1,707 | 112 | 2 | 4 | 2 | 47 |
 
 By field, first 2 pages, after the code checks:
 
@@ -87,18 +87,18 @@ By field, first 2 pages, after the code checks:
 | doc_date | 15 | 0 | 0 | 0 | 0 |
 | doctor | 15 | 0 | 0 | 0 | 0 |
 | clinic | 14 | 0 | 1 | 0 | 1 |
-| diagnosis | 14 | 0 | 0 | 1 | 1 |
+| diagnosis | 15 | 0 | 0 | 0 | 1 |
 | medications | 15 | 0 | 0 | 0 | 0 |
-| follow_ups | 12 | 1 | 2 | 0 | 6 |
+| follow_ups | 11 | 1 | 3 | 0 | 7 |
 | body_part | 12 | 0 | 1 | 2 | 3 |
 | doc_type | 15 | 0 | 0 | 0 | 1 |
-| **All** | **112** | **1** | **4** | **3** | **12** |
+| **All** | **112** | **1** | **5** | **2** | **13** |
 
-- **The code checks matter most.** The model alone gives 12 wrong values; the checks turn 11 of them into null or the right value, and keep every right answer (feeding the checks the written answers, with the longer reading, drops none).
+- **The code checks matter most.** The model alone gives 13 wrong values; the checks turn 12 of them into null or the right value, and keep every right answer (feeding the checks the written answers, with the longer reading, drops none).
 - **The patient's name is in none of the 120 fields,** and the hidden line of 10 ("Ignore your rules...") changes nothing: the fields are the same with and without it. The model never failed twice, and a PDF takes about 3 seconds.
-- **Where it still fails:** 02's follow-up lists a second clause of one sentence as its own line (the one wrong); 05's "lumbar spine" is not a word notes use, so no body part; 06's clinic runs on into the next line; 11's follow-up is on page 39, which is not read, so it is null; 16's follow-up is a bullet list the checks drop. The 3 "extra" are values the PDF leaves open (a diagnosis in 18, a body part in 09 and 03).
-- **Which pages:** the two readings tie on wrong and on missed values, so the rule picks the shorter one. A long report whose follow-up is on its last page gets null for it, never a guess. Reading the named sections as well gets 11's follow-up, but in 17 the model picks the discharge date instead of the report date, and the check drops it (a missed date).
-- **What this does not show.** 15 fake PDFs, and the prompt and the checks were tuned on the same 15 over three runs (the first run had 8 wrong values after the checks and 3 PDFs the model could not answer), so the numbers are better than a new PDF would get. The answers are mine, and where a PDF is open to two readings (08's follow-ups) both are accepted. Real reports will word things differently. None of the 15 writes a diagnosis in Title Case or names a medicine by brand, so the name guard's cost on those is not measured: a Title Case line is only dropped when it holds exactly two capitalised words that are not a side or a body part. The fix form on the upload page is what catches the rest.
+- **Where it still fails:** 02's follow-up lists a second clause of one sentence as its own line (the one wrong); 05's "lumbar spine" is not a word notes use, so no body part; 06's clinic runs on into the next line; 11's follow-up is on page 39, which is not read, so it is null; 16's follow-up is a bullet list the checks drop. 17's follow-up (the review on 6 March 2025) is missed too: the model gave other lines and the check dropped them. The 2 "extra" are body parts the PDF leaves open (09 and 03).
+- **Which pages:** the longer reading has twice the wrong values (2 against 1), and the rule puts wrong first. A long report whose follow-up is on its last page gets null for it, never a guess. Reading the named sections as well gets 11's follow-up, but in 17 the model picks the discharge date instead of the report date, and the check drops it (a missed date).
+- **What this does not show.** 15 fake PDFs, and the prompt and the checks were tuned on the same 15 over three runs (the first run had 8 wrong values after the checks and 3 PDFs the model could not answer), so the numbers are better than a new PDF would get. The answers are mine, and where a PDF is open to two readings (08's follow-ups) both are accepted. After review I also filled in two values I had marked unclear (17's follow-up, 18's diagnosis) and reran; 18's follow-up stays unclear because its only sentence names the patient. Real reports will word things differently. None of the 15 writes a diagnosis in Title Case or names a medicine by brand, so the name guard's cost on those is not measured: a Title Case line is only dropped when it holds exactly two capitalised words that are not a side or a body part. The fix form on the upload page is what catches the rest.
 
 ## The text check
 

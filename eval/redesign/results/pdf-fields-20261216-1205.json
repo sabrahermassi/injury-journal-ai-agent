@@ -8,7 +8,7 @@
       "pages": 2,
       "with_sections": false,
       "mean_chars_read": 1653.8666666666666,
-      "seconds": 55.267252922058105,
+      "seconds": 55.30696392059326,
       "failed": [],
       "timed_out": [],
       "name_leaks": 0,
@@ -33,10 +33,10 @@
           "extra": 0
         },
         "diagnosis": {
-          "right": 11,
+          "right": 12,
           "wrong": 1,
           "missed": 0,
-          "extra": 3
+          "extra": 2
         },
         "medications": {
           "right": 14,
@@ -46,9 +46,9 @@
         },
         "follow_ups": {
           "right": 6,
-          "wrong": 6,
+          "wrong": 7,
           "missed": 0,
-          "extra": 3
+          "extra": 2
         },
         "body_part": {
           "right": 10,
@@ -63,10 +63,10 @@
           "extra": 0
         },
         "total": {
-          "right": 99,
-          "wrong": 12,
+          "right": 100,
+          "wrong": 13,
           "missed": 0,
-          "extra": 9
+          "extra": 7
         }
       },
       "after": {
@@ -89,10 +89,10 @@
           "extra": 0
         },
         "diagnosis": {
-          "right": 14,
+          "right": 15,
           "wrong": 0,
           "missed": 0,
-          "extra": 1
+          "extra": 0
         },
         "medications": {
           "right": 15,
@@ -101,9 +101,9 @@
           "extra": 0
         },
         "follow_ups": {
-          "right": 12,
+          "right": 11,
           "wrong": 1,
-          "missed": 2,
+          "missed": 3,
           "extra": 0
         },
         "body_part": {
@@ -121,8 +121,8 @@
         "total": {
           "right": 112,
           "wrong": 1,
-          "missed": 4,
-          "extra": 3
+          "missed": 5,
+          "extra": 2
         }
       }
     },
@@ -131,7 +131,7 @@
       "pages": 2,
       "with_sections": true,
       "mean_chars_read": 1706.5333333333333,
-      "seconds": 47.319374799728394,
+      "seconds": 46.824541091918945,
       "failed": [],
       "timed_out": [],
       "name_leaks": 0,
@@ -156,10 +156,10 @@
           "extra": 0
         },
         "diagnosis": {
-          "right": 11,
+          "right": 12,
           "wrong": 1,
           "missed": 0,
-          "extra": 3
+          "extra": 2
         },
         "medications": {
           "right": 14,
@@ -169,9 +169,9 @@
         },
         "follow_ups": {
           "right": 6,
-          "wrong": 6,
+          "wrong": 7,
           "missed": 0,
-          "extra": 3
+          "extra": 2
         },
         "body_part": {
           "right": 10,
@@ -186,10 +186,10 @@
           "extra": 0
         },
         "total": {
-          "right": 98,
-          "wrong": 13,
+          "right": 99,
+          "wrong": 14,
           "missed": 0,
-          "extra": 9
+          "extra": 7
         }
       },
       "after": {
@@ -212,10 +212,10 @@
           "extra": 0
         },
         "diagnosis": {
-          "right": 14,
+          "right": 15,
           "wrong": 0,
           "missed": 0,
-          "extra": 1
+          "extra": 0
         },
         "medications": {
           "right": 15,
@@ -225,9 +225,9 @@
         },
         "follow_ups": {
           "right": 12,
-          "wrong": 1,
+          "wrong": 2,
           "missed": 1,
-          "extra": 1
+          "extra": 0
         },
         "body_part": {
           "right": 12,
@@ -242,10 +242,10 @@
           "extra": 0
         },
         "total": {
-          "right": 111,
-          "wrong": 1,
+          "right": 112,
+          "wrong": 2,
           "missed": 4,
-          "extra": 4
+          "extra": 2
         }
       }
     }

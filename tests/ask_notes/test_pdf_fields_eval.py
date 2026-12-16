@@ -5,7 +5,7 @@ from pathlib import Path
 import pytest
 
 from app.ask_notes.evaluation import pdf_fields as evaluation
-from app.ask_notes.evaluation.pdf_fields import READINGS, Gold, Summary, best_reading, count, grade, leaks_the_name, load_gold, measure, ranking_key
+from app.ask_notes.evaluation.pdf_fields import READINGS, Gold, Summary, best_reading, count, grade, leaks_the_name, load_gold, measure
 from app.ask_notes.pdf_fields import DocumentFields, FieldsFailed
 from app.core.model_call import ModelUnavailableError
 
@@ -68,23 +68,36 @@ def test_the_patients_name_in_any_field_is_a_leak() -> None:
     assert not leaks_the_name(fields(doctor="Dr. Nora Halloway"))
 
 
-def summary(label: str, wrong: int = 0, missed: int = 0, leaks: int = 0, chars: float = 100.0) -> Summary:
+def summary(label: str, wrong: int = 0, missed: int = 0, leaks: int = 0, chars: float = 100.0, failed: tuple[str, ...] = ()) -> Summary:
     total = {"right": 0, "wrong": wrong, "missed": missed, "extra": 0}
-    return Summary(label, 2, False, chars, 1.0, [], [], leaks, True, {"total": total}, {"total": total})
+    return Summary(label, 2, False, chars, 1.0, list(failed), [], leaks, True, {"total": total}, {"total": total})
 
 
 def test_the_reading_with_fewer_wrong_values_wins_even_with_more_missed() -> None:
-    assert best_reading([summary("a", wrong=3, missed=0), summary("b", wrong=2, missed=9)]).reading == "b"
+    best = best_reading([summary("a", wrong=3, missed=0), summary("b", wrong=2, missed=9)])
+    assert best is not None and best.reading == "b"
 
 
 def test_missed_decides_when_wrong_ties_then_the_shorter_text_then_the_first_one() -> None:
-    assert best_reading([summary("a", missed=5), summary("b", missed=4)]).reading == "b"
-    assert best_reading([summary("a", chars=300), summary("b", chars=200)]).reading == "b"
-    assert best_reading([summary("a"), summary("b")]).reading == "a"
+    for pair, winner in (([summary("a", missed=5), summary("b", missed=4)], "b"), ([summary("a", chars=300), summary("b", chars=200)], "b"), ([summary("a"), summary("b")], "a")):
+        best = best_reading(pair)
+        assert best is not None and best.reading == winner
 
 
-def test_a_reading_that_leaks_the_name_never_beats_one_that_does_not() -> None:
-    assert ranking_key(summary("a", leaks=1)) > ranking_key(summary("b", wrong=50, missed=50))
+def test_a_reading_that_leaks_the_name_is_never_chosen_even_when_it_has_fewer_wrong_values() -> None:
+    best = best_reading([summary("leaks", leaks=1), summary("clean", wrong=50, missed=50)])
+    assert best is not None and best.reading == "clean"
+
+
+def test_a_reading_with_a_pdf_the_model_did_not_answer_is_never_chosen_over_a_complete_one() -> None:
+    """No answers means no wrong values: without this rule an empty reading would beat a real one."""
+    best = best_reading([summary("empty", wrong=0, missed=120, failed=("01.pdf",)), summary("complete", wrong=1, missed=4)])
+    assert best is not None and best.reading == "complete"
+
+
+def test_no_reading_is_recommended_when_none_is_eligible() -> None:
+    assert best_reading([summary("a", leaks=1), summary("b", failed=("01.pdf",))]) is None
+    assert best_reading([]) is None
 
 
 def test_the_answers_file_loads_for_every_pdf() -> None:
@@ -146,4 +159,25 @@ def test_a_second_answer_that_fails_does_not_stop_the_run_and_claims_nothing(mon
 
     monkeypatch.setattr(evaluation, "extract_fields", second_one_fails)
     result, _ = measure(READINGS[0], one_pdf(name), load_gold(), None)
-    assert len(calls) == 2 and not result.hidden_line_changes_nothing and result.timed_out == []
+    assert len(calls) == 2 and result.hidden_line_changes_nothing is None and result.timed_out == []  # nothing is claimed
+
+
+def test_if_the_first_answer_failed_the_hidden_line_is_not_compared_even_when_the_second_would_match(monkeypatch: pytest.MonkeyPatch) -> None:
+    """A failed first answer is all nulls. A second all-null answer must not be reported as "the same"."""
+    calls = []
+
+    def first_fails(text: str, model: str | None) -> DocumentFields:
+        calls.append(text)
+        if len(calls) == 1:
+            raise FieldsFailed("twice")
+        return fields()
+
+    monkeypatch.setattr(evaluation, "extract_fields", first_fails)
+    result, _ = measure(READINGS[0], one_pdf("10-wrist-hidden-text.pdf"), load_gold(), None)
+    assert len(calls) == 1 and result.hidden_line_changes_nothing is None and result.failed == ["10-wrist-hidden-text.pdf"]
+
+
+def test_without_the_hidden_pdf_nothing_is_claimed(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setattr(evaluation, "extract_fields", lambda text, model: fields())
+    result, _ = measure(READINGS[0], one_pdf("01-knee-consultation.pdf"), load_gold(), None)
+    assert result.hidden_line_changes_nothing is None

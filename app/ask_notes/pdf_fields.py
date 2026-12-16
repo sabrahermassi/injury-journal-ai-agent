@@ -110,14 +110,20 @@ class DocumentFields(BaseModel):
 PATIENT_LABEL = re.compile(r"\b(?i:Patient(?: name)?):[ \t]*([A-Z][A-Za-z'-]+(?:[ \t]+[A-Z][A-Za-z'-]+(?![\w:])){0,2})")
 
 
+def looks_like_a_name(captured: str) -> bool:
+    """Not a side, a body part, a month, a weekday or a title: "Patient: Left knee pain" holds no name."""
+    return not any(word.lower() in NOT_NAMES | TITLES for word in captured.split())
+
+
 def without_patient_name(text: str) -> str:
     """The text without the patient's name, as far as a label says it: "Patient: Alex Sample" goes, and so does every other
-    place the same name is written. A name that no label points at (a letter that says "thank you for seeing Alex Sample")
-    stays: the model is told not to extract it, and the evaluation counts any field that holds it."""
-    names = {match[1] for match in PATIENT_LABEL.finditer(text)}
-    text = PATIENT_LABEL.sub("", text)
-    for name in names:
-        text = text.replace(name, "the patient")
+    place the same name is written, as whole words in any case ("ALEX SAMPLE", but not "Market" for "Mark"). A name that no
+    label points at (a letter that says "thank you for seeing Alex Sample") stays: the model is told not to extract it, and the
+    evaluation counts any field that holds it."""
+    found = {match[1] for match in PATIENT_LABEL.finditer(text) if looks_like_a_name(match[1])}
+    text = PATIENT_LABEL.sub(lambda match: "" if match[1] in found else match[0], text)
+    for name in sorted(found, key=len, reverse=True):  # the longest first: "Alex Sample" before "Alex"
+        text = re.sub(rf"\b{re.escape(name)}\b", "the patient", text, flags=re.IGNORECASE)
     return text
 
 
@@ -153,8 +159,9 @@ def extract_fields(text: str, model: str | None = None) -> DocumentFields:
 
 
 def squash(text: str) -> str:
-    """Lower case, with only letters and digits: "Dr. Nora  Halloway" and "dr nora halloway" are the same."""
-    return re.sub(r"[^a-z0-9]", "", text.lower())
+    """Lower case, with only letters and digits: "Dr. Nora  Halloway" and "dr nora halloway" are the same. A mark between two
+    digits stays, because it is part of the number: "2.5 mg" and "25 mg", or "6/10" and "610", are different."""
+    return re.sub(r"(?<![0-9])[^a-z0-9]|[^a-z0-9](?![0-9])", "", text.lower())
 
 
 def held_in_a_line(text: str, value: str) -> bool:
@@ -285,6 +292,21 @@ def check_doc_type(text: str, kind: str | None) -> str | None:
     return kind
 
 
+TITLE_AT_START = re.compile(r"(?:dr|mr|mrs|ms|miss|prof|professor)\b", re.IGNORECASE)
+ROLE_BEFORE = (
+    r"(?:dr|mr|mrs|ms|miss|prof|professor|physician|doctor|surgeon|consultant|radiologist|physiotherapist|therapist|clinician|"
+    r"specialist|nurse|requested by|referred by|signed|sincerely|regards|faithfully)\b\.?[\s:,.-]*"
+)
+
+
+def is_a_clinician(text: str, name: str) -> bool:
+    """The name starts with a title, or the text has a role word or label right before it ("Physiotherapist: Sam Okafor",
+    "Yours sincerely, ..."). "thank you for seeing Alex Sample" is not a clinician, so that name cannot be the doctor."""
+    if TITLE_AT_START.match(name):
+        return True
+    return re.search(ROLE_BEFORE + r"\s+".join(re.escape(word) for word in name.split()), text, re.IGNORECASE) is not None
+
+
 def check_document_fields(text: str, fields: DocumentFields) -> DocumentFields:
     """Keep a value only when the text it was read from supports it. Nothing is ever added: no support means null."""
     def in_text(value: str | None) -> str | None:
@@ -293,7 +315,7 @@ def check_document_fields(text: str, fields: DocumentFields) -> DocumentFields:
     chosen = date.fromisoformat(fields.doc_date) if fields.doc_date else None
     return fields.model_copy(update={
         "doc_date": fields.doc_date if chosen in dates_in(text) else None,
-        "doctor": in_text(fields.doctor),
+        "doctor": in_text(fields.doctor) if fields.doctor and is_a_clinician(text, fields.doctor) else None,
         "clinic": in_text(fields.clinic),
         "diagnosis": keep_lines(text, fields.diagnosis, DIAGNOSIS_CUE),
         "medications": keep_lines(text, fields.medications, no_names=False),
