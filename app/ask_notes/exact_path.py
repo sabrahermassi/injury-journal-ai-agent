@@ -27,6 +27,7 @@ from app.semantic_search.extraction.check import month_number
 from app.semantic_search.search import SearchFilters
 
 MONTH_YEAR = re.compile(r"\b([A-Za-z]{3,9})\.?,?\s+(\d{4})\b")
+DAY_MONTH_YEAR = re.compile(r"\b\d{1,2}(?:st|nd|rd|th)?\s+[A-Za-z]{3,9}\.?,?\s+\d{4}\b")  # the one full-date form that holds a month and a year
 MIN_NAME_LETTERS = 3  # "Li" or "Ng" would match too many words
 
 
@@ -67,13 +68,14 @@ def doctor_named(question: str, doctors: Iterable[str]) -> str | None:
 
 def dates_named(question: str) -> tuple[date | None, date | None]:
     """The first and last day the question names. A full date is that day; a month and a year is the whole month.
-    "12 March 2024" holds "March 2024", so a month that a full date already covers adds nothing; any other month
-    ("from March 2024 through 14 January 2025") is an end of the range too. A year that is no date (0000) is skipped."""
-    days = dates_in(question)
-    ranges = [(day, day) for day in days]
+    "12 March 2024" holds "March 2024", so a month written inside a full date adds nothing; a month written on its own
+    ("from March 2024 through 14 January 2025", "March 2024 and 14 March 2024") is an end of the range too.
+    A year that is no date (0000) is skipped."""
+    full_dates = [m.span() for m in DAY_MONTH_YEAR.finditer(question) if dates_in(m[0])]
+    ranges = [(day, day) for day in dates_in(question)]
     for m in MONTH_YEAR.finditer(question):
         month = month_number(m[1])
-        if not month or any((day.year, day.month) == (int(m[2]), month) for day in days):
+        if not month or any(start <= m.start() and m.end() <= end for start, end in full_dates):
             continue
         try:
             ranges.append((date(int(m[2]), month, 1), date(int(m[2]), month, calendar.monthrange(int(m[2]), month)[1])))

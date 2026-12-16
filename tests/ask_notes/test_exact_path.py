@@ -70,6 +70,8 @@ def test_a_user_with_no_doctor_names_none() -> None:
         ("12 March 2024", (date(2024, 3, 12), date(2024, 3, 12))),  # a full date wins over the month it holds
         ("from March 2024 through 14 January 2025", (date(2024, 3, 1), date(2025, 1, 14))),  # a month that is its own end of the range
         ("reports from 12 March 2024 and from May 2024", (date(2024, 3, 12), date(2024, 5, 31))),
+        ("reports from March 2024 and 14 March 2024", (date(2024, 3, 1), date(2024, 3, 31))),  # a separate month in the same month as a date
+        ("14 March 2024 and March 2024", (date(2024, 3, 1), date(2024, 3, 31))),
         ("what does my report from March 0000 say", (None, None)),  # a year that is no date does not stop the question
         ("March 0000 and April 2024", (date(2024, 4, 1), date(2024, 4, 30))),
         ("my knee in the last weeks", (None, None)),
