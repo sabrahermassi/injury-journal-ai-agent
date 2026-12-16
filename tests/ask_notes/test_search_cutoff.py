@@ -49,12 +49,3 @@ def test_filters_still_reach_the_search(monkeypatch: pytest.MonkeyPatch) -> None
     monkeypatch.setattr(answer, "best_search", fake_search)
     answer.search_chunks("knee?", "nomic-embed-text", SearchFilters(body_part="knee"), 5, "u1")
     assert seen == [SearchFilters(body_part="knee")]
-
-
-def test_search_chunks_adds_the_neighbours_and_the_log_lists_every_passage_the_model_gets(monkeypatch: pytest.MonkeyPatch) -> None:
-    neighbour = chunk(9, 1.0, document=True)
-    monkeypatch.setattr(answer, "with_neighbours", lambda chunks, embed_model, user_id: [neighbour, *chunks])  # the real one needs Postgres
-    with query_log.tracing("ask_notes") as trace:
-        passages = search_with(monkeypatch, [chunk(1, 1.0), chunk(2, -11.0)])
-    assert [c.chunk_id for c in passages] == [9, 1]
-    assert (trace.chunk_ids, trace.dropped_by_threshold) == ([9, 1], 1)  # the numbers the model quotes by: passage n is chunk_ids[n - 1]

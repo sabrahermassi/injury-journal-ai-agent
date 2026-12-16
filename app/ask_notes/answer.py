@@ -10,7 +10,6 @@ from pydantic import BaseModel, ConfigDict, Field, SerializerFunctionWrapHandler
 from app.ask_notes.best_search import RERANK_CUTOFF, best_search
 from app.ask_notes.exact_path import with_exact_filters
 from app.ask_notes.input_check import Scope, check_question, scope_message
-from app.ask_notes.neighbours import with_neighbours
 from app.ask_notes.retrieve import RetrievedChunk, retrieve
 from app.core import query_log
 from app.ask_notes.stream_answer import AnswerField, AnswerStream
@@ -209,21 +208,19 @@ def search_chunks(
 
     With none left the answer is "I could not find that in your notes." and no model is called. Otherwise "not in the
     notes" is still the model's call (found: false), and every quote is checked word for word, so a weak chunk can't turn
-    into a made-up answer. A PDF chunk that is kept brings its neighbours (app/ask_notes/neighbours.py). The query log gets
-    the id and score of every passage the model is given, in the order it numbers them (a neighbour has the score of the chunk
-    that brought it), and how many chunks the cutoff removed.
+    into a made-up answer. The query log gets the id and score of every chunk the model is given, in the order it numbers
+    them, and how many chunks the cutoff removed.
     """
     with query_log.timed("retrieval_ms"):
         filters = with_exact_filters(question, filters, user_id, embed_model)  # a named doctor or date narrows the PDFs first
         found = best_search(question, embed_model, filters, top_k, user_id)
     chunks = [c for c in found if c.score >= RERANK_CUTOFF]
-    passages = with_neighbours(chunks, embed_model, user_id)
     trace = query_log.current()
     if trace is not None:
-        trace.chunk_ids = [c.chunk_id for c in passages]
-        trace.scores = [c.score for c in passages]
+        trace.chunk_ids = [c.chunk_id for c in chunks]
+        trace.scores = [c.score for c in chunks]
         trace.dropped_by_threshold = len(found) - len(chunks)
-    return passages
+    return chunks
 
 
 def notes_talk_about(question: str, embed_model: str, filters: SearchFilters | None, user_id: str) -> bool:
