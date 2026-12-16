@@ -14,6 +14,8 @@ from multiprocessing.connection import Connection
 
 import pdfplumber
 
+from app.ask_notes.pdf_layout import Item, read_page
+
 logger = logging.getLogger(__name__)
 # On a damaged file, pdfminer logs warnings that print pieces of the file's content. Notes and PDFs are health
 # data and the logs hold ids and numbers only, so only errors are kept.
@@ -61,6 +63,7 @@ class PdfRefused(Exception):
 class PdfText:
     pages: list[str]  # the text of each page, in order; "" for a page with no text layer
     blank_pages: list[int]  # page numbers (from 1) with no text: not searchable, and the user is told
+    layout: list[Item]  # the lines (font, position) and tables of every page, in reading order: the chunker's input
 
 
 def looks_like_scan(pages: list[str]) -> bool:
@@ -87,6 +90,9 @@ def check_pdf(data: bytes) -> PdfText:
             if len(pdf.pages) > MAX_PAGES:  # before reading any text
                 raise PdfRefused("too_many_pages")
             pages = [(page.extract_text() or "").strip() for page in pdf.pages]
+            if pages and looks_like_scan(pages):  # a scan is refused before any layout work is spent on it
+                raise PdfRefused("no_text")
+            layout = [item for number, page in enumerate(pdf.pages, start=1) for item in read_page(page, number)]
     except PdfRefused:  # our own refusal from inside the block: not a damaged file
         raise
     except Exception as error:
@@ -97,9 +103,7 @@ def check_pdf(data: bytes) -> PdfText:
         raise PdfRefused("unreadable") from error
     if not pages:  # a PDF with no pages has no text either
         raise PdfRefused("unreadable")
-    if looks_like_scan(pages):
-        raise PdfRefused("no_text")
-    return PdfText(pages=pages, blank_pages=[number for number, text in enumerate(pages, start=1) if not text])
+    return PdfText(pages=pages, blank_pages=[number for number, text in enumerate(pages, start=1) if not text], layout=layout)
 
 
 def run_check_in_child(connection: Connection, data: bytes) -> None:

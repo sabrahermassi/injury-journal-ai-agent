@@ -1,0 +1,58 @@
+{
+  "model": "nomic-embed-text",
+  "top": 5,
+  "results": {
+    "whole": [
+      {
+        "question": "q05",
+        "rank": 1,
+        "quote_rank": 12,
+        "quotes_found": 0,
+        "quotes_expected": 1,
+        "context_chars": 410
+      },
+      {
+        "question": "q07",
+        "rank": 1,
+        "quote_rank": 1,
+        "quotes_found": 1,
+        "quotes_expected": 1,
+        "context_chars": 1136
+      },
+      {
+        "question": "q08",
+        "rank": 1,
+        "quote_rank": 1,
+        "quotes_found": 1,
+        "quotes_expected": 2,
+        "context_chars": 1349
+      }
+    ],
+    "rows": [
+      {
+        "question": "q05",
+        "rank": 1,
+        "quote_rank": 11,
+        "quotes_found": 0,
+        "quotes_expected": 1,
+        "context_chars": 410
+      },
+      {
+        "question": "q07",
+        "rank": 1,
+        "quote_rank": 1,
+        "quotes_found": 1,
+        "quotes_expected": 1,
+        "context_chars": 336
+      },
+      {
+        "question": "q08",
+        "rank": 1,
+        "quote_rank": 1,
+        "quotes_found": 1,
+        "quotes_expected": 2,
+        "context_chars": 1349
+      }
+    ]
+  }
+}
