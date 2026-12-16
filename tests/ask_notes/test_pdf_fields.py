@@ -260,6 +260,24 @@ def test_a_changed_number_is_not_the_same_value() -> None:
     assert check_document_fields(text, fields(medications="take 400  MG")).medications == "take 400  MG"  # case and spaces still do not matter
 
 
+def test_a_number_is_not_cut_out_of_a_longer_one() -> None:
+    """"5 mg daily" is inside "2.5 mg daily" and "25 mg daily" once the marks and spaces are gone."""
+    text = "Prednisolone 2.5 mg daily.\nIbuprofen 25 mg twice a day."
+    assert check_document_fields(text, fields(medications="5 mg daily")).medications is None
+    assert check_document_fields(text, fields(medications="5 mg")).medications is None
+    assert check_document_fields(text, fields(medications="2.5 mg daily")).medications == "2.5 mg daily"
+    assert check_document_fields("Take 5 mg daily.", fields(medications="5 mg daily")).medications == "5 mg daily"
+    assert check_document_fields("Pain 6/10\nPain 10/10", fields(medications="0/10")).medications is None
+
+
+def test_the_cue_check_does_not_match_a_number_cut_out_of_a_longer_one() -> None:
+    from app.ask_notes.pdf_fields import FOLLOW_UP_CUE, has_cue
+
+    text = "Review in 12 weeks."
+    assert has_cue(text, "2 weeks", FOLLOW_UP_CUE) is False
+    assert has_cue(text, "12 weeks", FOLLOW_UP_CUE) is True
+
+
 def test_a_doctor_is_a_clinician_not_a_name_that_happens_to_be_in_the_text() -> None:
     letter = "Thank you for seeing Alex Sample about the shoulder.\nYours sincerely, Dr. Nora Halloway\nPhysiotherapist: Sam Okafor"
     assert check_document_fields(letter, fields(doctor="Alex Sample")).doctor is None  # the patient

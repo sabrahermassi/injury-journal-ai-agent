@@ -77,8 +77,8 @@ The reading was chosen by a rule set before the run: no leak of the patient's na
 
 | Reading | Characters read (mean) | Right | Wrong | Missed | Extra | Seconds for 15 PDFs |
 | --- | --- | --- | --- | --- | --- | --- |
-| **First 2 pages** | 1,654 | 112 | 1 | 5 | 2 | 55 |
-| First 2 pages + every section titled diagnosis, plan, follow-up and so on | 1,707 | 112 | 2 | 4 | 2 | 47 |
+| **First 2 pages** | 1,654 | 112 | 1 | 5 | 2 | 50 |
+| First 2 pages + every section titled diagnosis, plan, follow-up and so on | 1,707 | 112 | 2 | 4 | 2 | 49 |
 
 By field, first 2 pages, after the code checks:
 

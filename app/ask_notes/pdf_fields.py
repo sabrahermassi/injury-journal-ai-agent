@@ -164,12 +164,29 @@ def squash(text: str) -> str:
     return re.sub(r"(?<![0-9])[^a-z0-9]|[^a-z0-9](?![0-9])", "", text.lower())
 
 
+def holds(line: str, wanted: str) -> bool:
+    """The squashed value is in the line, and a number in it is not cut out of a longer one: "5 mg daily" is not in
+    "Prednisolone 2.5 mg daily" or "Prednisolone 25 mg daily". Spaces are gone after squash, so only digits can be checked."""
+    squashed = squash(line)
+    start = squashed.find(wanted)
+    while start != -1:
+        end = start + len(wanted)
+        before, after = squashed[:start], squashed[end:]
+        # after squash, a character that is not a letter or digit is a mark kept between two digits: part of the number too
+        cut_before = wanted[0].isdigit() and before[-1:] != "" and (before[-1].isdigit() or not before[-1].isalpha())
+        cut_after = wanted[-1].isdigit() and after[:1] != "" and (after[0].isdigit() or not after[0].isalpha())
+        if not (cut_before or cut_after):
+            return True
+        start = squashed.find(wanted, start + 1)
+    return False
+
+
 def held_in_a_line(text: str, value: str) -> bool:
     """The value is in one line of the text. A line is a paragraph, a table row or a heading (the chunker joins the lines of
     a paragraph with spaces), so a value that runs over two of them is not what the PDF says: "St. Aldwin General Hospital"
     on one line and "Emergency department" on the next are not one clinic."""
     wanted = squash(value)
-    return bool(wanted) and any(wanted in squash(line) for line in text.split("\n"))
+    return bool(wanted) and any(holds(line, wanted) for line in text.split("\n"))
 
 
 TITLES = {"dr", "mr", "mrs", "ms", "miss", "prof", "st", "mt"}
@@ -238,7 +255,7 @@ def has_cue(text: str, value: str, cue: re.Pattern[str]) -> bool:
     wanted = squash(value)
     lines = text.split("\n")
     for index, line in enumerate(lines):
-        if wanted and wanted in squash(line):
+        if wanted and holds(line, wanted):
             start = index
             while start > 0 and lines[start - 1].strip():
                 start -= 1
