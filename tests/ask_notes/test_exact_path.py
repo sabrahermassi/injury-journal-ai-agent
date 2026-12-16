@@ -68,6 +68,10 @@ def test_a_user_with_no_doctor_names_none() -> None:
         ("from 2024-03-12 to 2025-01-14", (date(2024, 3, 12), date(2025, 1, 14))),
         ("between March 2024 and May 2024", (date(2024, 3, 1), date(2024, 5, 31))),
         ("12 March 2024", (date(2024, 3, 12), date(2024, 3, 12))),  # a full date wins over the month it holds
+        ("from March 2024 through 14 January 2025", (date(2024, 3, 1), date(2025, 1, 14))),  # a month that is its own end of the range
+        ("reports from 12 March 2024 and from May 2024", (date(2024, 3, 12), date(2024, 5, 31))),
+        ("what does my report from March 0000 say", (None, None)),  # a year that is no date does not stop the question
+        ("March 0000 and April 2024", (date(2024, 4, 1), date(2024, 4, 30))),
         ("my knee in the last weeks", (None, None)),
         ("I may 2024 try it", (date(2024, 5, 1), date(2024, 5, 31))),  # a word that is also a month, followed by a year
         ("Ma 2024", (None, None)),
@@ -132,13 +136,19 @@ def test_a_named_doctor_and_month_narrow_the_pdfs_and_keep_the_callers_filters(m
     assert isinstance(result, DocumentFilters)
     assert (result.doctor, result.doc_date_from, result.doc_date_to, result.body_part) == ("Halloway", date(2024, 3, 1), date(2024, 3, 31), "knee")
     assert result.date_from is None and result.date_to is None  # the note date filter is not touched
-    assert conn.counted[0]["user_id"] == "u1" and conn.counted[0]["doctor"] == "%Halloway%"
+    assert conn.counted[0]["user_id"] == "u1" and conn.counted[0]["doctor"] == r"\mHalloway\M"
 
 
 def test_a_filter_that_leaves_no_pdf_chunk_is_not_used(monkeypatch: pytest.MonkeyPatch) -> None:
     caller = SearchFilters(body_part="knee")
     result, _ = run(monkeypatch, "What did Dr. Halloway write?", caller, count=0)
     assert result is caller
+
+
+def test_the_count_applies_the_callers_own_filters_too(monkeypatch: pytest.MonkeyPatch) -> None:
+    _, conn = run(monkeypatch, "What did Dr. Halloway write in March 2024?", SearchFilters(body_part="knee", date_from=date(2020, 1, 1)))
+    assert conn.counted[0]["body_part"] == "%knee%" and conn.counted[0]["date_from"] == date(2020, 1, 1)
+    assert "d.body_part ILIKE" in exact_path.COUNT_SQL and "d.doc_date >= %(date_from)s" in exact_path.COUNT_SQL
 
 
 def test_a_date_the_caller_set_is_not_replaced_by_the_one_in_the_question(monkeypatch: pytest.MonkeyPatch) -> None:

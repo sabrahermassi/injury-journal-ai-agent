@@ -6,6 +6,7 @@ import pytest
 from pydantic import ValidationError
 
 from app.agent.router import unique, with_sources
+from app.agent.tools import quote_lines
 from app.ask_notes.answer import Citation, Quote, build_messages, find_bad_quotes, make_citations, passage_label
 from app.ask_notes.retrieve import RetrievedChunk
 
@@ -100,3 +101,15 @@ def test_a_repeated_quote_is_kept_once_but_two_quotes_of_one_pdf_chunk_are_two()
     b = Citation(document_id=3, chunk_id=2, page=2, quote="strain of the left knee")
     note = Citation(note_id=7, chunk_id=1, start=0, end=5, quote="Knee")
     assert unique([a, a, b, note, note]) == [a, b, note]
+
+
+def test_the_same_words_on_two_pages_of_one_document_are_two_citations() -> None:
+    page_two = Citation(document_id=3, chunk_id=2, page=2, quote="Return in four weeks")
+    page_five = Citation(document_id=3, chunk_id=9, page=5, quote="Return in four weeks")
+    assert unique([page_two, page_five, page_two]) == [page_two, page_five]
+
+
+def test_the_agents_quote_lines_name_a_pdf_by_its_document_page_and_date() -> None:
+    note = Citation(note_id=7, chunk_id=1, start=0, end=5, quote="Knee", note_date=DAY)
+    pdf = Citation(document_id=3, chunk_id=2, page=2, quote="Suspected", doc_date=DAY)
+    assert quote_lines([note, pdf]) == '- "Knee" (note 7, dated 2024-03-12)\n- "Suspected" (document 3, page 2, dated 2024-03-12)'

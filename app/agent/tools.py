@@ -276,7 +276,15 @@ def source(chunk: RetrievedChunk) -> Citation:
 def dated(citation: Citation) -> str:
     """The quote's note date as the model reads it: a follow-up "When was that?" needs it.
     "dated 2026-03-22", not "date 2026-03-22": the model copied "on date 2026-03-22" (#5)."""
-    return f"dated {citation.note_date.isoformat()}" if citation.note_date else "no date"
+    day = citation.doc_date if citation.document_id is not None else citation.note_date
+    return f"dated {day.isoformat()}" if day else "no date"
+
+
+def source_label(citation: Citation) -> str:
+    """Where a quote comes from: "note 4", or for a PDF its document and page."""
+    if citation.document_id is None:
+        return f"note {citation.note_id}"
+    return f"document {citation.document_id}, page {citation.page}"
 
 
 def ask_notes(args: AskNotesArgs) -> str:
@@ -297,7 +305,7 @@ QUOTES_HEADER = "\nQuotes from the notes:\n"
 
 def quote_lines(citations: list[Citation]) -> str:
     """askNotes' quotes as the model reads them, one per line."""
-    return "\n".join(f'- "{citation.quote}" (note {citation.note_id}, {dated(citation)})' for citation in citations)
+    return "\n".join(f'- "{citation.quote}" ({source_label(citation)}, {dated(citation)})' for citation in citations)
 
 
 ASK_NOTES = Tool(

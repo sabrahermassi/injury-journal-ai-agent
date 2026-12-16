@@ -212,11 +212,12 @@ def with_sources(remembered: str, citations: list[Citation]) -> str:
 
 def unique(citations: list[Citation]) -> list[Citation]:
     """Each quote once, in the order found: askNotes can run twice and find the same passage."""
-    seen: set[tuple[int | None, int | None, int | None, int | None, str]] = set()
+    seen: set[tuple[int | None, int | None, int | None, int | None, int | None, str]] = set()
     kept = []
     for citation in citations:
-        # a note quote is its place in the note; a PDF quote has no offsets, so it is its document, chunk and words
-        place = (citation.note_id, citation.document_id, citation.start, citation.end, citation.quote if citation.document_id is not None else "")
+        # a note quote is its place in the note; a PDF quote has no offsets, so it is its chunk (page) and words
+        pdf = citation.document_id is not None
+        place = (citation.note_id, citation.document_id, citation.start, citation.end, citation.chunk_id if pdf else None, citation.quote if pdf else "")
         if place not in seen:
             seen.add(place)
             kept.append(citation)

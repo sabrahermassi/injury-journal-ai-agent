@@ -130,6 +130,14 @@ def test_a_doctor_filter_narrows_the_pdfs_and_leaves_the_notes_alone(saved: Save
     assert sorted(texts(chunks)) == sorted(["Wrist sprain, splint for two weeks.", "knee pain after running; Dr. Halloway said rest"])
 
 
+def test_a_doctor_filter_matches_the_last_name_as_a_whole_word(saved: Saved) -> None:
+    for name in ("Marl", "arlow"):  # part of "Marlow" is not Marlow
+        chunks = retrieve("knee", MODEL, DocumentFilters(doctor=name), 10, saved.user, documents=True)
+        assert texts(chunks) == ["knee pain after running; Dr. Halloway said rest"]
+    kept = retrieve("knee", MODEL, DocumentFilters(doctor="marlow"), 10, saved.user, documents=True)  # any case
+    assert "Wrist sprain, splint for two weeks." in texts(kept)
+
+
 def test_a_date_range_narrows_the_pdfs_by_doc_date_and_leaves_the_notes_alone(saved: Saved) -> None:
     march = DocumentFilters(doc_date_from=date(2024, 3, 1), doc_date_to=date(2024, 3, 31))
     chunks = retrieve("knee", MODEL, march, 10, saved.user, documents=True)

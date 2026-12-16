@@ -1,5 +1,6 @@
 """Find the chunks closest in meaning to a question, with the same field filters as Project 1."""
 
+import re
 from datetime import date
 
 from pydantic import BaseModel, Field, model_validator
@@ -49,6 +50,11 @@ def like_pattern(text: str) -> str:
     return f"%{escaped}%"
 
 
+def doctor_pattern(last_name: str) -> str:
+    """'Hall' -> a whole-word, any-case regex: it finds 'Dr. Nora Hall' but not 'Dr. Ines Marshall'."""
+    return rf"\m{re.escape(last_name)}\M"
+
+
 # Step 1 (eligible) keeps only this user's chunks that pass the filters. MATERIALIZED makes Postgres
 # finish that step first, so step 2 ranks every eligible chunk exactly. Without it, Postgres can use the
 # HNSW index, which looks at only ~40 nearest chunks and filters afterwards: if those belong to other users
@@ -79,7 +85,7 @@ WITH eligible AS MATERIALIZED (
       AND %(min_severity)s::int IS NULL
       AND (%(date_from)s::date IS NULL OR d.doc_date >= %(date_from)s)
       AND (%(date_to)s::date IS NULL OR d.doc_date <= %(date_to)s)
-      AND (%(doctor)s::text IS NULL OR d.doctor ILIKE %(doctor)s)
+      AND (%(doctor)s::text IS NULL OR d.doctor ~* %(doctor)s)
       AND (%(doc_date_from)s::date IS NULL OR d.doc_date >= %(doc_date_from)s)
       AND (%(doc_date_to)s::date IS NULL OR d.doc_date <= %(doc_date_to)s)
 )
@@ -104,7 +110,7 @@ def filter_params(filters: SearchFilters | None, user_id: str, embed_model: str,
         "min_severity": filters.min_severity,
         "date_from": filters.date_from,
         "date_to": filters.date_to,
-        "doctor": like_pattern(exact.doctor) if exact.doctor else None,
+        "doctor": doctor_pattern(exact.doctor) if exact.doctor else None,
         "doc_date_from": exact.doc_date_from,
         "doc_date_to": exact.doc_date_to,
     }

@@ -132,7 +132,7 @@ def matching_notes(
 ) -> list[JournalNote]:
     """The notes the best search finds for the text, best first, without the ones MiniLM calls unrelated.
     MiniLM scores `limit` chunks, so a note can only show if one of its chunks is among them."""
-    scores = best_per_note(best_search(query, embed_model, filters, limit, user_id))
+    scores = best_per_note(best_search(query, embed_model, filters, limit, user_id, documents=False))
     if not scores:
         return []
     if max(scores.values()) < CLEAR_MATCH and not shares_a_word(query, filters, embed_model, user_id):

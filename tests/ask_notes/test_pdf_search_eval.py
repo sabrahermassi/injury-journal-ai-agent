@@ -36,6 +36,9 @@ def test_the_evaluation_refuses_a_database_that_does_not_end_in_eval(monkeypatch
         require_eval_database()
     monkeypatch.setenv("DATABASE_URL", "postgresql://u:p@localhost:5432/injury_eval")
     require_eval_database()
+    monkeypatch.setenv("DATABASE_URL", "postgresql://u:p@localhost:5432/safe_eval?dbname=injury_ai")  # psycopg connects to the query's name
+    with pytest.raises(SystemExit):
+        require_eval_database()
 
 
 def chunk(**changes: object) -> RetrievedChunk:

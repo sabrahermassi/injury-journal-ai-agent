@@ -49,7 +49,7 @@ WITH eligible AS (
       AND %(min_severity)s::int IS NULL
       AND (%(date_from)s::date IS NULL OR d.doc_date >= %(date_from)s)
       AND (%(date_to)s::date IS NULL OR d.doc_date <= %(date_to)s)
-      AND (%(doctor)s::text IS NULL OR d.doctor ILIKE %(doctor)s)
+      AND (%(doctor)s::text IS NULL OR d.doctor ~* %(doctor)s)
       AND (%(doc_date_from)s::date IS NULL OR d.doc_date >= %(doc_date_from)s)
       AND (%(doc_date_to)s::date IS NULL OR d.doc_date <= %(doc_date_to)s)
 )

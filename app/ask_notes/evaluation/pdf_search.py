@@ -27,7 +27,8 @@ from collections.abc import Callable
 from dataclasses import asdict, dataclass
 from datetime import date, datetime
 from functools import partial
-from urllib.parse import urlsplit
+
+from psycopg.conninfo import conninfo_to_dict
 
 from app.ask_notes.evaluation.chunk_size import answerable_questions, caching, score
 from app.ask_notes.evaluation.pdf_prefix import load_fields
@@ -78,7 +79,7 @@ class Row:
 
 def require_eval_database() -> None:
     """Stop before touching anything unless DATABASE_URL names a database that ends in _eval."""
-    name = urlsplit(require_env("DATABASE_URL")).path.rsplit("/", 1)[-1]
+    name = str(conninfo_to_dict(require_env("DATABASE_URL")).get("dbname") or "")  # the name psycopg connects to, ?dbname= included
     if not name.endswith("_eval"):
         raise SystemExit("This evaluation saves synthetic PDFs: DATABASE_URL must name a database that ends in _eval.")
 
