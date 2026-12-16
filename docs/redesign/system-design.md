@@ -358,7 +358,7 @@ flowchart TB
 | Q1 | Emergency check, before any model. | A crisis: only the fixed message. A medical emergency: a warning above the answer. | The message, or the warning and then the answer. |
 | Q2 | The agent picks a tool (Ollama). | Ollama is down or too slow. | An `error` event: the model is not responding. The stream is already `200`. |
 | Q3 | Best search over note chunks and document chunks (the question is embedded first). | Nothing matches, or Ollama can't embed. Postgres down is a clear `503` (to build). | "I could not find that in your notes." with no citations, or the error. |
-| Q4 | `askNotes` answers from the 5 best chunks and quotes them. | A quote is not word for word in its chunk: one retry, then the same refusal. A question that asks for advice or a lab judgment is refused with the reason (a prompt rule: no code checks the answer for it yet). | The refusal, never an unchecked quote. |
+| Q4 | `askNotes` answers from the 5 best chunks and quotes them. | A quote is not word for word in its chunk: one retry, then the same refusal. A question that asks for advice or a lab judgment is refused with the reason (a prompt rule: no code checks the answer for it yet). | The refusal, never an unchecked quote. When askNotes refuses and no other tool ran, the agent returns that refusal, never its own draft. |
 | Q5 | The answer check (numbers, links, medical warning), then the `done` event. | The check fails: repair, at most twice, then a refusal. | The answer with its citations: a note citation, a PDF citation (document, page, section, quote), or both. Opening a PDF citation loads `/api/documents/:id/file#page=N`. |
 
 ### What the diagram shows

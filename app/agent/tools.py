@@ -287,13 +287,16 @@ def source_label(citation: Citation) -> str:
     return f"document {citation.document_id}, page {citation.page}"
 
 
+NOT_ANSWERED = "No checked answer: "  # what askNotes returns when ask() refused; the agent and the router read this prefix
+
+
 def ask_notes(args: AskNotesArgs) -> str:
     """Project 2's Ask My Notes: input check, retrieval, answer, quote check (the same ask() code)."""
     stream = _answer_stream.get()
     model = require_env("EMBED_MODEL")
     result = ask(args.question, model) if stream is None else ask(args.question, model, stream=stream)
     if result.refused:
-        return f"No checked answer: {result.answer}"
+        return f"{NOT_ANSWERED}{result.answer}"
     found = _citations.get()
     if found is not None:
         found.extend(result.citations)

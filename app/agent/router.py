@@ -47,7 +47,7 @@ from app.agent.hybrid import run_hybrid
 from app.agent.memory import CANCELLED, for_memory
 from app.agent.tools import collecting_citations
 from app.agent.writes import confirm_write
-from app.ask_notes.answer import Citation
+from app.ask_notes.answer import NOT_FOUND, REFUSAL, Citation
 from app.ask_notes.input_check import (
     OUT_OF_SCOPE,
     emergency_level,
@@ -89,6 +89,10 @@ def log_outcome(trace: query_log.QueryTrace, result: AgentResult) -> None:
     trace.outcome = OUTCOMES.get(result.stop_reason)
     if result.stop_reason == "answered" and any(same_text(result.answer, refusal) for refusal in REFUSALS):
         trace.scope, trace.outcome = "out_of_scope", "refused"
+    elif result.stop_reason == "answered" and same_text(result.answer, NOT_FOUND):
+        trace.outcome = "not_found"  # askNotes found nothing (the rerank cutoff, or the model said so): countable as a false refusal
+    elif result.stop_reason == "answered" and same_text(result.answer, REFUSAL):
+        trace.outcome = "refused"  # askNotes' quote check failed twice
 
 
 class AgentRequest(StrictRequest):
