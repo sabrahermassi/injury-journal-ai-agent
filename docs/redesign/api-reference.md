@@ -33,6 +33,7 @@ flowchart LR
 | `POST /api/journal` | The notes, filtered, or matching a text | `POST /journal` |
 | `GET /api/journal/body-parts` | The body parts in the notes, for the dropdown | `GET /journal/body-parts` |
 | `GET /api/journal/timeline` | Pain over time per body part | `GET /journal/timeline` |
+| `GET /api/journal/summary` | The doctor summary: each injury's notes and PDFs, by plain code | `GET /journal/summary` |
 | `POST /api/documents` | Upload a PDF; it is read, and the fields come back or the PDF is refused | `POST /documents` |
 | `GET /api/documents` | List the saved documents with their fields | `GET /documents` |
 | `PUT /api/documents/:id/fields` | Correct a document's extracted fields | `PUT /documents/{document_id}/fields` |
@@ -199,6 +200,17 @@ Only the key is sent, never the write's arguments: the server keeps the proposal
 
 **Errors:** `502`, `{"error": "The journal service is not available."}`.
 
+### `GET /api/journal/summary`
+
+**Query (both optional):** `date_from`, `date_to` (`YYYY-MM-DD`). A note or PDF with no date is left out when a date is given.
+
+**Success:** `200`, `{injuries: [...]}`, most recently active first, the group with no body part last. Each injury: `body_part` (lower case, "left", "right", "both" and "bilateral" removed; `null` = none named), `first_date`, `last_date`, `note_count`, `highest_severity`, `latest_severity`, `pain_change` (`null` with fewer than two dated levels; `trend` is `lower`, `higher` or `about_the_same`, within 1 point, and `text` is written by code), `notes` (`note_id`, `note_date`, `severity`, `cause`, `side`) and `documents` (`document_id`, `doc_date`, `title`, `doc_type`, `doctor`, `clinic`, `diagnosis`, `medications`, `follow_ups`, `side`). A missing value is `null`. Fields only, never note text, and no model. Over the limit (2,000 notes, 200 PDFs) only the newest are kept.
+
+| Status | Body | When |
+| --- | --- | --- |
+| `400` | `{"error": "Invalid dates.", "issues": [...]}` | A bad date, or `date_from` after `date_to`. |
+| `502` | `{"error": "The journal service is not available."}` | Python failed, or its answer failed the schema. |
+
 ## The AI service (what the TS API calls)
 
 FastAPI answers on `:8000`. The page never calls it directly. The test page `/docs` lists the same endpoints.
@@ -213,6 +225,7 @@ FastAPI answers on `:8000`. The page never calls it directly. The test page `/do
 | `POST /journal` | as `/api/journal` | `200`, the list of notes | TS API |
 | `GET /journal/body-parts` | none | `200`, the list | TS API |
 | `GET /journal/timeline` | none | `200`, the list | TS API |
+| `GET /journal/summary` | optional `date_from`, `date_to`; `422` if backwards | `200`, `{injuries: [...]}` | TS API |
 | `POST /documents` (built) | multipart, one PDF in `file` | `200`, `{document, created, chunks}` | TS API |
 | `GET /documents` (built) | none | `200`, `{documents: [...]}` | TS API |
 | `PUT /documents/{document_id}/fields` (built) | as `/api/documents/:id/fields` | `200`, the document | TS API |
@@ -237,7 +250,7 @@ FastAPI answers on `:8000`. The page never calls it directly. The test page `/do
 
 ## Planned endpoints
 
-Designed in the [system design](system-design.md), not built. Their exact limits and messages are set in the Medical PDFs and Doctor report steps.
+Designed in the [system design](system-design.md), not built. Their exact limits and messages are set in the Medical PDFs and Doctor summary steps.
 
 The document routes are designed here from the [PDF ingestion spec](pdf-ingestion-spec.md) and the [data model](data-model.md). Each exists on both hops: the page calls `/api/documents...` on the TS API, which calls the same path without `/api` on Python. Limits that the spec marks *measured later* are set in the Medical PDFs step.
 
@@ -290,12 +303,7 @@ The document routes are designed here from the [PDF ingestion spec](pdf-ingestio
 - **A mixed answer** (note and PDF) carries both shapes in one list.
 - **Built:** `Citation` in `app/ask_notes/answer.py` has both shapes and is written out with the keys of its own kind only. The Zod union is in `api/src/agent/schemas.ts`. The page's open link comes with the page.
 
-### `GET /report` (planned)
-
-- **Request:** a date range, `date_from` and `date_to`, as `YYYY-MM-DD`.
-- **Success:** the report as HTML: every note and PDF in the range, grouped by body part, then by date, with a short summary per body part. The page saves it as a PDF from the browser.
-- **Rules:** reads only saved data and calls no model, so every line is true and the report works when Ollama is down. Only this user's notes.
-- **Errors:** a bad date range (`400` on the TS API).
+There is no `/report` route. The doctor summary replaced it: see `GET /api/journal/summary` above.
 
 ## Error catalog
 

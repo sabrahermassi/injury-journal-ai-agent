@@ -10,9 +10,9 @@ old JSON file (`data/semantic_search/notes.json`) instead of the notes the agent
 | File                            | Job                                                                         |
 | ------------------------------- | --------------------------------------------------------------------------- |
 | `app/journal/notes.py`          | The queries: notes (newest first, or matching the text), body parts, timeline |
-| `app/journal/router.py`         | `POST /journal`, `GET /journal/body-parts`, `GET /journal/timeline`         |
+| `app/journal/router.py`         | `POST /journal`, `GET /journal/body-parts`, `GET /journal/timeline`, `GET /journal/summary` |
 | `api/src/journal/`              | TS API: the same three under `/api/journal`, Zod schemas                    |
-| `web/src/journal/`              | `NewEntryPage.tsx` with `AddNote.tsx` (write a note, fix its fields); `JournalPage.tsx` with `Timeline.tsx` (the chart) and the search; `NoteList.tsx` lists notes a few rows at a time |
+| `web/src/journal/`              | `NewEntryPage.tsx` with `AddNote.tsx` (write a note, fix its fields); `JournalPage.tsx` with `Timeline.tsx` (the chart) and the search; `SummaryPage.tsx` (the doctor summary); `NoteList.tsx` lists notes a few rows at a time |
 | `tests/journal/`                | Its tests (`test_notes.py` needs Postgres running)                          |
 
 ## How it works
@@ -71,6 +71,16 @@ old JSON file (`data/semantic_search/notes.json`) instead of the notes the agent
 - A note without a date, a severity or a body part can't be placed, so it isn't on the chart. Fixing its
   fields puts it there. Up to 1,000 points.
 - Drawn in plain SVG: no chart library, so no new dependency. It reloads after a note is added or fixed.
+
+## Doctor summary
+
+- A sidebar page to show at a visit. One card per injury, most recently active first: first and last date, notes and PDFs, highest and latest pain, and a line like "Pain 7 on Mar 2, 2026, 3 on Apr 10, 2026 (lower than at first)".
+- Plain SQL and plain code (`app/journal/summary.py`, `GET /journal/summary`): no language model, so every line is true. Note text is not sent; "Show note" fetches it. A PDF shows doctor, diagnosis, medications and follow-ups, with "Open PDF". A missing value says "not recorded".
+- Body parts are grouped with "left", "right", "both" and "bilateral" removed. "Back" and "lower back" stay separate injuries.
+- The pain-change line compares the first and latest note that have a date and a level: lower, higher, or about the same (within 1 point, `ABOUT_THE_SAME`).
+- From and To dates filter notes and PDFs; an item with no date is left out when dates are picked. Print uses the browser's print.
+- At most 2,000 notes and 200 PDFs, the newest. Measured: 0.04 s in Python and 0.044 s through the TS API, with 80 notes and 26 injuries.
+- Not built yet: treatments and effects picked by the model.
 
 ## Loading and errors
 

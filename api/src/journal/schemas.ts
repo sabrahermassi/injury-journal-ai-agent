@@ -44,3 +44,52 @@ export const TimelinePoint = z.object({
 });
 export type TimelinePoint = z.infer<typeof TimelinePoint>;
 export const Timeline = z.array(TimelinePoint);
+
+// The doctor summary, layer 1, as Python sends it: saved fields only, no note text, no model.
+// A value the note or PDF does not say is null: the page shows "not recorded".
+const SummaryNote = z.object({
+  note_id: z.number().int(),
+  note_date: isoDate.nullable(),
+  severity: z.number().int().min(1).max(10).nullable(),
+  cause: z.string().nullable(),
+  side: z.string().nullable(),
+});
+const SummaryDocument = z.object({
+  document_id: z.number().int(),
+  doc_date: isoDate.nullable(),
+  title: z.string(),
+  doc_type: z.string().nullable(),
+  doctor: z.string().nullable(),
+  clinic: z.string().nullable(),
+  diagnosis: z.string().nullable(),
+  medications: z.string().nullable(),
+  follow_ups: z.string().nullable(),
+  side: z.string().nullable(),
+});
+const PainChange = z.object({
+  first_date: isoDate,
+  first_severity: z.number().int(),
+  latest_date: isoDate,
+  latest_severity: z.number().int(),
+  trend: z.enum(["lower", "higher", "about_the_same"]),
+  text: z.string(),
+});
+const InjurySummary = z.object({
+  body_part: z.string().nullable(),
+  first_date: isoDate.nullable(),
+  last_date: isoDate.nullable(),
+  note_count: z.number().int(),
+  highest_severity: z.number().int().nullable(),
+  latest_severity: z.number().int().nullable(),
+  pain_change: PainChange.nullable(),
+  notes: z.array(SummaryNote),
+  documents: z.array(SummaryDocument),
+});
+export const Summary = z.object({ injuries: z.array(InjurySummary) });
+export type Summary = z.infer<typeof Summary>;
+
+// What React sends to GET /api/journal/summary, as query parameters. A backwards range is refused here, as in Python.
+export const SummaryQuery = z
+  .object({ date_from: isoDate.optional(), date_to: isoDate.optional() })
+  .refine((q) => !q.date_from || !q.date_to || q.date_from <= q.date_to, "date_from is after date_to");
+export type SummaryQuery = z.infer<typeof SummaryQuery>;

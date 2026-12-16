@@ -66,3 +66,56 @@ export async function fetchTimeline(): Promise<TimelinePoint[]> {
   if (!response.ok) throw new Error("Could not load the timeline");
   return response.json();
 }
+
+// The doctor summary, layer 1, as the TS API sends it: saved fields only (no note text, no model).
+// A value the note or PDF does not say is null: the page shows "not recorded".
+export type SummaryNote = {
+  note_id: number;
+  note_date: string | null;
+  severity: number | null;
+  cause: string | null;
+  side: string | null;
+};
+
+export type SummaryDocument = {
+  document_id: number;
+  doc_date: string | null;
+  title: string;
+  doc_type: string | null;
+  doctor: string | null;
+  clinic: string | null;
+  diagnosis: string | null;
+  medications: string | null;
+  follow_ups: string | null;
+  side: string | null;
+};
+
+export type PainChange = {
+  first_date: string;
+  first_severity: number;
+  latest_date: string;
+  latest_severity: number;
+  trend: "lower" | "higher" | "about_the_same";
+  text: string; // written by code from the numbers
+};
+
+export type InjurySummary = {
+  body_part: string | null; // null = the notes and PDFs that name no body part
+  first_date: string | null;
+  last_date: string | null;
+  note_count: number;
+  highest_severity: number | null;
+  latest_severity: number | null;
+  pain_change: PainChange | null;
+  notes: SummaryNote[];
+  documents: SummaryDocument[];
+};
+
+export async function fetchSummary(dateFrom: string, dateTo: string): Promise<InjurySummary[]> {
+  const params = new URLSearchParams();
+  if (dateFrom) params.set("date_from", dateFrom);
+  if (dateTo) params.set("date_to", dateTo);
+  const response = await fetch(`/api/journal/summary?${params}`);
+  if (!response.ok) throw new Error("Loading the summary failed");
+  return (await response.json()).injuries;
+}

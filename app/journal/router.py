@@ -3,12 +3,15 @@
 POST /journal              this user's notes, filtered exactly; optional text finds the matching ones
 GET  /journal/body-parts   the body parts in this user's notes, for the dropdown
 GET  /journal/timeline     severity over time per body part, from the saved fields (no note text)
+GET  /journal/summary      the doctor summary, layer 1: each injury's notes and PDFs, by plain code (no note text, no model)
 
 They replace Project 1's /search and /body-parts, which read the old JSON file, not the Postgres notes
 the agent uses. Note text goes to the user's own page only, never to the logs.
 """
 
-from fastapi import APIRouter
+from datetime import date
+
+from fastapi import APIRouter, HTTPException
 from pydantic import Field, field_validator
 
 from app.ask_notes.router import reject_nul
@@ -21,6 +24,7 @@ from app.journal.notes import (
     journal_notes,
     timeline,
 )
+from app.journal.summary import Summary, summary
 from app.semantic_search.search import SearchFilters
 
 router = APIRouter(tags=["journal"])
@@ -61,3 +65,10 @@ def body_parts_endpoint() -> list[str]:
 @router.get("/journal/timeline")
 def timeline_endpoint() -> list[TimelinePoint]:
     return timeline()
+
+
+@router.get("/journal/summary")
+def summary_endpoint(date_from: date | None = None, date_to: date | None = None) -> Summary:
+    if date_from is not None and date_to is not None and date_from > date_to:
+        raise HTTPException(status_code=422, detail="date_from is after date_to.")
+    return summary(date_from=date_from, date_to=date_to)

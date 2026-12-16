@@ -1,4 +1,4 @@
-import { BodyParts, JournalNotes, Timeline, type JournalNote, type JournalRequest, type TimelinePoint } from "./schemas.js";
+import { BodyParts, JournalNotes, Summary, Timeline, type JournalNote, type JournalRequest, type SummaryQuery, type TimelinePoint } from "./schemas.js";
 
 const PYTHON_URL = process.env.PYTHON_URL ?? "http://localhost:8000";
 
@@ -7,6 +7,7 @@ export interface JournalClient {
   notes(request: JournalRequest): Promise<JournalNote[]>;
   bodyParts(): Promise<string[]>;
   timeline(): Promise<TimelinePoint[]>;
+  summary(query: SummaryQuery): Promise<Summary>;
 }
 
 async function callPython(path: string, init?: RequestInit): Promise<unknown> {
@@ -31,5 +32,9 @@ export const journalClient: JournalClient = {
   },
   async timeline() {
     return Timeline.parse(await callPython("/journal/timeline"));
+  },
+  async summary(query) {
+    const params = new URLSearchParams(Object.entries(query).filter((entry): entry is [string, string] => entry[1] !== undefined));
+    return Summary.parse(await callPython(`/journal/summary?${params}`));
   },
 };

@@ -1,0 +1,113 @@
+/* The doctor summary page, in the same cards as the Journal. Only variables from index.css. */
+.summary-filters {
+  align-items: end;
+}
+
+.sum-hint {
+  color: var(--muted);
+  font-size: 13px;
+  margin: 8px 0 0;
+}
+
+.sum-card {
+  margin: 18px 0;
+  background: var(--card);
+  border: 1px solid var(--border);
+  border-radius: 24px;
+  padding: 20px 22px;
+}
+
+.sum-card h2 {
+  margin: 0 0 4px;
+  font-family: var(--serif);
+}
+
+.sum-facts {
+  margin: 0 0 6px;
+  color: var(--muted);
+  font-size: 14px;
+}
+
+.sum-trend {
+  margin: 0 0 14px;
+  padding: 8px 12px;
+  background: var(--sage);
+  color: var(--sage-text);
+  border-radius: 12px;
+  font-size: 14px;
+}
+
+.sum-entries {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.sum-entries li {
+  display: grid;
+  grid-template-columns: 110px 1fr;
+  gap: 12px;
+  padding: 12px 14px;
+  background: var(--raised);
+  border: 1px solid var(--border);
+  border-radius: 16px;
+}
+
+.sum-date {
+  color: var(--muted);
+  font-size: 13px;
+}
+
+.sum-line,
+.sum-field {
+  margin: 0 0 4px;
+  font-size: 14px;
+}
+
+.sum-field span {
+  color: var(--muted);
+}
+
+.sum-link {
+  min-height: 0;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--sage-text);
+  font-size: 13px;
+  text-decoration: underline;
+  cursor: pointer;
+}
+
+.sum-note {
+  margin: 8px 0 0;
+  padding: 8px 12px;
+  border-left: 3px solid var(--chart);
+  color: var(--text);
+  white-space: pre-wrap;
+  font-size: 14px;
+}
+
+@media (max-width: 600px) {
+  .sum-entries li {
+    grid-template-columns: 1fr;
+  }
+}
+
+/* Print: only the summary, no sidebar, no buttons, so the browser's "Save as PDF" gives a clean page. */
+@media print {
+  .sidebar,
+  .topbar,
+  .summary-filters,
+  .sum-link {
+    display: none !important;
+  }
+
+  .sum-card {
+    break-inside: avoid;
+    border-color: var(--input);
+  }
+}
