@@ -92,9 +92,9 @@ def test_both_modes_find_the_lab_row_and_rows_mode_shows_the_whole_table() -> No
     assert whole.quotes_found == rows.quotes_found == 1
 
 
-def test_the_readable_fake_pdfs_are_the_twelve_that_pass_the_text_check() -> None:
+def test_the_readable_fake_pdfs_are_the_fifteen_that_pass_the_text_check() -> None:
     names = set(readable_documents())
-    assert len(names) == 12
+    assert len(names) == 15
     assert not names & {"12-scanned.pdf", "14-password-protected.pdf", "15-over-page-limit.pdf"}
 
 

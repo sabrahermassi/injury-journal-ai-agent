@@ -25,9 +25,11 @@ from typing import Literal
 from app.ask_notes.chunker import sentence_spans
 from app.ask_notes.pdf_layout import Item, Line, Table
 
-# About 400 tokens. A placeholder: the next step (chunk size and embedding test) measures 200, 400 and 600 tokens and
-# overlaps of 0, 10% and 20%, and replaces both numbers. No overlap yet.
+# Measured (app/ask_notes/evaluation/chunk_size.py, docs/redesign/pdf-ingestion-spec.md) with nomic-embed-text: 1600 characters
+# (about 330 real tokens) with no overlap tied for the best hit@5 and had the best MRR@5 (tied with two 2400 settings that
+# show more text), so the tie-break chose it.
 MAX_CHARS = 1600
+OVERLAP = 0.0  # a share of MAX_CHARS repeated at the start of the next chunk: 10% and 20% did not help
 
 PARAGRAPH_GAP = 0.8  # a gap between two lines of more than this many font sizes starts a new paragraph
 TITLE_FACTOR = 1.4  # a line this much larger than the body text is the document's title, not a section heading
@@ -197,25 +199,6 @@ def sections_of(layout: list[Item]) -> list[Section]:
     return [section for section in sections if section.blocks]
 
 
-def pack(parts: list[tuple[int, str]], max_chars: int) -> list[tuple[int, str]]:
-    """Group (page, text) parts into pieces of at most max_chars, joined by a line break. The page is the first part's."""
-    pieces: list[tuple[int, str]] = []
-    current: list[str] = []
-    page = 0
-    size = 0
-    for part_page, text in parts:
-        if current and size + 1 + len(text) > max_chars:
-            pieces.append((page, "\n".join(current)))
-            current, size = [], 0
-        if not current:
-            page = part_page
-        current.append(text)
-        size += len(text) + (1 if len(current) > 1 else 0)
-    if current:
-        pieces.append((page, "\n".join(current)))
-    return pieces
-
-
 def join_decimals(text: str, spans: list[tuple[int, int]]) -> list[tuple[int, int]]:
     """Sentence spans where the point of a number (`8.2`, `.5`) is not a sentence end: `8.` and `2 mg/L.` are one span again.
 
@@ -248,31 +231,95 @@ def cut_at_spaces(text: str, start: int, end: int, max_chars: int) -> list[tuple
     return pieces
 
 
-def split_paragraph(paragraph: Paragraph, max_chars: int) -> list[tuple[int, str]]:
+@dataclass(frozen=True)
+class Piece:
+    """A slice of a paragraph: the whole paragraph when it fits, else one sentence of it (or a part of a long one)."""
+
+    paragraph: Paragraph
+    start: int
+    end: int
+
+    @property
+    def text(self) -> str:
+        return self.paragraph.text[self.start : self.end]
+
+    @property
+    def page(self) -> int:
+        return self.paragraph.page_at(self.start)  # the page where the piece starts
+
+
+def gap_before(previous: Piece, piece: Piece) -> str:
+    """What joins two pieces in a chunk: the original space inside a paragraph, a line break between paragraphs."""
+    if piece.paragraph is previous.paragraph:
+        return previous.paragraph.text[previous.end : piece.start]
+    return "\n"
+
+
+def joined(pieces: list[Piece]) -> str:
+    text = pieces[0].text
+    for previous, piece in zip(pieces, pieces[1:], strict=False):
+        text += gap_before(previous, piece) + piece.text
+    return text
+
+
+def sentences_of(piece: Piece) -> list[Piece]:
+    """The sentences of a piece, as pieces. A decimal point is not a sentence end."""
+    text = piece.text
+    spans = join_decimals(text, sentence_spans(text, len(text)))
+    return [Piece(piece.paragraph, piece.start + start, piece.start + end) for start, end in spans]
+
+
+def pieces_of(paragraph: Paragraph, max_chars: int) -> list[Piece]:
     """A paragraph over max_chars is cut at sentence ends, and a sentence over max_chars at a space.
 
-    Each piece is a slice of the paragraph, so its text is exactly what the PDF said, and its page is the page where
-    the piece starts.
+    Every piece is a slice of the paragraph, so its text is exactly what the PDF said.
     """
     text = paragraph.text
     if len(text) <= max_chars:
-        return [(paragraph.page, text)]
-    spans = []
+        return [Piece(paragraph, 0, len(text))]
     # sentence_spans cuts a long sentence at a fixed length, which can land inside a number: ask for no cut here
-    for start, end in join_decimals(text, sentence_spans(text, len(text))):
-        spans += cut_at_spaces(text, start, end, max_chars)
-    pieces: list[tuple[int, str]] = []
-    first = last = -1
-    for start, end in spans:
-        if first >= 0 and end - first > max_chars:
-            pieces.append((paragraph.page_at(first), text[first:last]))
-            first = -1
-        if first < 0:
-            first = start
-        last = end
-    if first >= 0:
-        pieces.append((paragraph.page_at(first), text[first:last]))
-    return pieces
+    return [
+        Piece(paragraph, start, end)
+        for sentence_start, sentence_end in join_decimals(text, sentence_spans(text, len(text)))
+        for start, end in cut_at_spaces(text, sentence_start, sentence_end, max_chars)
+    ]
+
+
+def overlap_tail(chunk: list[Piece], following: Piece, max_chars: int, budget: int) -> list[Piece]:
+    """The last whole sentences of a chunk that start the next one: at most `budget` characters, room left for `following`.
+
+    A tail that leaves no room for `following` is never taken, so the whole chunk is never repeated either (it was full).
+    None when even the last sentence is over the budget.
+    """
+    sentences = [sentence for piece in chunk for sentence in sentences_of(piece)]
+    tail: list[Piece] = []
+    for sentence in reversed(sentences):
+        candidate = [sentence, *tail]
+        if len(joined(candidate)) > budget:
+            break
+        if len(joined(candidate)) + len(gap_before(candidate[-1], following)) + len(following.text) > max_chars:
+            break
+        tail = candidate
+    return tail
+
+
+def pack_pieces(pieces: list[Piece], max_chars: int, budget: int) -> list[list[Piece]]:
+    """Group pieces into chunks of at most max_chars. A new chunk starts with the overlap tail of the one before it."""
+    chunks: list[list[Piece]] = []
+    current: list[Piece] = []
+    size = 0
+    for piece in pieces:
+        extra = len(piece.text) + (len(gap_before(current[-1], piece)) if current else 0)
+        if current and size + extra > max_chars:
+            chunks.append(current)
+            current = overlap_tail(current, piece, max_chars, budget) if budget > 0 else []
+            size = len(joined(current)) if current else 0
+            extra = len(piece.text) + (len(gap_before(current[-1], piece)) if current else 0)
+        current.append(piece)
+        size += extra
+    if current:
+        chunks.append(current)
+    return chunks
 
 
 def row_text(row: list[str]) -> str:
@@ -300,10 +347,16 @@ def table_pieces(table: Table, max_chars: int) -> list[str]:
     return pieces
 
 
-def chunk_pdf(layout: list[Item], table_mode: TableMode = "whole", max_chars: int = MAX_CHARS) -> list[PdfChunk]:
-    """The chunks of a document, in order. Pages are numbered from 1."""
+def chunk_pdf(layout: list[Item], table_mode: TableMode = "whole", max_chars: int = MAX_CHARS, overlap: float = OVERLAP) -> list[PdfChunk]:
+    """The chunks of a document, in order. Pages are numbered from 1.
+
+    `overlap` is a share of max_chars: a text chunk that follows another in the same section starts with the last whole
+    sentences of that one, up to that many characters. Tables and the first chunk of a section have none.
+    """
     if max_chars <= 0:
         raise ValueError("max_chars must be positive")
+    if not 0 <= overlap < 0.5:
+        raise ValueError("overlap must be 0 or more and under 0.5 (half a chunk)")
     chunks: list[PdfChunk] = []
 
     def add(page: int, title: str | None, kind: Literal["text", "table", "table_row"], text: str, parent: int | None = None) -> int:
@@ -314,9 +367,9 @@ def chunk_pdf(layout: list[Item], table_mode: TableMode = "whole", max_chars: in
         paragraphs: list[Paragraph] = []
 
         def flush_text() -> None:
-            parts = [piece for paragraph in paragraphs for piece in split_paragraph(paragraph, max_chars)]
-            for page, text in pack(parts, max_chars):
-                add(page, section.title, "text", text)
+            pieces = [piece for paragraph in paragraphs for piece in pieces_of(paragraph, max_chars)]
+            for chunk in pack_pieces(pieces, max_chars, int(overlap * max_chars)):
+                add(chunk[0].page, section.title, "text", joined(chunk))
             paragraphs.clear()
 
         for kind, page, content in section.blocks:
