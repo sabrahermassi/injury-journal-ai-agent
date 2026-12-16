@@ -111,8 +111,9 @@ PATIENT_LABEL = re.compile(r"\b(?i:Patient(?: name)?):[ \t]*([A-Z][A-Za-z'-]+(?:
 
 
 def looks_like_a_name(captured: str) -> bool:
-    """Not a side, a body part, a month, a weekday or a title: "Patient: Left knee pain" holds no name."""
-    return not any(word.lower() in NOT_NAMES | TITLES for word in captured.split())
+    """Not only sides, body parts, months, weekdays and titles: "Patient: Left knee pain" holds no name, but "Patient: May Smith"
+    does, because a label makes a name likely and "May" is also a first name."""
+    return not all(word.lower() in NOT_NAMES | TITLES for word in captured.split())
 
 
 def without_patient_name(text: str) -> str:

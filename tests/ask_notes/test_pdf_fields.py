@@ -165,6 +165,7 @@ def test_the_name_is_replaced_as_whole_words_in_any_case_and_only_when_it_is_a_n
     assert without_patient_name("Patient: ALEX SAMPLE\nAlex Sample and alex sample.") == "\nthe patient and the patient."
     kept = "Patient: Left knee pain\nThe left knee is swollen."
     assert without_patient_name(kept) == kept  # a side and a body part are not a name: nothing is rewritten
+    assert without_patient_name("Patient: May Smith\nMay Smith has knee pain.") == "\nthe patient has knee pain."  # "May" is a first name here
 
 
 def test_the_label_removal_stops_at_the_next_label() -> None:
