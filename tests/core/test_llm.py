@@ -195,3 +195,11 @@ def stays_true(condition: Callable[[], bool]) -> bool:
             return True
         time.sleep(0.01)
     return False
+
+
+def test_chat_sends_no_output_limit_unless_asked(tokens: list[tuple[int | None, int | None]]) -> None:
+    llm.chat(MESSAGES)
+    llm.chat(MESSAGES, max_tokens=600)
+    assert FakeClient.sent[0]["options"] == {"temperature": 0}
+    assert FakeClient.sent[1]["options"] == {"temperature": 0, "num_predict": 600}
+    assert FakeClient.sent[1]["format"] == "json"
