@@ -1,6 +1,6 @@
 """Keep a table whole, or one chunk per row (parent-child)? A first measurement on the invented PDFs.
 
-Both ways chunk the same 12 readable fake PDFs. "whole": a table is one chunk. "rows": each row is a small chunk with the
+Both ways chunk the same readable fake PDFs (12 when this was measured; the three long PDFs 16 to 18 were added later). "whole": a table is one chunk. "rows": each row is a small chunk with the
 header row repeated, used for search; the answer is given the whole table (the parent). The three questions that need a
 table are asked of both, by vector search only, in memory (no database, no real notes):
 q05 (medicines in 06), q07 (a lab value in 03) and q08 (week 20 in the weekly table of 11, which has 38 near-identical sessions).

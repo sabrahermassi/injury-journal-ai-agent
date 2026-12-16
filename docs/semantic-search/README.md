@@ -103,7 +103,7 @@ uv run --env-file .env python -m app.semantic_search.evaluation.extraction_bench
 | all-minilm           | raw           | 11/12     | 12/12     |
 | all-minilm           | fields / both | 12/12     | 12/12     |
 
-All options found the right note in the top 3, so the test set is too small to separate them. Chose **nomic-embed-text with the raw note**: same accuracy, small (274 MB), handles long notes, and embedding the raw note keeps search independent of extraction mistakes. To be rerun with real notes.
+All options found the right note in the top 3, so the test set is too small to separate them. Chose **nomic-embed-text with the raw note**: same accuracy, small (274 MB), handles long notes, and embedding the raw note keeps search independent of extraction mistakes. To be rerun with real notes. On long document chunks (Project 4.2, 16 questions on invented PDFs) `mxbai-embed-large` scored one question higher and `nomic-embed-text` was kept: see [the document comparison](../redesign/pdf-ingestion-spec.md), "Chunk size and embedding model, measured".
 
 To run it yourself: `ollama pull mxbai-embed-large`, `ollama pull all-minilm`, then `uv run --env-file .env python -m app.semantic_search.evaluation.embedding_benchmark`.
 

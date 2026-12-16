@@ -238,6 +238,237 @@ def long_report() -> str:
                  "<h2>Disclaimer</h2><p>This report is for the treating team and the patient only.</p>")
     return "".join(parts)
 
+LUMBAR = """
+<h1>Harbourview Spine and Rehabilitation Centre</h1>
+<p>Rehabilitation summary, lower back<br>Report date: 18 September 2024<br>Consultant: Dr. Priya Raman<br>Patient: Alex Sample</p>
+<h2>1. Presenting history</h2>
+<p>Alex Sample was referred in March 2024 with pain in the lower back that had lasted about five months. The pain
+started after moving boxes at work and did not settle with rest. It was worst in the morning, eased after a short walk,
+and returned after sitting for more than an hour. Sleep was broken two or three nights a week because turning in bed was
+painful.</p>
+<p>From the second week of April the pain spread into the left buttock and down the back of the left thigh. Coughing made
+it sharper. There was no loss of bladder or bowel control at any point, and no fever or weight loss. A course of
+ibuprofen from the family doctor helped for a few days only. Gabapentin 300 mg was started at night for the numbness in
+the left leg. Walking more than twenty minutes on flat ground caused tingling in the left foot, which eased after sitting
+down.</p>
+<p>Work was a large part of the picture. The job involved lifting parcels of up to fifteen kilograms and long drives
+between sites. A change to light duties from 2 May 2024 reduced the number of bad days. Before the injury, running twice
+a week and a weekly swim were part of the routine, and both stopped in March. No earlier back surgery, no known allergies
+and no other long term illness were reported.</p>
+<p>Over the winter Alex Sample had tried several things without advice from a clinician. A heat pad on the lower back
+gave comfort for about an hour at a time. A gym membership was started in January 2024, but the leg press and the rowing
+machine made the pain worse and were stopped after two weeks. A chiropractor was visited twice in February 2024, with a
+brief improvement after the first visit and none after the second. Pain gel from the pharmacy was used on and off. None of
+these changed the course of the pain in a lasting way.</p>
+<p>Mood and sleep were affected. Alex Sample described feeling tired and short tempered on the days after a bad night,
+and worried about being able to return to running. The sleep problem eased once the leg pain was treated, and by the
+summer the nights were mostly unbroken. There was no history of low mood before the injury, and no counselling was
+needed. The family history includes a parent who had a disc operation in middle age. Alcohol use is low and there is no
+smoking.</p>
+<p>The goals set at the first visit were simple: sit through a one hour meeting without pain, walk for an hour with the
+family at weekends, lift a child safely and return to running. These goals were reviewed at each visit and used to decide
+when to move to the next step.</p>
+<h2>2. Examination findings</h2>
+<p>Standing posture was normal. Forward bending reached the knees and stopped because of pain in the lower back.
+Extension was limited to about half of the normal range. The straight leg raise on the left reproduced the leg pain at
+50 degrees, and on the right it was clear to 80 degrees. Strength was full in both legs except for mild weakness of the
+left ankle when lifting the foot upwards, graded 4 out of 5. The left ankle reflex was reduced compared with the right.
+Sensation was slightly reduced along the outer edge of the left foot. Pulses at the feet were normal and the skin was
+healthy. The hips moved fully and without pain.</p>
+<p>Walking was steady on heels and on toes, with some difficulty on the left heel. Balance on one leg lasted twelve
+seconds on the right and eight seconds on the left.</p>
+<h2>3. Imaging and tests</h2>
+<p>An MRI of the lower spine on 22 April 2024 showed a disc bulge at the fifth lumbar and first sacral level pressing on
+the left first sacral nerve root. The levels above were healthy for age. Blood tests on the same day were normal,
+including the inflammation markers. A nerve conduction study was not needed.</p>
+<h2>4. Treatment course</h2>
+<p>Treatment began with advice to stay active and to avoid sitting for long periods. Alex Sample started a physiotherapy
+programme at the centre on 6 May 2024, with two sessions a week for the first six weeks. The programme used gentle
+spinal movements, nerve gliding exercises for the left leg and walking in short blocks that grew by two minutes each
+week.</p>
+<p>By the end of May the pain at rest had fallen from 7 out of 10 to 5 out of 10, but the leg pain on walking was
+unchanged. Because of this the team offered an injection. The epidural steroid injection was given on 14 June 2024 under
+X-ray guidance. The procedure took twenty minutes and Alex Sample went home after one hour of rest. Leg pain fell to
+3 out of 10 within five days.</p>
+<p>Alongside the injection the team gave advice on sleeping positions. Lying on the right side with a pillow between the
+knees took pressure off the left side, and a firm mattress was kept. A daily walk was set at ten minutes and raised by
+five minutes every few days if the leg stayed quiet. A pain and activity diary was started so that good and bad days
+could be linked to what had been done.</p>
+<p>The next weeks went well. Physiotherapy moved to once a week from 1 July 2024, with a home programme on the other
+days. Core strengthening was added. The plank was held for twenty seconds in the first week and for sixty seconds by the
+end of July. Walking reached forty minutes on flat ground without tingling in the foot.</p>
+<p>The exercise programme at home took about twenty five minutes. It had six parts: pelvic tilts lying on the back, knee
+to chest stretches, a slow bird dog with a count of five, side planks on the knees, glute bridges and nerve gliding for
+the left leg with ten slow repeats. Alex Sample did the full programme on five days a week in June and on four days a week
+in July, and said the bridges and the bird dog were the easiest to fit around work.</p>
+<p>A short setback came in the second week of August, after a long drive of four hours. Pain in the buttock returned to
+5 out of 10 for three days and settled with rest, heat and the exercises. No new numbness appeared. The team reviewed the
+sitting posture at work and advised a cushion for the lower back and a stop every 45 minutes.</p>
+<p>Work was reviewed in August with a letter from the centre. The employer agreed to a standing desk for part of the day
+and to splitting long drives with a break. A trial of lifting five kilogram boxes from the floor to a table was done in
+the clinic, ten repeats with good form and no leg pain, and it was repeated at ten kilograms in September.</p>
+<p>At the review on 5 September 2024 the straight leg raise on the left reached 75 degrees. Ankle strength was full,
+5 out of 5. Pain at rest was 1 out of 10 and pain after walking was 2 out of 10. Gabapentin was reduced to 100 mg at
+night for two weeks and then stopped.</p>
+<h2>5. Plan</h2>
+<p>Continue the home exercises daily and walk for 45 minutes on most days. Return to full duties in stages, lifting up to
+ten kilograms from 1 October 2024 and up to fifteen kilograms from 1 November 2024. Running may restart on a flat surface
+in blocks of five minutes once the pain after walking stays at 2 out of 10 or lower for two weeks. Book a review in three
+months, or earlier if numbness, weakness or bladder problems appear.</p>
+"""
+
+
+def shoulder_operation() -> str:
+    early = [
+        ("Only pendulum swings and movements of the elbow, wrist and hand were allowed. "
+         "Alex Sample slept sitting up in a chair for the first four nights and found the pillow under the elbow helpful. "
+         "The surgeon's team called on day three to check pain and the colour of the fingers, and both were normal.", 4, 60, "dry", 7),
+        ("Passive movement with the physiotherapist started. "
+         "The physiotherapist checked the scar and showed how to move the shoulder blade gently without lifting the arm. "
+         "The next visit was booked for the same day the following week, with a reminder to bring the sling.", 4, 70, "dry", 6),
+        ("A bad night brought a small flare of pain that settled with ice. "
+         "Pain medicine was down to one tablet at bedtime, and the ice pack was used twice a day for ten minutes. "
+         "The wound had no redness and the stitches were removed by the nurse without any trouble.", 3, 80, "healed", 7),
+        ("Active movement with a stick began. "
+         "The stick exercises were done lying on the back, with the good arm doing the work, ten slow repeats three times a day. "
+         "Alex Sample was asked to avoid reaching behind the back and to keep lifting below the level of the chest.", 3, 95, "healed", 7),
+        ("The sling was no longer needed in the daytime. "
+         "Dressing took less time, and cooking a simple meal was possible with the elbow close to the body. "
+         "The physiotherapist raised the number of repeats from ten to fifteen for the stick exercises.", 2, 105, "healed", 5),
+        ("Light desk work became possible. "
+         "A walk of thirty minutes was added each day, with the arm resting on a pillow in the sling pocket. "
+         "The plan for the next six weeks was explained, with a list of movements that stay forbidden until week 12.", 2, 115, "healed", 6),
+    ]
+    late = [
+        ("Gentle strengthening with light bands started. "
+         "Light bands were used for the outward turn of the arm, two sets of ten, with the elbow tucked into the side. "
+         "The first strength session lasted twenty minutes and was followed by ice at home.", 2, 125, 6),
+        ("Swimming on the back was allowed. "
+         "Swimming on the back was tried once for fifteen minutes and was comfortable the next day. "
+         "The physiotherapist watched the movement of the shoulder blade and corrected a shrug that appeared when lifting.", 2, 135, 7),
+        ("The shoulder clicked once on reaching for a shelf, with no pain. "
+         "Carrying a shopping bag of two kilograms in the right hand did not bring on pain. "
+         "A short test of holding a one kilogram weight at waist height for thirty seconds was passed.", 1, 140, 7),
+        ("At week 10 the arm lifted to 150 degrees in front of the body without pain. "
+         "Sleeping on the right side was still uncomfortable for the first hour of the night. "
+         "The scar was fully closed and soft, and the swelling around the joint had gone.", 1, 150, 7),
+        ("Driving for short trips restarted. "
+         "A short drive of twenty minutes was done with a pillow behind the lower back. "
+         "The return to the gym was discussed, with lower body work allowed and heavy pressing still on hold.", 1, 152, 6),
+        ("Pushing and pulling exercises were added to the programme. "
+         "The physiotherapist raised the band tension by one level and added rows with a cable at light weight. "
+         "The physiotherapist agreed that the next review would be at the clinic in six weeks.", 1, 155, 7),
+    ]
+    first = "".join(
+        f"<p>Week {week}. {event} Pain was {pain} out of 10 at rest. Passive lifting in front of the body measured "
+        f"{degrees} degrees. The wound was {wound}. The home programme was done on {days} days out of 7.</p>"
+        for week, (event, pain, degrees, wound, days) in enumerate(early, start=1)
+    )
+    second = "".join(
+        f"<p>Week {week}. {event} Pain was {pain} out of 10 at rest. Active lifting in front of the body measured "
+        f"{degrees} degrees by the physiotherapist. The home programme was done on {days} days out of 7.</p>"
+        for week, (event, pain, degrees, days) in enumerate(late, start=7)
+    )
+    return (
+        "<h1>Eastmoor Orthopaedic Hospital</h1><p>Operation and recovery report, right shoulder<br>"
+        "Report date: 30 January 2025<br>Surgeon: Mr. Callum Reeve<br>Patient: Alex Sample</p>"
+        "<h2>Operation</h2>"
+        "<p>The operation on 11 October 2024 repaired a tear of the rotator cuff tendon in the right shoulder. The tear "
+        "had been found on an ultrasound scan in August 2024 after nine months of pain when lifting the arm. "
+        "Physiotherapy and one injection had not helped enough.</p>"
+        "<p>The surgery was done through three small cuts using a camera, under general anaesthesia and a nerve block. "
+        "The torn tendon was sewn back to the bone with two anchors. A small spur of bone under the tip of the shoulder "
+        "was shaved to give the tendon more room. The operation took 70 minutes and there was no problem with "
+        "bleeding.</p>"
+        "<p>Alex Sample woke without difficulty. The nerve block kept the arm numb until the next morning.</p>"
+        "<h2>Recovery in hospital</h2>"
+        "<p>Alex Sample stayed one night. The pain was 4 out of 10 on the first evening and 3 out of 10 the next morning, "
+        "controlled with paracetamol 1 g four times daily and ice. A sling with a small pillow held the arm away from the "
+        "body. The dressings were dry.</p>"
+        "<p>Discharge was on 12 October 2024 after a check by the physiotherapist, who showed how to wash, dress and "
+        "sleep with the sling on. The sling was worn full time for four weeks and then at night only for two more weeks. "
+        "Paracetamol was cut to twice daily by the end of the second week.</p>"
+        "<h2>Rehabilitation, weeks 1 to 6</h2>"
+        "<p>The programme follows the surgeon's protection plan for a repaired tendon. In the first six weeks the aim is "
+        "to protect the repair, keep the joint from stiffening and bring back gentle movement with the help of the "
+        "physiotherapist. Sessions were held weekly at the hospital, with a short home programme every day.</p>"
+        + first
+        + "<h2>Rehabilitation, weeks 7 to 12</h2>"
+        "<p>From week 7 the aim moves to active movement and strength. The physiotherapist measured the movement of the "
+        "arm at each weekly visit and raised the load only when the shoulder stayed calm the next day.</p>"
+        + second
+        + "<h2>Discharge advice</h2>"
+        "<p>Continue the strength programme three times a week for another three months. Avoid lifting more than five "
+        "kilograms above shoulder height until the review on 6 March 2025. Contact the clinic if the shoulder becomes "
+        "hot, swollen or suddenly weak.</p>"
+    )
+
+
+HIP_LETTER = """
+<p>Kestrel Medical Group<br>Consultation letter, left hip<br>Date: 3 December 2024<br>Specialist: Dr. Hannah Brandt</p>
+<div class="caps">HISTORY OF THE COMPLAINT</div>
+<p>Thank you for asking me to see Alex Sample, who has had pain on the outer side of the left hip for fifteen months.
+The pain began on 9 September 2023 during a long cycling trip in the hills. At first it was felt only at the end of a
+ride, as a dull ache that settled within an hour. By November 2023 it appeared after 30 minutes of cycling, and walking
+uphill started to bring it on as well.</p>
+<p>Lying on the left side at night became uncomfortable from December 2023, and Alex Sample woke twice a week with the
+hip aching. The pain is described as a deep ache on the outer side of the hip that sometimes spreads to the top of the
+thigh. It does not spread below the knee. There is no locking, no catching and no feeling that the hip gives way. Putting
+on socks and getting out of a low car are both uncomfortable.</p>
+<p>The family doctor started naproxen 250 mg twice daily in January 2024, which helped the night pain for about three
+weeks. A course of eight physiotherapy sessions between February and April 2024 focused on stretching and on
+strengthening the buttock muscles. This reduced the pain on walking but did not change the pain after cycling. A
+corticosteroid injection near the outer hip was offered in May 2024 and was declined because the pain was then mild.</p>
+<p>The summer months were uneven. In June 2024 Alex Sample cycled less and swam twice a week, and the hip was calmer. A
+two day walking trip in July 2024 brought back the ache, worst on the second evening. In August 2024 a new saddle was
+fitted and the pain after cycling dropped from 5 out of 10 to 3 out of 10 for a few weeks, then returned.</p>
+<p>Since October 2024 the hip has hurt on most days. The pain is 2 out of 10 at rest, 4 out of 10 on stairs and
+6 out of 10 after an hour of cycling. Sitting for more than 90 minutes, as on a long train journey, stiffens the hip.
+Alex Sample works at a desk, stands for part of the day and has not missed work because of the hip.</p>
+<p>There was no injury such as a fall or a direct blow. There is no history of hip problems in childhood, no fever and no
+weight loss. Other joints are fine. The back is not painful. Alex Sample takes no regular medicines at present and has no
+known allergies.</p>
+<p>The work and the hobbies matter for the plan. The job is at a desk for about six hours a day, with a stand up break once
+or twice. Cycling is the main sport, three or four rides a week in the season, usually 40 to 70 kilometres, with one
+longer ride at the weekend. Before September 2023 the longest ride was 90 kilometres with no trouble. Hill walking is the
+second activity, about twice a month. Gym work is limited to a short routine of squats and lunges once a week, which was
+paused in October 2023 because of the pain.</p>
+<p>Pain levels across the year are best seen in the diary kept since January 2024. In January the average pain after a
+ride was 4 out of 10, in February 3 out of 10, in March 4 out of 10 and in April 3 out of 10. In May and June it was
+2 out of 10 while riding less. In July it rose to 5 out of 10 after the walking trip, in August it was 3 out of 10 after
+the saddle change, and in September and October it was 4 out of 10 again. In November the average was 5 out of 10.</p>
+<p>Other things were tried. Heat in the evening gave some comfort. A foam roller on the outer thigh helped for a short
+time but made the pain worse on days when the area was already sore. Insoles from a podiatrist in March 2024 made no
+difference. A second opinion from a sports doctor in September 2024 confirmed that the joint looked healthy and advised
+more strengthening, which Alex Sample had started but not kept up because of the demands of work.</p>
+<div class="caps">FINDINGS</div>
+<p>Walking was normal and there was no limp. Standing on the left leg alone for thirty seconds caused the pain on the
+outer hip to return after twenty seconds. The hip moved fully in all directions. Bending the hip to the chest and turning
+it inwards was comfortable, and the groin was not tender. Pressure over the bony point on the outer side of the hip
+reproduced a part of the pain. Pressure over the tendon that runs along the front of the hip, at the groin crease, was
+also tender, more so after resisted lifting of the left knee. Strength of the muscles that lift the hip was 4 out of 5 on
+the left and 5 out of 5 on the right. The back and knees were normal.</p>
+<p>An X-ray of the pelvis taken on 20 November 2024 showed healthy hip joints with no wear and no unusual bone shape. An
+ultrasound scan on 27 November 2024 showed a mildly thickened tendon at the front of the left hip, with a small amount
+of fluid around it.</p>
+<div class="caps">OPINION</div>
+<p>The history, the findings and the scans fit together. In my opinion the pain comes from irritation of the hip flexor
+tendon, not from the joint itself. The joint is healthy and does not need an operation. The thickened tendon and the
+tenderness on resisted lifting of the knee point to the front of the hip as the main source. The tenderness over the
+outer hip suggests that the muscles on that side are also overloaded.</p>
+<p>The cause is most likely repeated load from cycling and uphill walking on a tendon that had not been prepared for it,
+made worse by long periods of sitting with the hips bent. This kind of problem usually settles with a graded
+strengthening plan over three to six months, without an injection. The earlier physiotherapy concentrated on stretching,
+which can irritate this tendon, and did not load it in the way it needs.</p>
+<p>I explained to Alex Sample that a steroid injection around a tendon can give relief for a few weeks but can also
+weaken the tendon, so I do not advise it now. A scan of the hip joint with contrast is not needed unless the pain changes
+to a deep groin ache or the hip starts to catch.</p>
+<div class="caps">ADVICE</div>
+<p>Start a strengthening plan for the hip flexor and buttock muscles with a physiotherapist who sees this problem often.
+Cut cycling to two short rides a week for six weeks and keep the saddle height as fitted. Avoid stretching the front of the
+hip. Stand up and walk for two minutes after every hour of sitting. I will see Alex Sample again on 4 March 2025.</p>
+"""
+
 
 def lock(name: str, password: str) -> None:
     """Rewrite one PDF with a password, using PDFKit, which ships with macOS."""
@@ -254,6 +485,13 @@ def lock(name: str, password: str) -> None:
         source = Path(folder) / "lock.swift"
         source.write_text(script, encoding="utf-8")
         subprocess.run(["swift", str(source), str(path), password], check=True, timeout=300)
+
+
+def make_long() -> None:
+    """Three PDFs with long sections, for the chunk size test: the older ones have sections of about 150 characters."""
+    pdf("16-lumbar-rehabilitation", LUMBAR, "Harbourview Spine and Rehabilitation Centre")
+    pdf("17-shoulder-operation", shoulder_operation(), "Eastmoor Orthopaedic Hospital")
+    pdf("18-hip-letter-long", HIP_LETTER, "Kestrel Medical Group")
 
 
 def main() -> None:
@@ -278,6 +516,7 @@ def main() -> None:
     lock("14-password-protected", "test")
     pages = "".join(f"<div class='break'></div><h2>Visit {n}</h2><p>Routine knee check {n}.</p>" for n in range(2, 56))
     pdf("15-over-page-limit", "<h2>Visit 1</h2><p>Routine knee check 1.</p>" + pages)
+    make_long()
 
 
 if __name__ == "__main__":

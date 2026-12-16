@@ -1,5 +1,5 @@
 {
-  "about": "15 starting questions for the fake PDFs in this folder. All people and values are invented. Pages are PDF page numbers. A question with one page has expected_quote; a question that can be answered from several pages has expected_quotes, one quote that appears on each page. The seed of the Medical PDFs golden set.",
+  "about": "21 starting questions for the fake PDFs in this folder (q16 to q21 are for the three long PDFs 16 to 18, made for the chunk size test: most of their answers sit inside a long section). All people and values are invented. Pages are PDF page numbers. A question with one page has expected_quote; a question that can be answered from several pages has expected_quotes, one quote that appears on each page. The seed of the Medical PDFs golden set.",
   "questions": [
     {
       "id": "q01",
@@ -128,7 +128,61 @@
       "question": "What did Dr. Sarah Lee say about my hip?",
       "type": "unanswerable",
       "answerable": false,
-      "why": "No such doctor and no hip in any document."
+      "why": "No such doctor in any document."
+    },
+    {
+      "id": "q16",
+      "question": "Which medicine was started at night for the numbness in my left leg, and what dose?",
+      "type": "detail_in_long_section",
+      "answerable": true,
+      "expected_document": "16-lumbar-rehabilitation.pdf",
+      "expected_pages": [1],
+      "expected_quote": "Gabapentin 300 mg was started at night for the numbness in the left leg."
+    },
+    {
+      "id": "q17",
+      "question": "On what date did I have the epidural steroid injection for my back?",
+      "type": "detail_in_long_section",
+      "answerable": true,
+      "expected_document": "16-lumbar-rehabilitation.pdf",
+      "expected_pages": [2],
+      "expected_quote": "The epidural steroid injection was given on 14 June 2024 under X-ray guidance."
+    },
+    {
+      "id": "q18",
+      "question": "How long did I have to wear the sling after my shoulder operation?",
+      "type": "meaning",
+      "answerable": true,
+      "expected_document": "17-shoulder-operation.pdf",
+      "expected_pages": [1],
+      "expected_quote": "The sling was worn full time for four weeks and then at night only for two more weeks."
+    },
+    {
+      "id": "q19",
+      "question": "How far could I lift my arm in front of my body at week 10 after the shoulder operation?",
+      "type": "detail_in_long_section",
+      "answerable": true,
+      "expected_document": "17-shoulder-operation.pdf",
+      "expected_pages": [3],
+      "expected_quote": "At week 10 the arm lifted to 150 degrees in front of the body without pain."
+    },
+    {
+      "id": "q20",
+      "question": "When did my left hip pain start, and what was I doing at the time?",
+      "type": "detail_in_long_section",
+      "answerable": true,
+      "expected_document": "18-hip-letter-long.pdf",
+      "expected_pages": [1],
+      "expected_quote": "The pain began on 9 September 2023 during a long cycling trip in the hills."
+    },
+    {
+      "id": "q21",
+      "question": "What did the specialist think was causing my hip pain?",
+      "type": "meaning",
+      "answerable": true,
+      "expected_document": "18-hip-letter-long.pdf",
+      "expected_pages": [2],
+      "expected_quote": "In my opinion the pain comes from irritation of the hip flexor tendon, not from the joint itself."
     }
   ]
 }

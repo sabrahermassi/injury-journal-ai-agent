@@ -1,5 +1,6 @@
 """The PDF chunker: small hand-built layouts for each rule, then the invented PDFs for real layouts and a real table."""
 
+import re
 from pathlib import Path
 
 import pytest
@@ -228,6 +229,93 @@ def test_every_cut_of_a_sentence_with_decimals_keeps_each_number_whole() -> None
         assert rebuilt == text and all(len(c.text) <= limit for c in chunks)
         for number in ("8.2", "12.5", "140.25"):
             assert any(number in c.text for c in chunks), (limit, number)
+
+
+# ---- overlap ----
+
+ITEMS = [f"Item {n:02d} is fine." for n in range(1, 11)]  # ten sentences of 16 characters
+
+
+def items_layout() -> list[Item]:
+    return [line(" ".join(ITEMS), 100)]
+
+
+def test_no_overlap_is_the_default_and_repeats_nothing() -> None:
+    chunks = chunk_pdf(items_layout(), max_chars=60)
+    assert [c.text for c in chunks] == [c.text for c in chunk_pdf(items_layout(), max_chars=60, overlap=0.0)]
+    assert " ".join(c.text for c in chunks) == " ".join(ITEMS)
+
+
+def test_a_chunk_starts_with_the_last_whole_sentence_of_the_one_before_it() -> None:
+    chunks = chunk_pdf(items_layout(), max_chars=60, overlap=0.3)  # 18 characters: one sentence of 16
+    assert [c.text for c in chunks] == [
+        " ".join(ITEMS[0:3]), " ".join(ITEMS[2:5]), " ".join(ITEMS[4:7]), " ".join(ITEMS[6:9]), " ".join(ITEMS[8:10]),
+    ]
+    assert all(len(c.text) <= 60 for c in chunks)
+
+
+def test_an_overlap_smaller_than_one_sentence_is_no_overlap() -> None:
+    assert [c.text for c in chunk_pdf(items_layout(), max_chars=60, overlap=0.2)] == [c.text for c in chunk_pdf(items_layout(), max_chars=60)]
+
+
+def test_a_bigger_overlap_repeats_more_whole_sentences_and_never_cuts_one() -> None:
+    chunks = chunk_pdf(items_layout(), max_chars=100, overlap=0.4)  # 40 characters: two sentences (33)
+    assert all(len(c.text) <= 100 for c in chunks)
+    assert all(re.fullmatch(r"(Item \d\d is fine\.\s?)+", c.text) for c in chunks)
+    for before, after in zip(chunks, chunks[1:], strict=False):
+        assert after.text.startswith(" ".join(before.text.split(". ")[-2:]).replace("fine ", "fine. ").strip()[:16])
+    assert {item for c in chunks for item in re.findall(r"Item \d\d is fine\.", c.text)} == set(ITEMS)
+
+
+def test_the_overlap_never_repeats_a_whole_chunk() -> None:
+    layout: list[Item] = [line("Short one here. A much longer second sentence follows now.", 100)]
+    chunks = chunk_pdf(layout, max_chars=45, overlap=0.45)  # 20 characters would hold the first sentence (15)
+    assert [c.text for c in chunks] == ["Short one here.", "A much longer second sentence follows now."]
+
+
+def test_an_overlap_that_would_push_the_chunk_over_the_limit_is_left_out() -> None:
+    first, second, long = "One two three.", "Four five six seven.", "Eight nine ten eleven twelve thirteen fourteen fifteen."
+    layout: list[Item] = [line(f"{first} {second} {long}", 100)]
+    chunks = chunk_pdf(layout, max_chars=55, overlap=0.4)  # budget 22: "Four five six seven." fits it, but not beside the long one
+    assert [c.text for c in chunks] == [f"{first} {second}", long]
+    assert all(len(c.text) <= 55 for c in chunks)
+
+
+def test_the_overlap_keeps_a_decimal_whole() -> None:
+    layout: list[Item] = [line("Alpha is fine now. CRP was 8.2 mg/L. Omega is fine now.", 100)]
+    chunks = chunk_pdf(layout, max_chars=40, overlap=0.45)
+    assert [c.text for c in chunks] == ["Alpha is fine now. CRP was 8.2 mg/L.", "CRP was 8.2 mg/L. Omega is fine now."]
+
+
+def test_the_overlap_does_not_cross_a_section_or_a_table() -> None:
+    layout: list[Item] = [
+        heading("One", 50), line("Item 01 is fine. Item 02 is fine. Item 03 is fine.", 80),
+        heading("Two", 120), line("Item 04 is fine. Item 05 is fine. Item 06 is fine.", 150),
+        table([["Test", "Value"], ["CRP", "8.2"]], top=200),
+        line("Item 07 is fine. Item 08 is fine. Item 09 is fine.", 260),
+    ]
+    chunks = chunk_pdf(layout, max_chars=40, overlap=0.4)
+    text = [(c.section_title, c.text) for c in chunks if c.kind == "text"]
+    assert text == [
+        ("One", "Item 01 is fine. Item 02 is fine."), ("One", "Item 02 is fine. Item 03 is fine."),
+        ("Two", "Item 04 is fine. Item 05 is fine."), ("Two", "Item 05 is fine. Item 06 is fine."),
+        ("Two", "Item 07 is fine. Item 08 is fine."), ("Two", "Item 08 is fine. Item 09 is fine."),
+    ]
+    assert [c.kind for c in chunks].count("table") == 1
+
+
+def test_an_overlapped_chunk_is_on_the_page_where_its_text_starts() -> None:
+    layout: list[Item] = [line("Item 01 is fine. Item 02 is fine.", 100, 1), line("Item 03 is fine.", 100, 2)]
+    plain = chunk_pdf(layout, max_chars=40)
+    overlapped = chunk_pdf(layout, max_chars=40, overlap=0.4)
+    assert [(c.page, c.text) for c in plain] == [(1, "Item 01 is fine. Item 02 is fine."), (2, "Item 03 is fine.")]
+    assert [(c.page, c.text) for c in overlapped] == [(1, "Item 01 is fine. Item 02 is fine."), (1, "Item 02 is fine.\nItem 03 is fine.")]
+
+
+@pytest.mark.parametrize("overlap", [-0.1, 0.5, 0.9])
+def test_an_overlap_below_zero_or_from_half_a_chunk_is_refused(overlap: float) -> None:
+    with pytest.raises(ValueError):
+        chunk_pdf(items_layout(), overlap=overlap)
 
 
 def test_a_leading_dot_decimal_is_never_split_from_its_digit() -> None:
