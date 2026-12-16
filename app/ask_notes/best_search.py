@@ -36,7 +36,7 @@ def warm_up() -> None:
 @lru_cache
 def retriever(embed_model: str, user_id: str) -> Retriever:
     """Built once per embedding model and user; MiniLM itself is loaded once per process."""
-    return make_retriever(BEST_MODE, embed_model, user_id)
+    return make_retriever(BEST_MODE, embed_model, user_id, documents=True)  # the answer searches notes and PDFs
 
 
 def best_search(

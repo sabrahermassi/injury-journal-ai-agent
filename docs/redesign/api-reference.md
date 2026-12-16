@@ -287,6 +287,7 @@ The document routes are designed here from the [PDF ingestion spec](pdf-ingestio
 - **A PDF citation** has `document_id` in place of `note_id`, and no `start` or `end`: `document_id`, `chunk_id`, `page`, `section_title`, `quote`, and for display `title` and `doc_date`. The `quote` is word for word from the saved chunk text.
 - **How a client tells them apart:** a citation has `note_id` or `document_id`, never both. The Zod schema is a union on that. The page opens a note citation with `GET /api/notes/:id`, and a PDF citation with `GET /api/documents/:id/file#page=N`.
 - **A mixed answer** (note and PDF) carries both shapes in one list.
+- **Built in Python, not yet in the TS API:** `Citation` in `app/ask_notes/answer.py` has both shapes and is written out with the keys of its own kind only. The Zod union and the page's open link are built with the step that saves documents, because no PDF chunk exists before that.
 
 ### `GET /report` (planned)
 

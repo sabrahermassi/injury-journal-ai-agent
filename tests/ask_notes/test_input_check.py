@@ -39,7 +39,7 @@ def notes_score(monkeypatch: pytest.MonkeyPatch, score: float) -> None:
         chunk_id=1, note_id=1, position=0, start=0, end=len(text), text=text,
         score=score, body_part=None, severity=None, note_date=date(2026, 6, 21),
     )
-    monkeypatch.setattr("app.ask_notes.answer.retrieve", lambda *args: [found])  # the out-of-scope check
+    monkeypatch.setattr("app.ask_notes.answer.retrieve", lambda *args, **kwargs: [found])  # the out-of-scope check
     monkeypatch.setattr("app.ask_notes.answer.best_search", lambda *args: [found])  # the chunks to answer from
 
 

@@ -26,12 +26,13 @@ class VectorRetriever:
 
     name = "vector"
 
-    def __init__(self, embed_model: str, user_id: str = EVAL_USER) -> None:
+    def __init__(self, embed_model: str, user_id: str = EVAL_USER, documents: bool = False) -> None:
         self.embed_model = embed_model
         self.user_id = user_id
+        self.documents = documents  # also search the user's PDF chunks (off: notes only)
 
     def search(self, question: str, top_k: int, filters: SearchFilters | None = None) -> list[RetrievedChunk]:
-        return retrieve(question, self.embed_model, filters, top_k, self.user_id)
+        return retrieve(question, self.embed_model, filters, top_k, self.user_id, self.documents)
 
 
 MODES = [
@@ -42,12 +43,12 @@ MODES = [
 ]
 
 
-def make_retriever(mode: str, embed_model: str, user_id: str = EVAL_USER) -> Retriever:
-    """The retriever for a mode name used on the command line."""
+def make_retriever(mode: str, embed_model: str, user_id: str = EVAL_USER, documents: bool = False) -> Retriever:
+    """The retriever for a mode name used on the command line. With `documents`, it searches the user's PDF chunks too."""
     if mode == "bm25":
-        return BM25Retriever(embed_model, user_id)
+        return BM25Retriever(embed_model, user_id, documents)
     if mode == "vector":
-        return VectorRetriever(embed_model, user_id)
+        return VectorRetriever(embed_model, user_id, documents)
     # Imported here, because these modules import Retriever from this file.
     from app.rag_evals.cross_encoder import CrossEncoderRetriever
     from app.rag_evals.fusion import HybridRetriever, WeightedRetriever
@@ -58,7 +59,7 @@ def make_retriever(mode: str, embed_model: str, user_id: str = EVAL_USER) -> Ret
         RewriteRetriever,
     )
 
-    bm25, vector = BM25Retriever(embed_model, user_id), VectorRetriever(embed_model, user_id)
+    bm25, vector = BM25Retriever(embed_model, user_id, documents), VectorRetriever(embed_model, user_id, documents)
     if mode == "hybrid":
         return HybridRetriever([bm25, vector])
     if mode == "hybrid+rerank":

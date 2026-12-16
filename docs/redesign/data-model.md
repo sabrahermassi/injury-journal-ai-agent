@@ -182,9 +182,9 @@ The SQL is built in `app/ask_notes/documents.sql` and run by `setup_db` after `s
 - **Re-reading a document with a better parser** deletes its chunks and inserts the new ones in one transaction, so a failure leaves the old chunks. There is no generation column: that comes in Project 4.2.
 - `documents` is in `WRITER_TABLES` (`app/ask_notes/setup_db.py`), so the service user can read and write it.
 - **Why one table:** the best search, the vector index and the quote check already read `chunks`. A second chunks table would mean a second index and a merge of two result lists. The cost is a nullable foreign key and the check rule.
-- **Code that must change with it:**
-  - The vector and BM25 queries join `notes` on `note_id` (`app/ask_notes/retrieve.py`, `app/rag_evals/bm25.py`), so a PDF chunk would never be returned. Both must also return chunks that belong to a document, filtered on `documents.user_id`.
-  - `RetrievedChunk` and `Citation` require a `note_id` and offsets. They must be able to name a PDF, its page and its section title instead.
+- **Code that changed with it (built):**
+  - The vector and BM25 queries (`app/ask_notes/retrieve.py`, `app/rag_evals/bm25.py`) read two arms joined with `UNION ALL`: the user's notes (`notes.user_id`) and, when the caller asks (`documents=True`), the user's PDFs (`documents.user_id`). The best search asks; the agent's `searchNotes` tool and the journal list do not.
+  - `RetrievedChunk` and `Citation` hold a `note_id` with offsets or a `document_id` with a page, a section title and the document's title, exactly one of the two. A note citation is written out as before.
 
 ### Planned: first-token time in `query_log`
 

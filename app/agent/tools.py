@@ -183,6 +183,8 @@ def search_notes(args: SearchNotesArgs) -> str:
     chunks = retrieve(args.query, require_env("EMBED_MODEL"), filters, CHUNKS_TO_SEARCH)
     best_per_note = {}
     for chunk in chunks:  # best first, so the first chunk of each note is its best
+        if chunk.note_id is None:  # a PDF chunk: this tool lists notes only (retrieve() gives none unless asked)
+            continue
         if chunk.score >= MIN_SCORE and chunk.note_id not in best_per_note:
             best_per_note[chunk.note_id] = chunk
     notes = list(best_per_note.values())[:MAX_NOTES]
