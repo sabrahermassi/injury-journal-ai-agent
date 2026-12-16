@@ -52,6 +52,124 @@
     "title": "ConfirmRequest",
     "type": "object"
   },
+  "DocumentFieldsRequest": {
+    "additionalProperties": false,
+    "description": "The corrected fields. All 8 are required (a missing one would clear it); null means the PDF does not say.",
+    "properties": {
+      "body_part": {
+        "anyOf": [
+          {
+            "maxLength": 200,
+            "type": "string"
+          },
+          {
+            "type": "null"
+          }
+        ],
+        "title": "Body Part"
+      },
+      "clinic": {
+        "anyOf": [
+          {
+            "maxLength": 200,
+            "type": "string"
+          },
+          {
+            "type": "null"
+          }
+        ],
+        "title": "Clinic"
+      },
+      "diagnosis": {
+        "anyOf": [
+          {
+            "maxLength": 2000,
+            "type": "string"
+          },
+          {
+            "type": "null"
+          }
+        ],
+        "title": "Diagnosis"
+      },
+      "doc_date": {
+        "anyOf": [
+          {
+            "format": "date",
+            "type": "string"
+          },
+          {
+            "type": "null"
+          }
+        ],
+        "title": "Doc Date"
+      },
+      "doc_type": {
+        "anyOf": [
+          {
+            "enum": [
+              "report",
+              "letter",
+              "lab_result"
+            ],
+            "type": "string"
+          },
+          {
+            "type": "null"
+          }
+        ],
+        "title": "Doc Type"
+      },
+      "doctor": {
+        "anyOf": [
+          {
+            "maxLength": 200,
+            "type": "string"
+          },
+          {
+            "type": "null"
+          }
+        ],
+        "title": "Doctor"
+      },
+      "follow_ups": {
+        "anyOf": [
+          {
+            "maxLength": 2000,
+            "type": "string"
+          },
+          {
+            "type": "null"
+          }
+        ],
+        "title": "Follow Ups"
+      },
+      "medications": {
+        "anyOf": [
+          {
+            "maxLength": 2000,
+            "type": "string"
+          },
+          {
+            "type": "null"
+          }
+        ],
+        "title": "Medications"
+      }
+    },
+    "required": [
+      "doc_date",
+      "doctor",
+      "clinic",
+      "diagnosis",
+      "medications",
+      "follow_ups",
+      "body_part",
+      "doc_type"
+    ],
+    "title": "DocumentFieldsRequest",
+    "type": "object"
+  },
   "JournalRequest": {
     "$defs": {
       "SearchFilters": {

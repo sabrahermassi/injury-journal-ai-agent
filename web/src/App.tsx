@@ -2,23 +2,28 @@ import { useState } from "react";
 import AgentPage from "./agent/AgentPage";
 import JournalPage from "./journal/JournalPage";
 import NewEntryPage from "./journal/NewEntryPage";
+import UploadPage from "./documents/UploadPage";
 
-type Page = "agent" | "new" | "journal";
+type Page = "agent" | "new" | "journal" | "documents";
 
 const PAGES: { id: Page; label: string; icon: React.ReactNode }[] = [
   { id: "agent", label: "Ask your journal", icon: <ChatIcon /> },
   { id: "journal", label: "Journal", icon: <BookIcon /> },
+  { id: "documents", label: "Documents", icon: <FileIcon /> },
 ];
 
-// Three pages: the Agent for questions, New entry to write a note, the Journal to search notes.
+// Four pages: the Agent for questions, New entry to write a note, the Journal to search notes and documents,
+// Documents to upload medical PDFs.
 // Project 4.1 design: a sidebar on the left (a top bar with a menu button on a phone).
 function App() {
   const [page, setPage] = useState<Page>("agent");
   const [menuOpen, setMenuOpen] = useState(false); // phone only: the sidebar slides in
   const [journalVisit, setJournalVisit] = useState(0); // goes up each time the Journal is opened: it reloads
+  const [documentsVisit, setDocumentsVisit] = useState(0); // the same for the Documents page
 
   function go(to: Page) {
     if (to === "journal" && page !== "journal") setJournalVisit((n) => n + 1);
+    if (to === "documents" && page !== "documents") setDocumentsVisit((n) => n + 1);
     setPage(to);
     setMenuOpen(false);
   }
@@ -77,7 +82,7 @@ function App() {
       </aside>
       {menuOpen && <div className="scrim" onClick={() => setMenuOpen(false)} />}
 
-      {/* The Agent and the Journal stay mounted and are only hidden: switching tabs keeps the
+      {/* The Agent, the Journal and the Documents stay mounted and are only hidden: switching tabs keeps the
           conversation (and an answer still being written), and the chart is already drawn when you come back. */}
       <div className="content">
         <div className="page" hidden={page !== "agent"}>
@@ -90,6 +95,9 @@ function App() {
         )}
         <div className="page" hidden={page !== "journal"}>
           <JournalPage visit={journalVisit} />
+        </div>
+        <div className="page" hidden={page !== "documents"}>
+          <UploadPage visit={documentsVisit} />
         </div>
       </div>
     </div>
@@ -112,6 +120,10 @@ function ChatIcon() {
 
 function BookIcon() {
   return <Icon><path d="M4 19.5A2.5 2.5 0 0 1 6.5 17H20V3H6.5A2.5 2.5 0 0 0 4 5.5v14Z" /><path d="M8 7h8M8 11h6" /></Icon>;
+}
+
+function FileIcon() {
+  return <Icon><path d="M14 3H7a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V8l-5-5Z" /><path d="M14 3v5h5M9 13h6M9 17h6" /></Icon>;
 }
 
 function MenuIcon() {

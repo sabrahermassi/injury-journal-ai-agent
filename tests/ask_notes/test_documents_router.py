@@ -1,4 +1,4 @@
-"""POST /documents, the text check only for now. The fake PDFs are invented; no model, no database."""
+"""POST /documents: the refusals and the plumbing. The fake PDFs are invented; no model, no database (the save has its own tests)."""
 
 from collections.abc import Iterator
 from concurrent.futures import ThreadPoolExecutor
@@ -10,10 +10,19 @@ from fastapi.testclient import TestClient
 
 from app.api import app
 from app.ask_notes.documents_router import PDF_READS, UPLOAD_BODY_BYTES
+from app.ask_notes.ingest_document import Document, UploadResult
 from app.ask_notes.pdf_check import MAX_BYTES, MAX_CHILDREN, REFUSALS
 
 client = TestClient(app)
+EMBED_MODEL = "nomic-embed-text"
 FAKE_PDFS = Path(__file__).parents[2] / "eval" / "redesign" / "documents"
+
+
+@pytest.fixture(autouse=True)
+def no_database(monkeypatch: pytest.MonkeyPatch) -> None:
+    """A refusal happens before anything is saved, so these tests need neither Postgres nor a model."""
+    monkeypatch.setenv("EMBED_MODEL", EMBED_MODEL)
+    monkeypatch.setattr("app.ask_notes.ingest_document.saved_document", lambda sha, embed_model, user_id: None)
 
 
 def pdf(name: str) -> bytes:
@@ -32,15 +41,25 @@ def assert_refused(response: Reply, code: str) -> None:
     assert response.json() == {"detail": {"code": code, "message": message}}  # the spec's shape, nothing from the file
 
 
-def test_a_text_pdf_passes_with_its_page_count() -> None:
-    response = client.post("/documents", files={"file": ("any-name.pdf", pdf("11-knee-long-report.pdf"), "application/pdf")})
+def uploaded(name: str = "01-knee-consultation.pdf") -> UploadResult:
+    document = Document(id=7, title=name, page_count=1, doc_date=None, doctor=None, clinic=None, diagnosis=None, medications=None,
+                        follow_ups=None, body_part=None, doc_type=None)
+    return UploadResult(document=document, created=True, chunks=3)
+
+
+def test_a_pdf_reaches_the_save_with_its_name_its_bytes_and_the_embedding_model(monkeypatch: pytest.MonkeyPatch) -> None:
+    seen: list[tuple[bytes, str | None, str]] = []
+
+    def fake_ingest(data: bytes, name: str | None, embed_model: str) -> UploadResult:
+        seen.append((data, name, embed_model))
+        return uploaded()
+
+    monkeypatch.setattr("app.ask_notes.documents_router.ingest_document", fake_ingest)
+    data = pdf("01-knee-consultation.pdf")
+    response = client.post("/documents", files={"file": ("any-name.pdf", data, "application/pdf")})
     assert response.status_code == 200
-    assert response.json() == {"page_count": 39, "blank_pages": []}
-
-
-def test_a_partly_scanned_pdf_passes_and_lists_the_blank_page() -> None:
-    response = client.post("/documents", files={"file": ("a.pdf", pdf("13-partly-scanned.pdf"), "application/pdf")})
-    assert response.json() == {"page_count": 2, "blank_pages": [2]}
+    assert response.json()["created"] is True and response.json()["chunks"] == 3 and response.json()["document"]["id"] == 7
+    assert seen == [(data, "any-name.pdf", EMBED_MODEL)]
 
 
 @pytest.mark.parametrize("name, code", [
@@ -133,7 +152,8 @@ def test_the_wait_for_a_free_child_is_a_limiter_of_two_not_a_thread_of_the_share
     assert PDF_READS.total_tokens == MAX_CHILDREN == 2
 
 
-def test_more_uploads_than_places_all_get_their_answer() -> None:
+def test_more_uploads_than_places_all_get_their_answer(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setattr("app.ask_notes.documents_router.ingest_document", lambda data, name, embed_model: uploaded())
     data = pdf("01-knee-consultation.pdf")
     with TestClient(app) as one_server:  # one event loop for all five, like the real server (the limiter belongs to it)
         with ThreadPoolExecutor(max_workers=5) as pool:

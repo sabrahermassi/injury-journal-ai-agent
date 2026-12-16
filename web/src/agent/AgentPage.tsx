@@ -1,12 +1,14 @@
 import { useEffect, useRef, useState, type FormEvent } from "react";
 import { fetchNote, type Note } from "../ask-notes/api";
+import { documentFileUrl } from "../documents/api";
 import {
   decideWrite,
   InvalidQuestionError,
   MAX_QUESTION_LENGTH,
   streamTrace,
   type CheckEvent,
-  type Citation,
+  type NoteCitation,
+  isDocumentCitation,
   type ConfirmCard,
   type ConfirmResult,
   type DoneEvent,
@@ -80,7 +82,7 @@ function announcement(turn: Turn | undefined): string {
   return turn.draft ? "Writing the answer, not checked yet." : "Working on your question.";
 }
 
-type Opened = { turn: number; note: Note; citation: Citation };
+type Opened = { turn: number; note: Note; citation: NoteCitation };
 
 // Stops where asking again can help: the run gave no usable answer.
 const RETRYABLE: DoneEvent["stop_reason"][] = ["max_steps", "time_budget", "empty_reply", "failed_check"];
@@ -99,7 +101,7 @@ export default function AgentPage() {
 
   useEffect(() => () => controller.current?.abort(), []);
 
-  async function openCitation(turn: number, citation: Citation) {
+  async function openCitation(turn: number, citation: NoteCitation) {
     const thisLookup = ++lookup.current;
     setOpening(turn);
     try {
@@ -257,9 +259,19 @@ export default function AgentPage() {
                 <ol className="sources" aria-label="Quotes from your notes">
                   {turn.done.citations.map((citation, citationIndex) => (
                     <li key={citationIndex}>
-                      <button type="button" className="cite" onClick={() => void openCitation(index, citation)}>
-                        “{citation.quote}”
-                      </button>
+                      {isDocumentCitation(citation) ? (
+                        // A PDF opens in the browser's own viewer, at the cited page.
+                        <a className="cite" href={documentFileUrl(citation.document_id, citation.page)} target="_blank" rel="noopener noreferrer">
+                          “{citation.quote}”
+                          <span className="cite-source">
+                            {[citation.title, `page ${citation.page}`, citation.section_title].filter(Boolean).join(" · ")}
+                          </span>
+                        </a>
+                      ) : (
+                        <button type="button" className="cite" onClick={() => void openCitation(index, citation)}>
+                          “{citation.quote}”
+                        </button>
+                      )}
                     </li>
                   ))}
                 </ol>

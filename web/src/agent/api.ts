@@ -46,7 +46,22 @@ export type ConfirmCard = { title: string; text: string; action: string };
 type Pending = { key: string; tool: string; arguments: Record<string, unknown>; card: ConfirmCard };
 
 // A quote askNotes checked word for word: start and end say where it is in the note's text.
-export type Citation = { note_id: number; chunk_id: number; start: number; end: number; quote: string };
+// A checked quote. From a note: where it is in the note, so the page can highlight it. From a PDF: the document and the page.
+export type NoteCitation = { note_id: number; chunk_id: number; start: number; end: number; quote: string };
+export type DocumentCitation = {
+  document_id: number;
+  chunk_id: number;
+  page: number;
+  section_title: string | null;
+  title: string;
+  doc_date: string | null;
+  quote: string;
+};
+export type Citation = NoteCitation | DocumentCitation;
+
+export function isDocumentCitation(citation: Citation): citation is DocumentCitation {
+  return "document_id" in citation;
+}
 
 type StopReason =
   | "answered"

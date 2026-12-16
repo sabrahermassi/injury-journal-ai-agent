@@ -1,0 +1,75 @@
+import { DOCUMENT_UPLOAD_TIMEOUT_MS } from "../config.js";
+import {
+  Document,
+  DocumentList,
+  PythonRefusal,
+  UploadResult,
+  type DocumentFieldsRequest,
+  type RefusalCode,
+} from "./schemas.js";
+
+const PYTHON_URL = process.env.PYTHON_URL ?? "http://localhost:8000";
+
+// Python refused the upload with one of the known codes. The route passes it on; any other failure is a 502.
+export class UploadRefused extends Error {
+  constructor(
+    readonly code: RefusalCode,
+    readonly refusal: string,
+  ) {
+    super(`Python refused the upload: ${code}`);
+  }
+}
+
+type DocumentFile = { bytes: Uint8Array } | { missing: "document" | "file" };
+
+// Project 4.2: the calls to the Python service for documents. An interface, so tests can pass a fake.
+export interface DocumentsClient {
+  upload(name: string, bytes: Uint8Array): Promise<UploadResult>; // throws UploadRefused
+  list(): Promise<Document[]>;
+  fixFields(id: number, fields: DocumentFieldsRequest): Promise<Document | null>; // null: not this user's document
+  file(id: number): Promise<DocumentFile>;
+}
+
+async function failed(response: Response, path: string): Promise<never> {
+  throw new Error(`Python service answered ${response.status} on ${path}`);
+}
+
+export const documentsClient: DocumentsClient = {
+  async upload(name, bytes) {
+    const form = new FormData();
+    form.append("file", new Blob([bytes as BlobPart], { type: "application/pdf" }), name);
+    const response = await fetch(`${PYTHON_URL}/documents`, {
+      method: "POST",
+      body: form,
+      signal: AbortSignal.timeout(DOCUMENT_UPLOAD_TIMEOUT_MS), // reading 50 pages takes much longer than any other call
+    });
+    if (response.ok) return UploadResult.parse(await response.json());
+    const refusal = PythonRefusal.safeParse(await response.json().catch(() => null));
+    if (refusal.success) throw new UploadRefused(refusal.data.detail.code, refusal.data.detail.message);
+    return failed(response, "/documents");
+  },
+  async list() {
+    const response = await fetch(`${PYTHON_URL}/documents`);
+    if (!response.ok) return failed(response, "/documents");
+    return DocumentList.parse(await response.json()).documents; // check Python's answer too
+  },
+  async fixFields(id, fields) {
+    const response = await fetch(`${PYTHON_URL}/documents/${id}/fields`, {
+      method: "PUT",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(fields),
+    });
+    if (response.status === 404) return null;
+    if (!response.ok) return failed(response, `/documents/${id}/fields`);
+    return Document.parse(await response.json());
+  },
+  async file(id) {
+    const response = await fetch(`${PYTHON_URL}/documents/${id}/file`);
+    if (response.status === 404) {
+      const body = (await response.json().catch(() => null)) as { detail?: unknown } | null;
+      return { missing: typeof body?.detail === "string" && body.detail.startsWith("The file is missing") ? "file" : "document" };
+    }
+    if (!response.ok) return failed(response, `/documents/${id}/file`);
+    return { bytes: new Uint8Array(await response.arrayBuffer()) };
+  },
+};

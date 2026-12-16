@@ -13,6 +13,7 @@ from app.ask_notes.answer import (
     build_messages,
     find_bad_quotes,
     mixed_in_words,
+    place_quotes,
 )
 from app.ask_notes.retrieve import RetrievedChunk
 from app.ask_notes.stream_answer import AnswerStream
@@ -167,6 +168,47 @@ def test_a_mixed_answer_twice_is_refused(model: Prompts, monkeypatch: pytest.Mon
     fake_replies(monkeypatch, model, mixed, mixed)
     result = ask("How is my knee?", "nomic-embed-text")
     assert result.refused and result.answer == REFUSAL
+
+
+# --- a title where the passage number belongs (seen with the real model on PDF passages) ---
+
+
+def test_a_title_in_place_of_the_passage_number_is_read_as_no_passage() -> None:
+    for written in ("01-knee-consultation.pdf", "3. Diagnosis", "", None, 2.5, True, [1]):
+        assert Quote.model_validate({"chunkId": written, "text": "some words"}).chunk_id == 0
+    assert Quote.model_validate({"chunkId": " 2 ", "text": "some words"}).chunk_id == 2
+    assert Quote.model_validate({"chunkId": 3, "text": "some words"}).chunk_id == 3
+
+
+def test_a_quote_with_no_passage_goes_to_the_one_passage_that_holds_its_words() -> None:
+    placed = place_quotes([quote(0, "pain while walking is about a 4"), quote(9, "no X-ray was needed")], CHUNKS)
+    assert [q.chunk_id for q in placed] == [2, 1]
+
+
+def test_a_quote_in_two_passages_or_none_stays_unplaced_and_is_then_rejected() -> None:
+    twin = [chunk(1, "Today the same words are here."), chunk(2, "Later: the same words are here today.")]
+    placed = place_quotes([quote(0, "the same words are here"), quote(0, "words that are nowhere")], twin)
+    assert [q.chunk_id for q in placed] == [0, 0]
+    assert find_bad_quotes(placed, twin) == placed
+
+
+def test_a_number_that_points_to_the_wrong_passage_is_not_moved() -> None:
+    placed = place_quotes([quote(2, "no X-ray was needed")], CHUNKS)  # a real number: the model said passage 2
+    assert placed[0].chunk_id == 2 and find_bad_quotes(placed, CHUNKS) == placed
+
+
+def test_a_title_as_the_number_is_accepted_when_the_words_are_in_one_passage(model: Prompts, monkeypatch: pytest.MonkeyPatch) -> None:
+    titled = json.dumps({"answer": "No, she said no X-ray was needed.", "quotes": [{"chunkId": "note-7.pdf", "text": "She said no X-ray was needed"}]})
+    fake_replies(monkeypatch, model, titled)
+    result = ask("Did I need an X-ray?", "nomic-embed-text")
+    assert not result.refused and len(model) == 1
+    assert [(c.chunk_id, c.quote) for c in result.citations] == [(7, "She said no X-ray was needed")]
+
+
+def test_a_title_as_the_number_with_invented_words_is_still_refused(model: Prompts, monkeypatch: pytest.MonkeyPatch) -> None:
+    titled = json.dumps({"answer": "She ordered an MRI.", "quotes": [{"chunkId": "note-7.pdf", "text": "She ordered an MRI for the ankle"}]})
+    fake_replies(monkeypatch, model, titled, titled)
+    assert ask("Did I need an X-ray?", "nomic-embed-text").refused
 
 
 # --- the whole flow ---

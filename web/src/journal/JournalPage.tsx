@@ -2,12 +2,15 @@ import { useEffect, useRef, useState, type FormEvent } from "react";
 import Failed from "./Failed";
 import NoteList from "./NoteList";
 import Timeline from "./Timeline";
+import { fetchDocuments, type SavedDocument } from "../documents/api";
 import { fetchBodyParts, fetchNotes, type JournalFilters, type JournalNote } from "./api";
 import "./JournalPage.css";
 
 // Project 4.1: how you've been feeling (the chart), then search your notes in Postgres, with exact filters (no language model guesses them).
 // No results show until you search. No text: newest first. Text: the notes that match it, best first
 // (the agent's search: BM25 + vector, then MiniLM). No text and no filter: a message, no request.
+// Project 4.2: documents (PDFs) show in the same list, by date, when no text is typed and no minimum severity is set: they are
+// filtered by body part and dates on the fields saved with them. Text is found in documents through Ask, not here.
 // Writing a note lives on the New entry page.
 // The page stays mounted while hidden. `visit` goes up each time it is shown (0 = not shown yet):
 // the chart and the dropdown reload, so a note added meanwhile shows up, and the old chart stays on
@@ -21,6 +24,10 @@ export default function JournalPage({ visit }: { visit: number }) {
   const [dateTo, setDateTo] = useState("");
 
   const [notes, setNotes] = useState<JournalNote[] | null>(null); // null = nothing searched yet
+  const [documents, setDocuments] = useState<SavedDocument[]>([]); // every saved document, loaded when the page is shown
+  const [shownDocuments, setShownDocuments] = useState<SavedDocument[]>([]); // the ones that pass the search last submitted
+  const [documentsError, setDocumentsError] = useState("");
+  const [typedSearch, setTypedSearch] = useState(false); // the search shown had text: documents are not searched by text here
   const [loading, setLoading] = useState(false);
   const [searches, setSearches] = useState(0); // each result list starts again at its first rows
   // Two separate errors: a failed dropdown load must not hide or replace the notes.
@@ -29,6 +36,8 @@ export default function JournalPage({ visit }: { visit: number }) {
   const [needsInput, setNeedsInput] = useState(false); // Search pressed with no text and no filter
   const latest = useRef(0); // number of the latest request: an older answer arriving late is ignored
   const latestBodyParts = useRef(0); // the same for the body part list
+  const latestDocuments = useRef(0); // the same for the documents: only the newest visit may change them
+  const documentParts = useRef<string[]>([]); // body parts of the documents: also in the dropdown
   const loadedBodyParts = useRef(false); // a list loaded once stays shown if a later refresh fails
   // The search last submitted: "Try again" repeats it.
   const lastSearch = useRef<{ text: string; filters: JournalFilters }>({ text: "", filters: {} });
@@ -58,7 +67,7 @@ export default function JournalPage({ visit }: { visit: number }) {
         setBodyParts(parts);
         loadedBodyParts.current = true;
         // a body part that no note has any more can't stay chosen: the dropdown couldn't show it
-        setBodyPart((chosen) => (parts.includes(chosen) ? chosen : ""));
+        setBodyPart((chosen) => (parts.includes(chosen) || documentParts.current.includes(chosen) ? chosen : ""));
         setBodyPartsError("");
       })
       .catch(() => {
@@ -72,10 +81,30 @@ export default function JournalPage({ visit }: { visit: number }) {
       });
   }
 
-  // Each time the page is shown: reload the chart and the dropdown. The notes wait for a search.
+  function loadDocuments() {
+    const thisRequest = ++latestDocuments.current;
+    fetchDocuments()
+      .then((found) => {
+        if (thisRequest !== latestDocuments.current) return;
+        setDocuments(found);
+        documentParts.current = found.flatMap((document) => (document.body_part ? [document.body_part] : []));
+        setDocumentsError("");
+      })
+      .catch(() => {
+        if (thisRequest === latestDocuments.current) setDocumentsError("Could not load your documents, so the list shows notes only.");
+      });
+  }
+
+  // Each time the page is shown: reload the chart, the dropdown and the documents. The notes wait for a search.
   useEffect(() => {
-    if (visit > 0) loadBodyParts();
+    if (visit > 0) {
+      loadBodyParts();
+      loadDocuments();
+    }
   }, [visit]);
+
+  // The dropdown lists the body parts of the notes and of the documents.
+  const allBodyParts = [...new Set([...bodyParts, ...documents.flatMap((document) => (document.body_part ? [document.body_part] : []))])].sort();
 
   // Show the notes for what is typed and the filters that are set (only those are sent).
   function showNotes() {
@@ -89,6 +118,20 @@ export default function JournalPage({ visit }: { visit: number }) {
     setNeedsInput(!text && Object.keys(filters).length === 0);
     if (!text && Object.keys(filters).length === 0) return;
     lastSearch.current = { text, filters };
+    // Documents pass the body part and the dates; one with no date never passes a date filter. Typed text and a minimum
+    // severity leave them out (a PDF has no severity, and its text is searched through Ask).
+    const withDocuments = !text && !filters.min_severity;
+    setTypedSearch(Boolean(text));
+    setShownDocuments(
+      withDocuments
+        ? documents.filter(
+            (document) =>
+              (!filters.body_part || document.body_part === filters.body_part) &&
+              (!filters.date_from || (document.doc_date !== null && document.doc_date >= filters.date_from)) &&
+              (!filters.date_to || (document.doc_date !== null && document.doc_date <= filters.date_to)),
+          )
+        : [],
+    );
     repeatSearch();
   }
 
@@ -134,7 +177,7 @@ export default function JournalPage({ visit }: { visit: number }) {
             Body part
             <select value={bodyPart} onChange={(event) => setBodyPart(event.target.value)}>
               <option value="">Any</option>
-              {bodyParts.map((part) => (
+              {allBodyParts.map((part) => (
                 <option key={part} value={part}>
                   {part}
                 </option>
@@ -168,17 +211,24 @@ export default function JournalPage({ visit }: { visit: number }) {
       {bodyPartsError && <Failed message={bodyPartsError} onRetry={loadBodyParts} />}
       {needsInput && <p className="empty">Type something to search for, or pick a filter.</p>}
       {notesError && <Failed message={notesError} onRetry={repeatSearch} />}
+      {documentsError && <Failed message={documentsError} onRetry={loadDocuments} />}
 
       {loading && notes === null && <p className="loading">Searching your notes…</p>}
-      {notes !== null && notes.length === 0 && !notesError && <p className="empty">No notes match this search.</p>}
-      {notes !== null && notes.length > 0 && (
+      {notes !== null && notes.length === 0 && shownDocuments.length === 0 && !notesError && (
+        <p className="empty">No notes or documents match this search.</p>
+      )}
+      {notes !== null && (notes.length > 0 || shownDocuments.length > 0) && (
         <>
           <p className="result-count">
             {notes.length} {notes.length === 1 ? "note" : "notes"}
             {notes.length === 50 ? " (the first 50)" : ""}
+            {shownDocuments.length > 0 && `, ${shownDocuments.length} ${shownDocuments.length === 1 ? "document" : "documents"}`}
           </p>
-          <NoteList key={searches} notes={notes} step={10} />
+          <NoteList key={searches} notes={notes} documents={shownDocuments} step={10} />
         </>
+      )}
+      {notes !== null && typedSearch && documents.length > 0 && (
+        <p className="empty">Documents aren't searched by text here. Ask about them on the "Ask your journal" page.</p>
       )}
     </main>
   );

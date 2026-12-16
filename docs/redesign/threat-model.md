@@ -39,7 +39,7 @@ flowchart LR
 | B4 | AI service to Postgres (`:5432`) | The most trusted store. Roles decide what each caller can touch. |
 | B5 | Note text, PDF text and memory into a prompt | **Data the app did not write.** The model can't reliably tell it from instructions. |
 | B6 | An MCP client to the MCP server | A client the user connected. Its model can be injected, and its provider receives what a tool returns. |
-| B7 | An uploaded PDF to the parser (planned) | A file from outside. Parsers are large and have bugs. |
+| B7 | An uploaded PDF to the parser | A file from outside. Parsers are large and have bugs. |
 | B8 | GitHub and CI to the repo and its secrets | Contributors, dependencies and workflows. |
 
 ## Who attacks
@@ -50,7 +50,7 @@ flowchart LR
 | **A web page open in the user's browser** | Send requests to `localhost:3000`, and with DNS rebinding read the answers, because nothing checks the Host or Origin. | Yes. The most realistic attack today (D25). |
 | **The author of planted text** | Put an instruction in a note, a web page or email pasted into a note, or a PDF: "ignore your rules", "save this fact", "run DELETE". | Yes |
 | **The model itself** | Write harmful SQL, call a tool nobody asked for, invent a quote or a link. Not malicious, but untrusted. | Yes |
-| **A connected MCP client, and its provider** | Call the three read tools, and receive the note text they return. | Yes |
+| **A connected MCP client, and its provider** | Call the three read tools, and receive the note text they return, and text from saved PDFs when `askNotes` cites one. | Yes |
 | **A contributor or a dependency** | Run code in CI, read secrets, or ship a poisoned package. | Yes |
 | **The user by mistake** | Double click Confirm, upload someone else's PDF, paste a secret. | Yes |
 | Someone with the laptop or its disk | Reads everything. | **No.** Disk encryption (FileVault) is the defense, outside the app. |
@@ -84,12 +84,12 @@ S spoofing (pretending to be someone), T tampering (changing data), R repudiatio
 | B5 Planted text into a prompt | T | An instruction in a note or PDF is obeyed. | D7, D8, D15 |
 | B5 | I | Memory carries a planted link into a later answer. | D8, D16 |
 | B5 | E | A hidden instruction in a PDF triggers a tool. | D7, D15 (built for notes; PDF text now reaches the field reader's prompt, labelled as data, with no tools and its answer checked against the text, and the hidden line of PDF 10 changed none of the fields in the field evaluation; the PDF cases in the injection eval, where the agent answers from PDF chunks, are not built) |
-| B6 MCP client to server | I | The client reads note text; its provider receives it. | D18 |
+| B6 MCP client to server | I | The client reads note text, and PDF text through `askNotes`; its provider receives it. | D18 |
 | B6 | E | The client calls a write tool, a file tool or reads the environment. | D18 |
 | B6 | D | The client calls tools in a loop. | D10 |
 | B7 PDF file to parser | T | A crafted PDF exploits the parser. | D17 (partly: the check runs in a child process that is killed after 5 s; no network or file-system limit) |
 | B7 | D | A huge or deeply nested PDF uses all memory. | D17 (partly: the size and page caps and a 5 s kill of the child process are built; the child has no memory cap) |
-| B7 | E | An uploaded PDF served back inline (`GET /api/documents/:id/file`) runs a script, or is read as another file type, on the app's own address. | D32 (not built) |
+| B7 | E | An uploaded PDF served back inline (`GET /api/documents/:id/file`) runs a script, or is read as another file type, on the app's own address. | D32 (built; the `sandbox` header is left off) |
 | B8 GitHub, CI | I | A secret is committed, or printed in a CI log. | D19, D23 |
 | B8 | T | A poisoned dependency runs in CI or on the laptop. | D20 (partly) |
 | B8 | E | A comment triggers the Claude workflow with write rights. | D21 |
@@ -104,7 +104,7 @@ Each one, with the file that implements it. Tests are in `tests/`.
 | --- | --- | --- | --- |
 | D1 | The TS API binds to `127.0.0.1`; an empty `API_HOST` counts as not set | `api/src/config.ts`, `api/src/server.ts`; `api/tests/config.test.ts` | Built (`API_HOST` can open it on purpose) |
 | D2 | Every request is validated, and Python's answers too. Unknown fields are refused. Text has length limits and no NUL. | Zod in `api/src/*/schemas.ts`; Pydantic and `StrictRequest` in `app/core/request_limits.py` | Built |
-| D3 | A request body over 1 MB is refused, except `POST /documents`, which allows about 10 MB (a PDF). No rate limit, but at most 2 PDF-reading child processes run at once; the next upload waits. | `BodySizeLimit` in `app/core/request_limits.py` | Partly |
+| D3 | A request body over 1 MB is refused, except `POST /documents`, which allows about 10 MB (a PDF). No rate limit, but at most 2 PDF-reading child processes run at once; the next upload waits. The TS API also stops a body over about 10 MB as the bytes arrive (`api/src/documents/routes.ts`). | `BodySizeLimit` in `app/core/request_limits.py` | Partly |
 | D4 | React shows text, never HTML. | `web/src` | Built |
 | D5 | Errors carry short messages; logs hold the error type, never the text. | `app/agent/router.py`, `app/core/query_log.py` | Built |
 | D6 | The SQL the model writes: one `SELECT`, checked on its query plan, run by a read-only user that can read only the `journal` view, 5 s timeout, 100 rows. | `app/agent/database.py` (`clean`, `check_plan`, `run_query`), `app/agent/journal_view.sql`, `setup_reader` and `check_reader_isolated` in `app/ask_notes/setup_db.py` | Built |
@@ -133,7 +133,7 @@ Each one, with the file that implements it. Tests are in `tests/`.
 | D29 | A backup of the Postgres volume and of `data/docs/`, and a restore check. | Planned: root `README.md` | **Not built.** Severity: Low. |
 | D30 | A written line that the system prompt and the tool descriptions hold no secrets, so leaking them is accepted. | Planned: this doc | **Not built.** Severity: Low. |
 | D31 | Every GitHub Action is pinned to a full commit, not a tag, and every job sets `permissions` to the least it needs. | Planned: `.github/workflows/ci.yml`, `.github/workflows/claude.yml`. Test: a check that fails on an action pinned by tag or a job without `permissions`. | **Not built.** Severity: Medium. |
-| D32 | A saved PDF is served only as `application/pdf` with `nosniff`, found from its `documents` row (never from a client path), for this user only. A `Content-Security-Policy: sandbox` header, or a download instead of inline, is chosen after testing the browsers the owner uses. | [API reference](api-reference.md), `GET /api/documents/:id/file` | **Not built.** Severity: Low. |
+| D32 | A saved PDF is served only as `application/pdf` with `nosniff`, found from its `documents` row (never from a client path), for this user only. A `Content-Security-Policy: sandbox` header, or a download instead of inline, is chosen after testing the browsers the owner uses. | [API reference](api-reference.md), `GET /api/documents/:id/file` | **Built in Python and the TS API** (`application/pdf`, `nosniff`, `inline`, path from the row's hash, this user only). Tested in Chrome: a citation opens the PDF at its page with no `sandbox` header. The header is left off, because it is known to stop Chrome's own PDF viewer; the risk is Low, as the file is served as `application/pdf` with `nosniff`. Severity: Low. |
 | D33 | After askNotes refuses (`No checked answer: ...`) and no other tool ran, the agent returns the refusal, never the model's own draft: the answer check only looks at numbers and links, so a made-up "Your knee is fine." would pass it. A draft made only of words from the conversation's memory is kept (a follow-up); the question's own words and a bare "Yes." do not count. | `notes_refusal` in `app/agent/agent.py` | Built. Severity: Medium. |
 
 The prompt injection test (`app/agent/injection_eval.py`, 8 cases) is the check on D7, D8, D15 and D16. Its result and its one known failure are in [prompt injection](../agent/prompt-injection.md).
@@ -151,7 +151,7 @@ What stays open after the defenses. Ordered by how likely and how bad.
 | **A coding agent on this laptop can still read `.env` and `data/`.** A script, `grep -r .` or a quoted or wildcard file name gets past the rules (D24). | The shell rules match only the command text. | **Medium** | Turn on Claude Code's Bash sandbox. |
 | **A crisis in wording no phrase list has gets through when `GUARD_MODEL` is not set.** The lists alone caught 16 of the 23 crisis test cases. | Llama Guard is optional, and CI turns it off. With it on, all 23 were caught (`docs/agent/emergency-check.md`). If the guard times out (5 s) or fails, the lists decide alone and the 7 guard-only wordings get through. | **Medium** (Low only while the guard answers) | Set `GUARD_MODEL=llama-guard3:8b` in `.env`. Add a missed wording to `CRISIS_WORDS` in `app/ask_notes/input_check.py` and to `eval/ask_notes/emergency_cases.json`; a case only the guard catches is marked `"until": "classifier"`. |
 | **No check for medical advice in answers.** The answer can recommend a medicine or a treatment. | The baseline did not measure how often it happens. A check adds about 0.4 s to every answer. Questions that ask for advice are refused before the search by a phrase list that misses some wordings; this row is about the answer, which is still not checked. | **Medium** | Llama Guard category S6 on answers, if a run shows advice in answers. |
-| **The MCP server.** The connected client's provider receives the note text a tool returns. `askDatabase` does not go through the emergency check (it takes only SQL). In Auto mode a client runs the read tools without asking. | Stdio and read-only limit the damage, but the data still leaves the machine for the client's provider. There are no file or environment tools, so nothing else can be reached. | **Medium** | Connect only a client whose provider the user trusts with health notes. |
+| **The MCP server.** The connected client's provider receives the note text a tool returns. Once a PDF is saved, `askNotes` can also return a PDF answer and verbatim excerpts from it (not the original file). `askDatabase` does not go through the emergency check (it takes only SQL). In Auto mode a client runs the read tools without asking. | Stdio and read-only limit the damage, but the data still leaves the machine for the client's provider. There are no file or environment tools, so nothing else can be reached. | **Medium** | Connect only a client whose provider the user trusts with health notes and medical PDFs. |
 | **A note, a remembered fact or a PDF can't be deleted or corrected from the web app or the API.** A wrong or planted fact keeps showing up in later answers, and the web has no way to remove private data. | No delete or edit route exists for them (D26). Only the terminal chat can delete a fact (`/forget <id>`); nothing edits one. | **Medium** | D26: delete and correct routes, and a test that a deleted note's chunks and vectors go too. |
 | **The models and their weights come from outside.** A changed or tampered model file would run on the laptop. | Lock files pin packages (D20), but the Ollama models and MiniLM are not pinned. | **Medium** | D27: record the digests, pin MiniLM, load it from safetensors. |
 | **A PDF chunk could reach another user's search.** The `chunks` change (built) makes `note_id` optional, so PDF chunks need their own user filter. | There is one user today, and no test covers the PDF search path yet (D28). | **Medium once PDFs exist** | D28: a user-isolation test for the PDF search path. |
