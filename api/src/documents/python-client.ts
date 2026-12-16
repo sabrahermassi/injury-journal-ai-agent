@@ -20,7 +20,7 @@ export class UploadRefused extends Error {
   }
 }
 
-export type DocumentFile = { bytes: Uint8Array } | { missing: "document" | "file" };
+type DocumentFile = { bytes: Uint8Array } | { missing: "document" | "file" };
 
 // Project 4.2: the calls to the Python service for documents. An interface, so tests can pass a fake.
 export interface DocumentsClient {
