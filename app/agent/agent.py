@@ -64,10 +64,10 @@ from urllib.parse import urlsplit
 from ollama import Message
 from pydantic import ValidationError
 
-from app.ask_notes.answer import Citation
+from app.ask_notes.answer import Citation, content_stems
 from app.ask_notes.input_check import CRISIS, MEDICAL, OUT_OF_SCOPE, Level, emergency_level, list_level, undoes_warning
 from app.agent.memory import FACTS_HEADER
-from app.agent.tools import ToolRegistry, UnknownToolError, collecting_citations, default_registry, keep_citations
+from app.agent.tools import NOT_ANSWERED, ToolRegistry, UnknownToolError, collecting_citations, default_registry, keep_citations
 from app.core import llm, query_log
 
 logger = logging.getLogger(__name__)
@@ -494,6 +494,26 @@ def still_waiting(paused: PausedRun | None, reply: str, now: Callable[[], float]
     return paused
 
 
+def notes_refusal(steps: list[ToolStep], draft: str, remembered: str) -> str | None:
+    """The refusal text when askNotes refused and no other tool gave anything: then the model's own draft is not an answer.
+
+    askNotes' own refusal ("I could not find that in your notes.", or the quote check failing) is the checked result. A draft
+    written after it is the model's guess, and check_answer only looks at numbers and grounding, so "Your knee is fine." would
+    pass. Any other tool that ran (a search, a query, a calculation, or an askNotes that answered) is something the draft can
+    stand on, so then the usual checks decide, as before. Two more cases keep the old path: the off-topic refusal (the
+    NOT_OFF_TOPIC repair may still push the model to search for a question about the user), and a draft whose every content
+    word is already in the conversation's memory ("When was that?", answered from the last turn). The question's own words
+    do not count: "Is my knee fine?" answered "Yes, your knee is fine." repeats the question, it knows nothing. A draft with
+    no content words ("Yes.", "No.") is never grounded."""
+    refused = [s for s in steps if s.tool == "askNotes" and s.status == "ran" and s.result.startswith(NOT_ANSWERED)
+               and s.result.removeprefix(NOT_ANSWERED) != OUT_OF_SCOPE]
+    others = [s for s in steps if s.status == "ran" and s not in refused]
+    words = content_stems(draft)
+    if not refused or others or (words and words <= content_stems(remembered)):
+        return None
+    return refused[-1].result.removeprefix(NOT_ANSWERED)
+
+
 @dataclass
 class AgentResult:
     answer: str
@@ -897,6 +917,12 @@ def run_agent(
             continue
         if not calls:  # no tool asked: the model is done, if its answer passes the checks
             draft = reply.content or ""
+            refusal = notes_refusal(result.steps, draft, remembered)
+            if refusal is not None:  # askNotes refused and nothing else answered: the refusal is the answer, never the draft
+                clear_draft()
+                result.answer = refusal
+                result.stop_reason = "answered"
+                return result
             # not our own REPAIR or nudge messages: a number we quote back must not count as grounded
             problems = check_answer(draft, "\n".join([said, remembered, ran_so_far(), filters_chosen()]),
                                     user_text=said)

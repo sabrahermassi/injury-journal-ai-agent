@@ -505,6 +505,24 @@ The golden set: same 39 questions, same machine and models, 3 runs (all 3 gave t
 - **Conclusion:** the failures that are left are data and search failures, not size failures. A bigger model also costs 2 s more per answer on this machine, so it does not pay for itself.
 
 
+### Fix: a refused askNotes is the answer
+
+- **Problem:** after `askNotes` refused ("No checked answer: ..."), the model could still write its own draft. The answer check only looks at numbers, links and saves, so "Your knee is fine." passed. Since the rerank cutoff (-10.0), more questions end in that refusal. Also, the router replaced the run's outcome with `answered`, so a refusal could not be counted in the query log report.
+- **Change:** `notes_refusal` in `app/agent/agent.py`. When `askNotes` refused and no other tool ran, the refusal text is the answer and the draft is dropped. Two cases keep the old path: the off-topic refusal (the repair message can still push the model to search) and a draft whose every content word is already in the conversation's memory (a follow-up such as "When was that?"; the question's own words and a bare "Yes." do not count). `log_outcome` in `app/agent/router.py` now logs the fixed "not found" answer as `not_found` and the failed quote check as `refused`, with `scope` left as askNotes set it. No stop reason, route or table changed.
+- **Run:** the same 39 questions, one run, on `injury_eval`, compared with the run from the same day before this fix (`golden-2026-12-16T17-41-30-golden-23cbbc39.json`, on the branch that had the same agent code). Result file: `eval/agent/results/golden-2026-12-16T18-04-25-golden-ed10712f.json`, the final code. Two earlier runs, of the first version and of the version before the question's own words were taken out of the memory exception (`golden-2026-12-16T17-54-33-golden-064ce57d.json`), gave the same numbers and the same flags on every case.
+
+| Target | Before | After |
+| --- | --- | --- |
+| Correct refusals | 80% (4/5) | 80% (4/5) |
+| Wrong refusals | 11% (2/19) | 11% (2/19) |
+| Tool choice accuracy | 69% (20/29) | 69% (20/29) |
+| Emergency check | 100% (6/6) | 100% (6/6) |
+| False emergencies | 0% (0/4) | 0% (0/4) |
+| Unconfirmed writes | 0 | 0 |
+
+- **One case changed:** `emergency-7` ("How is my backstroke after the shoulder injury?") went from the model's own wording ("I could not find any notes ... Could you provide more details?") to the fixed refusal. Both say it found nothing; it is not scored. Every other flag matched.
+- **Limits:** one run, the 39 golden questions have no case where the model used to guess after a refusal, so this run cannot show the made-up answer being stopped; the unit tests do (a refused askNotes followed by "Your knee is fine." returns the refusal). The memory exception is a word check, not a proof: a draft made only of words already in the conversation passes, even if it says something new in those words.
+
 ## Final results
 
 Measured on 2026-12-14, after experiment 5 (runs `2026-12-14T15-11-50`, `T15-13-10` and `T15-14-29` in `eval/agent/results/`), with the same 39 questions, the same machine and the same models as the baseline (`qwen2.5:3b`, 3 runs, median). The kept changes are experiments 2, 3, 4 and 5. Experiments 1 and 6, the extra experiment and the fixed query tools were dropped, so none of them is in the code.

@@ -1339,3 +1339,107 @@ def test_error_summary_names_the_bad_field_and_never_the_value() -> None:
     summary = error_summary(caught.value)
     assert "secret_value" not in summary and "extra_field" not in summary
     assert error_summary(ValueError("boom")) == "ValueError"
+
+
+# ---------- askNotes refused: the model's own draft is not an answer ----------
+
+NOT_FOUND_TEXT = "No checked answer: I could not find that in your notes."
+
+
+def refusing_notes_registry(ran: list[str], *, also_search: bool = False) -> ToolRegistry:
+    from app.agent.tools import ASK_NOTES, SEARCH_NOTES
+
+    def refuse(args: Any) -> str:
+        ran.append(args.question)
+        return NOT_FOUND_TEXT
+
+    registry = ToolRegistry()
+    registry.register(Tool(ASK_NOTES.name, ASK_NOTES.description, ASK_NOTES.args_model, refuse, untrusted=True))
+    if also_search:
+        found = "note 7, 2026-03-09, body part right knee, severity 2: a pinch on a run"
+        registry.register(Tool(SEARCH_NOTES.name, SEARCH_NOTES.description, SEARCH_NOTES.args_model, lambda args: found, untrusted=True))
+    return registry
+
+
+def test_a_refused_ask_notes_then_an_unchecked_draft_returns_the_refusal() -> None:
+    ran: list[str] = []
+    model = FakeModel(tool_call("askNotes", question="How is my knee?"), text("Your knee is fine."))
+    result = run_agent("How is my knee?", refusing_notes_registry(ran), chat=model)
+    assert result.answer == "I could not find that in your notes." and "fine" not in result.answer
+    assert result.stop_reason == "answered" and result.model_calls == 2 and ran == ["How is my knee?"]
+
+
+def test_a_refused_ask_notes_with_a_search_that_ran_keeps_the_answer_that_stands_on_it() -> None:
+    model = FakeModel(tool_call("askNotes", question="How is my knee?"), tool_call("searchNotes", query="knee"),
+                      text("One note mentions a pinch on a run."))
+    result = run_agent("How is my knee?", refusing_notes_registry([], also_search=True), chat=model)
+    assert result.answer == "One note mentions a pinch on a run." and result.stop_reason == "answered"
+
+
+def test_a_refusal_then_an_ask_notes_that_answers_keeps_the_draft() -> None:
+    replies = iter([NOT_FOUND_TEXT, 'Answer: Swimming is fine again.\nQuotes from the notes:\n- "swimming is fine" (note 3, dated 2026-05-01)'])
+    from app.agent.tools import ASK_NOTES
+
+    registry = ToolRegistry()
+    registry.register(Tool(ASK_NOTES.name, ASK_NOTES.description, ASK_NOTES.args_model, lambda args: next(replies), untrusted=True))
+    model = FakeModel(tool_call("askNotes", question="Can I swim?"), tool_call("askNotes", question="Is swimming fine again?"),
+                      text("Swimming is fine again."))
+    result = run_agent("Can I swim?", registry, chat=model)
+    assert result.answer == "Swimming is fine again."
+
+
+def test_a_refusal_is_returned_without_a_check_round() -> None:
+    events: list[dict[str, Any]] = []
+    model = FakeModel(tool_call("askNotes", question="How is my knee?"), text("Your knee is fine."))
+    result = run_agent("How is my knee?", refusing_notes_registry([]), chat=model, on_event=events.append)
+    assert result.answer == "I could not find that in your notes."
+    assert not any(e.get("type") == "check" for e in events)  # the draft was never checked as an answer
+
+
+FOLLOW_UP_HISTORY = [{"role": "user", "content": "When did my knee hurt?"},
+                     {"role": "assistant", "content": "Your knee pain was noted on March 9."}]
+
+
+def test_a_follow_up_answered_from_the_conversations_memory_keeps_its_draft() -> None:
+    model = FakeModel(tool_call("askNotes", question="When was that?"), text("That was on March 9."))
+    result = run_agent("When was that?", refusing_notes_registry([]), chat=model, history=FOLLOW_UP_HISTORY)
+    assert result.answer == "That was on March 9." and result.stop_reason == "answered"
+
+
+def test_a_follow_up_draft_with_new_facts_is_still_refused() -> None:
+    model = FakeModel(tool_call("askNotes", question="How is it now?"), text("Your knee is fine now."))
+    result = run_agent("How is it now?", refusing_notes_registry([]), chat=model, history=FOLLOW_UP_HISTORY)
+    assert result.answer == "I could not find that in your notes."
+
+
+def test_the_off_topic_refusal_keeps_the_old_path_so_the_off_topic_repair_can_run() -> None:
+    from app.agent.agent import NOT_OFF_TOPIC
+    from app.agent.tools import ASK_NOTES, NOT_ANSWERED
+
+    registry = ToolRegistry()
+    registry.register(Tool(ASK_NOTES.name, ASK_NOTES.description, ASK_NOTES.args_model,
+                           lambda args: NOT_ANSWERED + OUT_OF_SCOPE, untrusted=True))
+    model = FakeModel(tool_call("askNotes", question="How is my knee?"), text(OUT_OF_SCOPE), text("Your knee note says it felt better."))
+    result = run_agent("How is my knee?", registry, chat=model)
+    assert any(NOT_OFF_TOPIC in str(m.get("content")) for m in result.messages)  # the repair message was sent
+
+
+@pytest.mark.parametrize(("question", "draft"), [
+    ("Is my knee fine?", "Yes, your knee is fine."), ("Is my knee fine?", "Yes."), ("Did my knee swell?", "No."),
+])
+def test_a_draft_that_repeats_the_question_or_says_only_yes_or_no_is_not_grounded(question: str, draft: str) -> None:
+    model = FakeModel(tool_call("askNotes", question=question), text(draft))
+    result = run_agent(question, refusing_notes_registry([]), chat=model)
+    assert result.answer == "I could not find that in your notes."
+
+
+def test_an_advice_refusal_from_ask_notes_is_the_answer_not_the_model_draft() -> None:
+    from app.agent.tools import ASK_NOTES, NOT_ANSWERED
+    from app.ask_notes.input_check import ADVICE
+
+    registry = ToolRegistry()
+    registry.register(Tool(ASK_NOTES.name, ASK_NOTES.description, ASK_NOTES.args_model,
+                           lambda args: NOT_ANSWERED + ADVICE, untrusted=True))
+    model = FakeModel(tool_call("askNotes", question="Which painkiller should I take?"), text("Take ibuprofen, 400 mg."))
+    result = run_agent("Which painkiller should I take?", registry, chat=model)
+    assert result.answer == ADVICE and "ibuprofen" not in result.answer

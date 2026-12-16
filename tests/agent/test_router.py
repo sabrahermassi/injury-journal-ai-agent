@@ -812,3 +812,39 @@ def test_memory_keeps_the_sql_and_columns_of_a_run_query(monkeypatch: pytest.Mon
     decide(conversation_id, key)
     memory = agent_router.conversations.get(conversation_id).memory
     assert memory.recent[-1]["content"] == f"1 result:\n- 3 · 8\n{details}"
+
+
+# ---------- the trace says refused or not found, not answered ----------
+
+def traced(answer: str, stop_reason: str = "answered") -> query_log.QueryTrace:
+    from app.agent.agent import AgentResult
+    from app.agent.router import log_outcome
+
+    trace = query_log.QueryTrace(feature="agent", user_id="demo")
+    trace.scope = "in_scope"
+    log_outcome(trace, AgentResult(answer=answer, stop_reason=stop_reason, model_calls=1))  # type: ignore[arg-type]
+    return trace
+
+
+def test_a_not_found_answer_is_logged_as_not_found_and_keeps_its_scope() -> None:
+    from app.ask_notes.answer import NOT_FOUND
+
+    trace = traced(NOT_FOUND)
+    assert (trace.outcome, trace.scope) == ("not_found", "in_scope")
+
+
+def test_a_failed_quote_check_is_logged_as_refused() -> None:
+    from app.ask_notes.answer import REFUSAL
+
+    assert traced(REFUSAL).outcome == "refused"
+
+
+def test_a_normal_answer_is_still_logged_as_answered() -> None:
+    assert traced("Your knee pain was 3 on March 9.").outcome == "answered"
+
+
+def test_an_advice_refusal_is_logged_as_refused_and_out_of_scope() -> None:
+    from app.ask_notes.input_check import ADVICE
+
+    trace = traced(ADVICE)
+    assert (trace.outcome, trace.scope) == ("refused", "out_of_scope")

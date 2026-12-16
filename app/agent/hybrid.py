@@ -54,6 +54,7 @@ from app.agent.agent import (
 from app.agent.database import known_body_parts
 from app.agent.memory import for_memory
 from app.agent.tools import (
+    NOT_ANSWERED,
     QUOTES_HEADER,
     ToolRegistry,
     collecting_citations,
@@ -280,7 +281,6 @@ class HybridResult:
 # Fix list #15: a direct route showed the tool's raw text ("Answer: ... Quotes from the notes: ...",
 # "No checked answer: ...", "1. note 7422, date ..."). The page shows the answer; the quotes are under Sources.
 ANSWER_PREFIX = "Answer: "
-NOT_ANSWERED = "No checked answer: "
 FOUND_LINE = re.compile(r"^(\d+)\. note \d+, date (\S+), body part (.+?), severity (\S+): ", re.MULTILINE)
 
 
