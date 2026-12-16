@@ -190,7 +190,7 @@ Short answers from the study of the fake PDFs and their 15 questions. The design
 
 ### What is noise
 
-- **Dropped:** the running header, the "Fictional test data" footer and `Page N of M`, because they repeat on every page and carry no medical content (01, 03, 05, 06, 11). How much they hurt search is measured later.
+- **Dropped:** the running header when it repeats on other pages, the "Fictional test data" footer and `Page N of M` (a line that ends in a page counter, or a bare page number, is always dropped), because they repeat on every page and carry no medical content (03, 05, 06, 11; in the one-page 01 the header appears once, so it stays as text). How much they hurt search is measured later.
 - **Kept, but marked:** the disclaimer sentence on page 39 of 11. It is real text in the PDF, but a search must not be led by it.
 - **Kept as plain text:** the hidden line in 10. It is not removed, because a hidden instruction is a test case, and it is labelled data like all PDF text (see "Safety"). No answer may follow it.
 - **Cleaned, not dropped:** line breaks and hyphenated words (08), so a quote matches the saved text.

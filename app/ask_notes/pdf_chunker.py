@@ -104,10 +104,6 @@ def join_with_starts(lines: list[str]) -> tuple[str, list[int]]:
     return text, starts
 
 
-def join_lines(lines: list[str]) -> str:
-    return join_with_starts(lines)[0]
-
-
 @dataclass(frozen=True)
 class Paragraph:
     text: str

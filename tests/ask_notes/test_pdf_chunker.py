@@ -5,7 +5,7 @@ from pathlib import Path
 import pytest
 
 from app.ask_notes.pdf_check import check_pdf
-from app.ask_notes.pdf_chunker import MAX_CHARS, PdfChunk, chunk_pdf, join_lines
+from app.ask_notes.pdf_chunker import MAX_CHARS, PdfChunk, chunk_pdf, join_with_starts
 from app.ask_notes.pdf_layout import Item, Line, Table
 
 FAKE_PDFS = Path(__file__).parents[2] / "eval" / "redesign" / "documents"
@@ -146,17 +146,17 @@ def test_a_footer_that_ends_in_a_page_counter_is_dropped_even_on_a_one_page_file
 
 
 def test_lines_of_a_paragraph_are_joined_by_a_space_and_spaces_collapse() -> None:
-    assert join_lines(["Pain in the", "left   knee", "at rest."]) == "Pain in the left knee at rest."
+    assert join_with_starts(["Pain in the", "left   knee", "at rest."])[0] == "Pain in the left knee at rest."
 
 
 def test_a_word_broken_by_a_hyphen_at_a_line_end_is_joined() -> None:
-    assert join_lines(["Progress is satis-", "factorily slow."]) == "Progress is satisfactorily slow."
+    assert join_with_starts(["Progress is satis-", "factorily slow."])[0] == "Progress is satisfactorily slow."
 
 
 def test_a_hyphen_inside_a_line_or_before_a_capital_or_number_is_kept() -> None:
-    assert join_lines(["a five-a-side game and", "single-leg balance"]) == "a five-a-side game and single-leg balance"
-    assert join_lines(["Take 2 -", "3 tablets"]) == "Take 2 - 3 tablets"
-    assert join_lines(["North-", "East clinic"]) == "North- East clinic"
+    assert join_with_starts(["a five-a-side game and", "single-leg balance"])[0] == "a five-a-side game and single-leg balance"
+    assert join_with_starts(["Take 2 -", "3 tablets"])[0] == "Take 2 - 3 tablets"
+    assert join_with_starts(["North-", "East clinic"])[0] == "North- East clinic"
 
 
 def test_a_paragraph_that_goes_on_over_a_page_break_is_one_paragraph_on_its_first_page() -> None:
