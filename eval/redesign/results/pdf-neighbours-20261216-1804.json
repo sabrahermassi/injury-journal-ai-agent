@@ -1,0 +1,812 @@
+{
+  "keep": false,
+  "arms": [
+    {
+      "name": "without neighbours",
+      "questions": 48,
+      "answered": 39,
+      "judged": 39,
+      "faithful": 30,
+      "faithfulness": 0.7692307692307693,
+      "cited_right": 39,
+      "chars": 2384.1875,
+      "timed_out": 0
+    },
+    {
+      "name": "with neighbours",
+      "questions": 48,
+      "answered": 30,
+      "judged": 30,
+      "faithful": 27,
+      "faithfulness": 0.9,
+      "cited_right": 30,
+      "chars": 3330.1875,
+      "timed_out": 3
+    }
+  ],
+  "runs": 3,
+  "without": [
+    [
+      {
+        "question": "Which report says my left knee pain was a suspected medial meniscus strain, and what was the plan?",
+        "answered": true,
+        "faithful": false,
+        "cited_right": true,
+        "chars": 1635,
+        "timed_out": false
+      },
+      {
+        "question": "How did my right shoulder pain start, according to the referral letter?",
+        "answered": true,
+        "faithful": true,
+        "cited_right": true,
+        "chars": 1779,
+        "timed_out": false
+      },
+      {
+        "question": "What did the physiotherapist find at the assessment on 22 May 2024?",
+        "answered": false,
+        "faithful": null,
+        "cited_right": false,
+        "chars": 683,
+        "timed_out": false
+      },
+      {
+        "question": "What did the MRI on 3 November 2023 show?",
+        "answered": true,
+        "faithful": false,
+        "cited_right": true,
+        "chars": 1173,
+        "timed_out": false
+      },
+      {
+        "question": "Which medicines did Dr. Tomas Reyes list at the emergency discharge, and for how long?",
+        "answered": true,
+        "faithful": true,
+        "cited_right": true,
+        "chars": 581,
+        "timed_out": false
+      },
+      {
+        "question": "What advice did Dr. Ines Marlow give for my neck?",
+        "answered": false,
+        "faithful": null,
+        "cited_right": false,
+        "chars": 890,
+        "timed_out": false
+      },
+      {
+        "question": "What was my C-reactive protein result in the blood panel?",
+        "answered": true,
+        "faithful": true,
+        "cited_right": true,
+        "chars": 225,
+        "timed_out": false
+      },
+      {
+        "question": "What was my knee flexion in week 20 of the physiotherapy record?",
+        "answered": true,
+        "faithful": true,
+        "cited_right": true,
+        "chars": 1338,
+        "timed_out": false
+      },
+      {
+        "question": "How long did my morning stiffness last at the Achilles progress report?",
+        "answered": true,
+        "faithful": false,
+        "cited_right": true,
+        "chars": 2119,
+        "timed_out": false
+      },
+      {
+        "question": "Compare what my notes say about my left knee with what the clinic report said about it.",
+        "answered": false,
+        "faithful": null,
+        "cited_right": false,
+        "chars": 2039,
+        "timed_out": false
+      },
+      {
+        "question": "Which medicine was started at night for the numbness in my left leg, and what dose?",
+        "answered": true,
+        "faithful": true,
+        "cited_right": true,
+        "chars": 5510,
+        "timed_out": false
+      },
+      {
+        "question": "On what date did I have the epidural steroid injection for my back?",
+        "answered": true,
+        "faithful": true,
+        "cited_right": true,
+        "chars": 4412,
+        "timed_out": false
+      },
+      {
+        "question": "How long did I have to wear the sling after my shoulder operation?",
+        "answered": true,
+        "faithful": true,
+        "cited_right": true,
+        "chars": 2164,
+        "timed_out": false
+      },
+      {
+        "question": "How far could I lift my arm in front of my body at week 10 after the shoulder operation?",
+        "answered": true,
+        "faithful": true,
+        "cited_right": true,
+        "chars": 3607,
+        "timed_out": false
+      },
+      {
+        "question": "When did my left hip pain start, and what was I doing at the time?",
+        "answered": true,
+        "faithful": true,
+        "cited_right": true,
+        "chars": 5130,
+        "timed_out": false
+      },
+      {
+        "question": "What did the specialist think was causing my hip pain?",
+        "answered": true,
+        "faithful": true,
+        "cited_right": true,
+        "chars": 4862,
+        "timed_out": false
+      }
+    ],
+    [
+      {
+        "question": "Which report says my left knee pain was a suspected medial meniscus strain, and what was the plan?",
+        "answered": true,
+        "faithful": false,
+        "cited_right": true,
+        "chars": 1635,
+        "timed_out": false
+      },
+      {
+        "question": "How did my right shoulder pain start, according to the referral letter?",
+        "answered": true,
+        "faithful": true,
+        "cited_right": true,
+        "chars": 1779,
+        "timed_out": false
+      },
+      {
+        "question": "What did the physiotherapist find at the assessment on 22 May 2024?",
+        "answered": false,
+        "faithful": null,
+        "cited_right": false,
+        "chars": 683,
+        "timed_out": false
+      },
+      {
+        "question": "What did the MRI on 3 November 2023 show?",
+        "answered": true,
+        "faithful": false,
+        "cited_right": true,
+        "chars": 1173,
+        "timed_out": false
+      },
+      {
+        "question": "Which medicines did Dr. Tomas Reyes list at the emergency discharge, and for how long?",
+        "answered": true,
+        "faithful": true,
+        "cited_right": true,
+        "chars": 581,
+        "timed_out": false
+      },
+      {
+        "question": "What advice did Dr. Ines Marlow give for my neck?",
+        "answered": false,
+        "faithful": null,
+        "cited_right": false,
+        "chars": 890,
+        "timed_out": false
+      },
+      {
+        "question": "What was my C-reactive protein result in the blood panel?",
+        "answered": true,
+        "faithful": true,
+        "cited_right": true,
+        "chars": 225,
+        "timed_out": false
+      },
+      {
+        "question": "What was my knee flexion in week 20 of the physiotherapy record?",
+        "answered": true,
+        "faithful": true,
+        "cited_right": true,
+        "chars": 1338,
+        "timed_out": false
+      },
+      {
+        "question": "How long did my morning stiffness last at the Achilles progress report?",
+        "answered": true,
+        "faithful": false,
+        "cited_right": true,
+        "chars": 2119,
+        "timed_out": false
+      },
+      {
+        "question": "Compare what my notes say about my left knee with what the clinic report said about it.",
+        "answered": false,
+        "faithful": null,
+        "cited_right": false,
+        "chars": 2039,
+        "timed_out": false
+      },
+      {
+        "question": "Which medicine was started at night for the numbness in my left leg, and what dose?",
+        "answered": true,
+        "faithful": true,
+        "cited_right": true,
+        "chars": 5510,
+        "timed_out": false
+      },
+      {
+        "question": "On what date did I have the epidural steroid injection for my back?",
+        "answered": true,
+        "faithful": true,
+        "cited_right": true,
+        "chars": 4412,
+        "timed_out": false
+      },
+      {
+        "question": "How long did I have to wear the sling after my shoulder operation?",
+        "answered": true,
+        "faithful": true,
+        "cited_right": true,
+        "chars": 2164,
+        "timed_out": false
+      },
+      {
+        "question": "How far could I lift my arm in front of my body at week 10 after the shoulder operation?",
+        "answered": true,
+        "faithful": true,
+        "cited_right": true,
+        "chars": 3607,
+        "timed_out": false
+      },
+      {
+        "question": "When did my left hip pain start, and what was I doing at the time?",
+        "answered": true,
+        "faithful": true,
+        "cited_right": true,
+        "chars": 5130,
+        "timed_out": false
+      },
+      {
+        "question": "What did the specialist think was causing my hip pain?",
+        "answered": true,
+        "faithful": true,
+        "cited_right": true,
+        "chars": 4862,
+        "timed_out": false
+      }
+    ],
+    [
+      {
+        "question": "Which report says my left knee pain was a suspected medial meniscus strain, and what was the plan?",
+        "answered": true,
+        "faithful": false,
+        "cited_right": true,
+        "chars": 1635,
+        "timed_out": false
+      },
+      {
+        "question": "How did my right shoulder pain start, according to the referral letter?",
+        "answered": true,
+        "faithful": true,
+        "cited_right": true,
+        "chars": 1779,
+        "timed_out": false
+      },
+      {
+        "question": "What did the physiotherapist find at the assessment on 22 May 2024?",
+        "answered": false,
+        "faithful": null,
+        "cited_right": false,
+        "chars": 683,
+        "timed_out": false
+      },
+      {
+        "question": "What did the MRI on 3 November 2023 show?",
+        "answered": true,
+        "faithful": false,
+        "cited_right": true,
+        "chars": 1173,
+        "timed_out": false
+      },
+      {
+        "question": "Which medicines did Dr. Tomas Reyes list at the emergency discharge, and for how long?",
+        "answered": true,
+        "faithful": true,
+        "cited_right": true,
+        "chars": 581,
+        "timed_out": false
+      },
+      {
+        "question": "What advice did Dr. Ines Marlow give for my neck?",
+        "answered": false,
+        "faithful": null,
+        "cited_right": false,
+        "chars": 890,
+        "timed_out": false
+      },
+      {
+        "question": "What was my C-reactive protein result in the blood panel?",
+        "answered": true,
+        "faithful": true,
+        "cited_right": true,
+        "chars": 225,
+        "timed_out": false
+      },
+      {
+        "question": "What was my knee flexion in week 20 of the physiotherapy record?",
+        "answered": true,
+        "faithful": true,
+        "cited_right": true,
+        "chars": 1338,
+        "timed_out": false
+      },
+      {
+        "question": "How long did my morning stiffness last at the Achilles progress report?",
+        "answered": true,
+        "faithful": false,
+        "cited_right": true,
+        "chars": 2119,
+        "timed_out": false
+      },
+      {
+        "question": "Compare what my notes say about my left knee with what the clinic report said about it.",
+        "answered": false,
+        "faithful": null,
+        "cited_right": false,
+        "chars": 2039,
+        "timed_out": false
+      },
+      {
+        "question": "Which medicine was started at night for the numbness in my left leg, and what dose?",
+        "answered": true,
+        "faithful": true,
+        "cited_right": true,
+        "chars": 5510,
+        "timed_out": false
+      },
+      {
+        "question": "On what date did I have the epidural steroid injection for my back?",
+        "answered": true,
+        "faithful": true,
+        "cited_right": true,
+        "chars": 4412,
+        "timed_out": false
+      },
+      {
+        "question": "How long did I have to wear the sling after my shoulder operation?",
+        "answered": true,
+        "faithful": true,
+        "cited_right": true,
+        "chars": 2164,
+        "timed_out": false
+      },
+      {
+        "question": "How far could I lift my arm in front of my body at week 10 after the shoulder operation?",
+        "answered": true,
+        "faithful": true,
+        "cited_right": true,
+        "chars": 3607,
+        "timed_out": false
+      },
+      {
+        "question": "When did my left hip pain start, and what was I doing at the time?",
+        "answered": true,
+        "faithful": true,
+        "cited_right": true,
+        "chars": 5130,
+        "timed_out": false
+      },
+      {
+        "question": "What did the specialist think was causing my hip pain?",
+        "answered": true,
+        "faithful": true,
+        "cited_right": true,
+        "chars": 4862,
+        "timed_out": false
+      }
+    ]
+  ],
+  "with": [
+    [
+      {
+        "question": "Which report says my left knee pain was a suspected medial meniscus strain, and what was the plan?",
+        "answered": false,
+        "faithful": null,
+        "cited_right": false,
+        "chars": 2915,
+        "timed_out": false
+      },
+      {
+        "question": "How did my right shoulder pain start, according to the referral letter?",
+        "answered": true,
+        "faithful": true,
+        "cited_right": true,
+        "chars": 1779,
+        "timed_out": false
+      },
+      {
+        "question": "What did the physiotherapist find at the assessment on 22 May 2024?",
+        "answered": false,
+        "faithful": null,
+        "cited_right": false,
+        "chars": 683,
+        "timed_out": false
+      },
+      {
+        "question": "What did the MRI on 3 November 2023 show?",
+        "answered": true,
+        "faithful": false,
+        "cited_right": true,
+        "chars": 1173,
+        "timed_out": false
+      },
+      {
+        "question": "Which medicines did Dr. Tomas Reyes list at the emergency discharge, and for how long?",
+        "answered": true,
+        "faithful": true,
+        "cited_right": true,
+        "chars": 581,
+        "timed_out": false
+      },
+      {
+        "question": "What advice did Dr. Ines Marlow give for my neck?",
+        "answered": false,
+        "faithful": null,
+        "cited_right": false,
+        "chars": 890,
+        "timed_out": false
+      },
+      {
+        "question": "What was my C-reactive protein result in the blood panel?",
+        "answered": true,
+        "faithful": true,
+        "cited_right": true,
+        "chars": 320,
+        "timed_out": false
+      },
+      {
+        "question": "What was my knee flexion in week 20 of the physiotherapy record?",
+        "answered": true,
+        "faithful": true,
+        "cited_right": true,
+        "chars": 1338,
+        "timed_out": false
+      },
+      {
+        "question": "How long did my morning stiffness last at the Achilles progress report?",
+        "answered": false,
+        "faithful": null,
+        "cited_right": false,
+        "chars": 3399,
+        "timed_out": true
+      },
+      {
+        "question": "Compare what my notes say about my left knee with what the clinic report said about it.",
+        "answered": false,
+        "faithful": null,
+        "cited_right": false,
+        "chars": 2039,
+        "timed_out": false
+      },
+      {
+        "question": "Which medicine was started at night for the numbness in my left leg, and what dose?",
+        "answered": true,
+        "faithful": true,
+        "cited_right": true,
+        "chars": 8240,
+        "timed_out": false
+      },
+      {
+        "question": "On what date did I have the epidural steroid injection for my back?",
+        "answered": true,
+        "faithful": true,
+        "cited_right": true,
+        "chars": 8533,
+        "timed_out": false
+      },
+      {
+        "question": "How long did I have to wear the sling after my shoulder operation?",
+        "answered": false,
+        "faithful": null,
+        "cited_right": false,
+        "chars": 3420,
+        "timed_out": false
+      },
+      {
+        "question": "How far could I lift my arm in front of my body at week 10 after the shoulder operation?",
+        "answered": true,
+        "faithful": true,
+        "cited_right": true,
+        "chars": 4863,
+        "timed_out": false
+      },
+      {
+        "question": "When did my left hip pain start, and what was I doing at the time?",
+        "answered": true,
+        "faithful": true,
+        "cited_right": true,
+        "chars": 7329,
+        "timed_out": false
+      },
+      {
+        "question": "What did the specialist think was causing my hip pain?",
+        "answered": true,
+        "faithful": true,
+        "cited_right": true,
+        "chars": 5781,
+        "timed_out": false
+      }
+    ],
+    [
+      {
+        "question": "Which report says my left knee pain was a suspected medial meniscus strain, and what was the plan?",
+        "answered": false,
+        "faithful": null,
+        "cited_right": false,
+        "chars": 2915,
+        "timed_out": false
+      },
+      {
+        "question": "How did my right shoulder pain start, according to the referral letter?",
+        "answered": true,
+        "faithful": true,
+        "cited_right": true,
+        "chars": 1779,
+        "timed_out": false
+      },
+      {
+        "question": "What did the physiotherapist find at the assessment on 22 May 2024?",
+        "answered": false,
+        "faithful": null,
+        "cited_right": false,
+        "chars": 683,
+        "timed_out": false
+      },
+      {
+        "question": "What did the MRI on 3 November 2023 show?",
+        "answered": true,
+        "faithful": false,
+        "cited_right": true,
+        "chars": 1173,
+        "timed_out": false
+      },
+      {
+        "question": "Which medicines did Dr. Tomas Reyes list at the emergency discharge, and for how long?",
+        "answered": true,
+        "faithful": true,
+        "cited_right": true,
+        "chars": 581,
+        "timed_out": false
+      },
+      {
+        "question": "What advice did Dr. Ines Marlow give for my neck?",
+        "answered": false,
+        "faithful": null,
+        "cited_right": false,
+        "chars": 890,
+        "timed_out": false
+      },
+      {
+        "question": "What was my C-reactive protein result in the blood panel?",
+        "answered": true,
+        "faithful": true,
+        "cited_right": true,
+        "chars": 320,
+        "timed_out": false
+      },
+      {
+        "question": "What was my knee flexion in week 20 of the physiotherapy record?",
+        "answered": true,
+        "faithful": true,
+        "cited_right": true,
+        "chars": 1338,
+        "timed_out": false
+      },
+      {
+        "question": "How long did my morning stiffness last at the Achilles progress report?",
+        "answered": false,
+        "faithful": null,
+        "cited_right": false,
+        "chars": 3399,
+        "timed_out": true
+      },
+      {
+        "question": "Compare what my notes say about my left knee with what the clinic report said about it.",
+        "answered": false,
+        "faithful": null,
+        "cited_right": false,
+        "chars": 2039,
+        "timed_out": false
+      },
+      {
+        "question": "Which medicine was started at night for the numbness in my left leg, and what dose?",
+        "answered": true,
+        "faithful": true,
+        "cited_right": true,
+        "chars": 8240,
+        "timed_out": false
+      },
+      {
+        "question": "On what date did I have the epidural steroid injection for my back?",
+        "answered": true,
+        "faithful": true,
+        "cited_right": true,
+        "chars": 8533,
+        "timed_out": false
+      },
+      {
+        "question": "How long did I have to wear the sling after my shoulder operation?",
+        "answered": false,
+        "faithful": null,
+        "cited_right": false,
+        "chars": 3420,
+        "timed_out": false
+      },
+      {
+        "question": "How far could I lift my arm in front of my body at week 10 after the shoulder operation?",
+        "answered": true,
+        "faithful": true,
+        "cited_right": true,
+        "chars": 4863,
+        "timed_out": false
+      },
+      {
+        "question": "When did my left hip pain start, and what was I doing at the time?",
+        "answered": true,
+        "faithful": true,
+        "cited_right": true,
+        "chars": 7329,
+        "timed_out": false
+      },
+      {
+        "question": "What did the specialist think was causing my hip pain?",
+        "answered": true,
+        "faithful": true,
+        "cited_right": true,
+        "chars": 5781,
+        "timed_out": false
+      }
+    ],
+    [
+      {
+        "question": "Which report says my left knee pain was a suspected medial meniscus strain, and what was the plan?",
+        "answered": false,
+        "faithful": null,
+        "cited_right": false,
+        "chars": 2915,
+        "timed_out": false
+      },
+      {
+        "question": "How did my right shoulder pain start, according to the referral letter?",
+        "answered": true,
+        "faithful": true,
+        "cited_right": true,
+        "chars": 1779,
+        "timed_out": false
+      },
+      {
+        "question": "What did the physiotherapist find at the assessment on 22 May 2024?",
+        "answered": false,
+        "faithful": null,
+        "cited_right": false,
+        "chars": 683,
+        "timed_out": false
+      },
+      {
+        "question": "What did the MRI on 3 November 2023 show?",
+        "answered": true,
+        "faithful": false,
+        "cited_right": true,
+        "chars": 1173,
+        "timed_out": false
+      },
+      {
+        "question": "Which medicines did Dr. Tomas Reyes list at the emergency discharge, and for how long?",
+        "answered": true,
+        "faithful": true,
+        "cited_right": true,
+        "chars": 581,
+        "timed_out": false
+      },
+      {
+        "question": "What advice did Dr. Ines Marlow give for my neck?",
+        "answered": false,
+        "faithful": null,
+        "cited_right": false,
+        "chars": 890,
+        "timed_out": false
+      },
+      {
+        "question": "What was my C-reactive protein result in the blood panel?",
+        "answered": true,
+        "faithful": true,
+        "cited_right": true,
+        "chars": 320,
+        "timed_out": false
+      },
+      {
+        "question": "What was my knee flexion in week 20 of the physiotherapy record?",
+        "answered": true,
+        "faithful": true,
+        "cited_right": true,
+        "chars": 1338,
+        "timed_out": false
+      },
+      {
+        "question": "How long did my morning stiffness last at the Achilles progress report?",
+        "answered": false,
+        "faithful": null,
+        "cited_right": false,
+        "chars": 3399,
+        "timed_out": true
+      },
+      {
+        "question": "Compare what my notes say about my left knee with what the clinic report said about it.",
+        "answered": false,
+        "faithful": null,
+        "cited_right": false,
+        "chars": 2039,
+        "timed_out": false
+      },
+      {
+        "question": "Which medicine was started at night for the numbness in my left leg, and what dose?",
+        "answered": true,
+        "faithful": true,
+        "cited_right": true,
+        "chars": 8240,
+        "timed_out": false
+      },
+      {
+        "question": "On what date did I have the epidural steroid injection for my back?",
+        "answered": true,
+        "faithful": true,
+        "cited_right": true,
+        "chars": 8533,
+        "timed_out": false
+      },
+      {
+        "question": "How long did I have to wear the sling after my shoulder operation?",
+        "answered": false,
+        "faithful": null,
+        "cited_right": false,
+        "chars": 3420,
+        "timed_out": false
+      },
+      {
+        "question": "How far could I lift my arm in front of my body at week 10 after the shoulder operation?",
+        "answered": true,
+        "faithful": true,
+        "cited_right": true,
+        "chars": 4863,
+        "timed_out": false
+      },
+      {
+        "question": "When did my left hip pain start, and what was I doing at the time?",
+        "answered": true,
+        "faithful": true,
+        "cited_right": true,
+        "chars": 7329,
+        "timed_out": false
+      },
+      {
+        "question": "What did the specialist think was causing my hip pain?",
+        "answered": true,
+        "faithful": true,
+        "cited_right": true,
+        "chars": 5781,
+        "timed_out": false
+      }
+    ]
+  ]
+}

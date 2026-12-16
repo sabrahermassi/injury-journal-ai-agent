@@ -121,7 +121,7 @@ By field, first 2 pages, after the code checks:
 - **Text is cleaned once, and the cleaned text is what is saved.** Line breaks inside a paragraph become spaces, a word broken by a hyphen at the end of a line is joined, runs of spaces become one. The quote check later compares a quote with this saved text, word for word, so a quote is never refused because of where the PDF broke a line.
 - **Noise.** Page headers, footers and page numbers repeated on every page are dropped before chunking. **Built:** a line in the top or bottom 7% of the page is dropped when it repeats on other pages (digits ignored), is a bare page number or ends in a page counter (`Page 1 of 1`). A small line that appears once is kept, because a footnote can hold a real finding. A disclaimer is kept but marked, so a search is not led by it. *Marking not built.*
 - **A prefix for search.** Before a chunk is embedded, a header is put in front of it, for example `Report 2024-03-12 | Dr. X | Findings`. The header is used for the vector only. It is not saved in the chunk's text, so it can never appear in a quote. **Built and measured:** `search_header` and `texts_to_embed` in `app/ask_notes/pdf_prefix.py`. The header is the type and date, then the doctor, then the section title, and a part the document does not say is left out (no empty slot). It holds no patient name: the fields have none, and a section title that a `Patient:` label points at a name in is left out of the header. 13 of 16 questions found in the top 5 against 10 with no header: see "Search prefix, measured".
-- **Neighbours:** no column stores them. A chunk's position is 0, 1, 2 in document order with no gap (tested on the 15 fake PDFs), so its neighbours are `position - 1` and `position + 1` in the same document; the unique rule `(document_id, position, embed_model)` makes that a quick lookup. Page and section title are stored with every chunk already (see [the data model](data-model.md), `chunks`).
+- **Neighbours:** no column stores them. A chunk's position is 0, 1, 2 in document order with no gap (tested on the 15 fake PDFs), so its neighbours are `position - 1` and `position + 1` in the same document; the unique rule `(document_id, position, embed_model)` makes that a quick lookup. Page and section title are stored with every chunk already (see [the data model](data-model.md), `chunks`). **Tried and removed:** adding them to the passages did not pass the rule (see "Neighbour chunks, measured").
 - **Context shown to the model.** Every chunk is shown in one fixed form: number, document, date, page, section, text. **Built** for a PDF chunk (`passage_label` in `app/ask_notes/answer.py`); a note passage keeps its form, `dated D`, so no note answer changes.
 
 ## Upload and limits
@@ -262,6 +262,40 @@ The three models of the Project 1 benchmark at 1,600 / 0%:
 - **MiniLM did not help on PDFs.** The best search finds 12 of 16, one fewer than the fused search before MiniLM (13): MiniLM pushes q05 from place 2 to 5 and q06 from 3 to 8, and lifts q16 and q18. The MRR is the same (0.669 against 0.667). One question is 6 points, so this is a signal, not a result. MiniLM was chosen on notes (Project 3), and `BEST_MODE` stays as it is until the golden set for documents (the Medical PDFs step) can say more.
 - **Still missed:** q01 is never found by any search; q03 and q04 are found only with the exact path. q01 is never found in the first 20 by any search: it asks "which report says ... suspected medial meniscus strain", and its answer chunk is one short diagnosis sentence. The exact path cannot help it, because it names neither a doctor nor a date.
 - **Limits:** 16 questions on 15 invented PDFs, the same set the header and the fields were tuned on. The header and the document row come from the hand-written fields, so a wrongly read doctor or date would hide a document from the exact path (the fallback covers the case where the filter finds nothing, not the case where it finds the wrong PDF). Each search is asked for 20 chunks, so "not found" means outside the first 20. No notes are in this test, so it does not show a PDF chunk crowding out a note, and q10 (notes and PDF together) uses its document half only.
+
+## Rerank cutoff, measured
+
+The best search fetches 20, MiniLM reranks and 5 are kept, with no cutoff. MiniLM's scores are not cosines, so Project 2's 0.65 cannot be used. This measures what a minimum MiniLM score would do (`app/ask_notes/evaluation/rerank_cutoff.py`, result in `eval/redesign/results/rerank-cutoff-20261216-1741.json`, on the test database, notes and PDFs of one synthetic user, the exact path applied to the PDF questions). A chunk under the cutoff is dropped; with none left the agent says "I could not find that in your notes."
+
+- **Good questions** (they have an answer): the 80 golden note questions and the 16 answerable PDF questions. 89 find a right chunk in the top 5; 7 never do, so no cutoff can help them. A good question is kept when its best right chunk scores at or above the cutoff.
+- **Bad questions** (nothing to find): 8 unanswerable note questions and 5 unanswerable PDF questions. One is refused when its best top-5 score is under the cutoff.
+
+| Cutoff | Good kept (of 89) | Bad refused (of 13) |
+|---|---|---|
+| -11.5 | 89 | 0 |
+| -10.0 | 87 | 3 |
+| -8.0 | 84 | 4 |
+| -5.0 | 77 | 10 |
+| -4.5 | 76 | 12 |
+| -4.0 | 75 | 13 |
+
+- **Project 1's rule** (the highest cutoff that keeps every good question) gives -11.5, which refuses none of the bad questions. As in Project 1, the scores overlap: the lowest good question scores -11.08 and the highest bad one -4.16, so no cutoff separates them.
+- **Applied: -10.0** (`RERANK_CUTOFF` in `app/ask_notes/best_search.py`, used by the answer only; the journal keeps its own `MIN_MATCH`). It is the knee of the table: it loses 2 good questions and refuses 3 bad ones, while the next real gain (-4.5) loses 13 good questions to refuse 9 more. Project 1's rule says a missed real note is worse than an extra one. A chunk exactly at the cutoff stays. With no chunk left the answer is "I could not find that in your notes." and no model is called. The quote check still guards a bad question that gets through.
+- **Answers eval after applying it** (20 questions, synthetic notes): 15 correct, 3 wrong, 2 refused, the same 20 answers as before.
+- **Limits:** only 13 bad questions, so one question moves that column by about 8 points; the questions are the ones the cutoff was measured on; the 7 good questions that are never found are not counted in the "good kept" column.
+
+## Neighbour chunks, measured
+
+After the rerank and the cutoff, each kept PDF chunk got the previous and next chunk of its section as extra passages. The rule, fixed before the run: keep them only if faithfulness goes up and no more questions time out. Faithfulness is faithful answers divided by answered questions (a refusal makes no claim), scored by `judge()` in `app/rag_evals/judge.py`. The 16 answerable PDF questions, 3 runs per arm, on the test database (result in `eval/redesign/results/pdf-neighbours-20261216-1804.json`).
+
+| | Answered | Faithful | Faithfulness | Timed out | Characters per question |
+|---|---|---|---|---|---|
+| Without neighbours | 39/48 | 30/39 | 0.77 | 0 | 2384 |
+| With neighbours | 30/48 | 27/30 | 0.90 | 3 | 3330 |
+
+- **Result: removed.** Faithfulness is higher (0.90 against 0.77), but 3 answers timed out, so the rule says delete. The gain is not real: the model answered 9 fewer questions, so there were fewer answers to get wrong, and the faithful answers fell from 30 to 27.
+- **Why the timeouts:** the longer prompt (3330 characters against 2384) passes the 60 second model limit. The 3 timeouts are one question (morning stiffness at the Achilles progress report), once per run; without neighbours it was answered but unfaithful in all 3 runs. The sling question did not time out: it was faithful in all 3 runs without neighbours and refused in all 3 with them. The result file says `keep: false`, the final rule (the run started before the timeout part of the rule was added, so it first printed `true`).
+- **Limits:** 16 questions and 3 runs; a small local judge model; PDF chunks overlap, so a neighbour repeats a few words of the chunk beside it. The code and the eval script were deleted with the result, so this table cannot be rerun from the repo.
 
 ## What the fake PDFs look like
 
