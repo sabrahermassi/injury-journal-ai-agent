@@ -1,19 +1,38 @@
-"""Project 4.2, Medical PDFs: the upload route, `POST /documents`.
+"""Project 4.2, Medical PDFs: the document routes.
 
-Today it does the text check only (app/ask_notes/pdf_check.py): exactly one PDF, 10 MB, 50 pages, a text layer.
-A PDF that passes gets its page count and its blank pages back; nothing is read by a model or saved yet. The
-extract, chunk, embed and save steps come in later sub-steps, and the success body then becomes the one in
-docs/redesign/api-reference.md. The file's name and text are never logged or put in an error.
+POST /documents                      the upload: check, read, extract the fields, chunk, embed, save (ingest_document.py)
+GET  /documents                      this user's documents with their 8 fields
+PUT  /documents/{id}/fields          correct the 8 fields (all required, null = unknown)
+GET  /documents/{id}/file            the saved PDF, to open at a cited page
+
+The bodies are in docs/redesign/api-reference.md. The file's name and text are never logged or put in an error.
 """
+
+from datetime import date
+from functools import partial
+from typing import Annotated, Literal
 
 import anyio
 import anyio.to_thread
-from fastapi import APIRouter, HTTPException, Request
-from pydantic import BaseModel
+from fastapi import APIRouter, HTTPException, Path, Request
+from fastapi.responses import FileResponse
+from pydantic import BaseModel, Field, field_validator
 from starlette.exceptions import HTTPException as StarletteHTTPException
 from starlette.datastructures import UploadFile
 
-from app.ask_notes.pdf_check import MAX_BYTES, MAX_CHILDREN, REFUSALS, PdfRefused, check_pdf_isolated
+from app.ask_notes.ingest_document import (
+    Document,
+    DocumentFieldValues,
+    UploadResult,
+    document_file,
+    fix_document_fields,
+    ingest_document,
+    list_documents,
+)
+from app.ask_notes.pdf_check import MAX_BYTES, MAX_CHILDREN, REFUSALS, PdfRefused
+from app.ask_notes.router import reject_nul
+from app.core.env import require_env
+from app.core.request_limits import StrictRequest
 
 router = APIRouter(tags=["documents"])
 
@@ -28,9 +47,36 @@ UPLOAD_LIMIT = (UPLOAD_BODY_BYTES, {"code": "too_large", "message": REFUSALS["to
 PDF_READS = anyio.CapacityLimiter(MAX_CHILDREN)
 
 
-class TextCheckResult(BaseModel):
-    page_count: int
-    blank_pages: list[int]  # pages with no text layer: not searchable, so the user is told
+NAME_MAX = 200  # doctor, clinic, body part
+LONG_MAX = 2_000  # diagnosis, medications, follow-ups: the longest answer written by hand for the fake PDFs is about 500
+
+
+class DocumentFieldsRequest(StrictRequest):
+    """The corrected fields. All 8 are required (a missing one would clear it); null means the PDF does not say."""
+
+    doc_date: date | None
+    doctor: str | None = Field(max_length=NAME_MAX)
+    clinic: str | None = Field(max_length=NAME_MAX)
+    diagnosis: str | None = Field(max_length=LONG_MAX)
+    medications: str | None = Field(max_length=LONG_MAX)
+    follow_ups: str | None = Field(max_length=LONG_MAX)
+    body_part: str | None = Field(max_length=NAME_MAX)
+    doc_type: Literal["report", "letter", "lab_result"] | None
+
+    @field_validator("doctor", "clinic", "diagnosis", "medications", "follow_ups", "body_part")
+    @classmethod
+    def clean(cls, text: str | None) -> str | None:
+        if text is None:
+            return None
+        reject_nul(text)
+        return text.strip() or None  # only spaces = unknown
+
+
+class DocumentList(BaseModel):
+    documents: list[Document]
+
+
+DocumentId = Annotated[int, Path(ge=1)]
 
 
 def refusal(code: str) -> HTTPException:
@@ -39,8 +85,8 @@ def refusal(code: str) -> HTTPException:
     return HTTPException(status_code=status, detail={"code": code, "message": message})
 
 
-async def read_one_file(request: Request) -> bytes:
-    """The bytes of the one file in the field `file`. No file, a second file or any other field is refused."""
+async def read_one_file(request: Request) -> tuple[str | None, bytes]:
+    """The name and the bytes of the one file in the field `file`. No file, a second file or any other field is refused."""
     try:
         form = await request.form(max_files=10, max_fields=10)
     except StarletteHTTPException as error:  # the form reader raises Starlette's base class; FastAPI's is a subclass
@@ -51,16 +97,43 @@ async def read_one_file(request: Request) -> bytes:
         parts = form.multi_items()
         if len(parts) != 1 or parts[0][0] != "file" or not isinstance(parts[0][1], UploadFile):
             raise refusal("bad_upload")
-        return await parts[0][1].read()
+        return parts[0][1].filename, await parts[0][1].read()
     finally:
         await form.close()
 
 
 @router.post("/documents")
-async def upload_document(request: Request) -> TextCheckResult:
-    data = await read_one_file(request)
+async def upload_document(request: Request) -> UploadResult:
+    name, data = await read_one_file(request)
+    embed_model = require_env("EMBED_MODEL")
     try:
-        result = await anyio.to_thread.run_sync(check_pdf_isolated, data, limiter=PDF_READS)  # waits for a child process: not on the event loop
+        # the whole pipeline waits for a child process and for the model: not on the event loop
+        return await anyio.to_thread.run_sync(partial(ingest_document, data, name, embed_model), limiter=PDF_READS)
     except PdfRefused as error:
         raise refusal(error.code) from error
-    return TextCheckResult(page_count=len(result.pages), blank_pages=result.blank_pages)
+
+
+@router.get("/documents")
+def list_documents_endpoint() -> DocumentList:
+    return DocumentList(documents=list_documents())
+
+
+@router.put("/documents/{document_id}/fields")
+def fix_fields_endpoint(document_id: DocumentId, request: DocumentFieldsRequest) -> Document:
+    """Correct a document's 8 fields. Only these change. 404 if it isn't yours."""
+    document = fix_document_fields(document_id, DocumentFieldValues(**request.model_dump()))
+    if document is None:
+        raise HTTPException(status_code=404, detail="Document not found.")
+    return document
+
+
+@router.get("/documents/{document_id}/file")
+def file_endpoint(document_id: DocumentId) -> FileResponse:
+    """The saved PDF, served only as application/pdf. The path comes from the row's hash, never from the request."""
+    found = document_file(document_id)
+    if found is None:
+        raise HTTPException(status_code=404, detail="Document not found.")
+    if found == "missing":
+        raise HTTPException(status_code=404, detail="The file is missing. Upload it again.")
+    return FileResponse(found, media_type="application/pdf", filename=f"document-{document_id}.pdf",
+                        content_disposition_type="inline", headers={"X-Content-Type-Options": "nosniff"})

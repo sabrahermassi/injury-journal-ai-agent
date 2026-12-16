@@ -213,10 +213,10 @@ FastAPI answers on `:8000`. The page never calls it directly. The test page `/do
 | `POST /journal` | as `/api/journal` | `200`, the list of notes | TS API |
 | `GET /journal/body-parts` | none | `200`, the list | TS API |
 | `GET /journal/timeline` | none | `200`, the list | TS API |
-| `POST /documents` (text check built; the rest planned) | multipart, one PDF in `file` | Planned: `200`, `{document, created, chunks}`. Built today: `200`, `{page_count, blank_pages}` | TS API |
-| `GET /documents` (planned) | none | `200`, `{documents: [...]}` | TS API |
-| `PUT /documents/{document_id}/fields` (planned) | as `/api/documents/:id/fields` | `200`, the document | TS API |
-| `GET /documents/{document_id}/file` (planned) | none | `200`, the PDF bytes | TS API |
+| `POST /documents` (built) | multipart, one PDF in `file` | `200`, `{document, created, chunks}` | TS API |
+| `GET /documents` (built) | none | `200`, `{documents: [...]}` | TS API |
+| `PUT /documents/{document_id}/fields` (built) | as `/api/documents/:id/fields` | `200`, the document | TS API |
+| `GET /documents/{document_id}/file` (built) | none | `200`, the PDF bytes | TS API |
 | `POST /extract` | `{"note": "..."}`, 1 to 20,000 characters | `200`, the extracted fields; nothing is saved | Nothing: a Project 1 endpoint, for the `/docs` page |
 | `POST /index` | `{"notes": [...]}`, 1 to 100 notes | `200`, `{total, added, rebuilt}` | Nothing: Project 1, writes the old JSON file, not Postgres |
 
@@ -243,26 +243,27 @@ The document routes are designed here from the [PDF ingestion spec](pdf-ingestio
 
 **The document** (used by the upload, the list and the fix): `id`, `title` (the original file name, shown as the title), `page_count`, and the 8 extracted fields: `doc_date` (`YYYY-MM-DD` or null), `doctor`, `clinic`, `diagnosis`, `medications`, `follow_ups`, `body_part` (text or null) and `doc_type` (`report`, `letter`, `lab_result` or null). The patient's name is never in it.
 
-### `POST /api/documents` and `POST /documents` (planned)
+### `POST /api/documents` and `POST /documents` (Python built, TS API planned)
 
 - **Request:** a multipart upload with one PDF in a field named `file`, and nothing else. The TS API counts the bytes as they arrive (10 MB) and checks the first bytes (`%PDF-`) before passing the file on; Python checks again.
 - **What it does:** everything inside the request, no queue: same-hash check, page count, text check, parse, extract the fields, chunk, embed, save (the steps in the spec's "The upload, step by step"). It can take up to the 2 minutes the system design allows for 50 pages, so the TS API's timeout for this route is longer than for the others (value set in the Medical PDFs step), and the page shows "processing a PDF" while it waits.
 - **Success:** `200`, `{"document": {...}, "created": true, "chunks": 9}`. `document` is the same object the list and the fix return (`id`, `title`, `page_count` and the 8 fields), so the page has one shape to read. `created` is false when the same file was already saved (found by its hash): the saved document comes back and nothing is read again.
 - **Errors:** each refusal has a status, a `code` and a message, written once in the spec's "Refusals" (`not_pdf` 415, `too_large` 413, `too_many_pages` 422, `no_text` 422, `empty` 422, `unreadable` 422, `bad_upload` 400, `fields_failed` 503, `model_down` 503, `save_failed` 500). Python's body is `{"detail": {"code": "...", "message": "..."}}`, and the TS API passes it on only when it matches that shape. Python never answers `502` here: on the TS API `502` stays "the AI service is not available". No file, or more than one, is `bad_upload` `400` with the message "Upload exactly one PDF file." Python answers it in the same coded body (built). The TS API checks first and answers `400` `{"error": "Upload exactly one PDF file."}` with no `code`, like its other `400`s (not built).
-- **Built so far:** only Python's `POST /documents`, and only the text check: a PDF that passes gets back `{"page_count": 3, "blank_pages": []}` and nothing is saved. The success body above is for when the later steps exist.
+- **Built so far:** Python's `POST /documents` runs the whole upload and saves the document (`app/ask_notes/ingest_document.py`). The TS API route is not built yet.
 - **Nothing is half saved:** every refusal leaves the database and `data/docs/` as they were.
 
-### `GET /api/documents` and `GET /documents` (planned)
+### `GET /api/documents` and `GET /documents` (Python built, TS API planned)
 
 - **Request:** none. One user and at most about 50 documents, so there are no filters and no paging.
 - **Success:** `200`, `{"documents": [...]}`, each a document as above. Newest `doc_date` first, documents with no date last, then newest upload first. The page opens the fix form from this list, so it needs no extra call.
 - **Errors:** `502` on the TS API, `{"error": "The documents service is not available."}`, when Python fails or can't be reached.
 
-### `PUT /api/documents/:id/fields` and `PUT /documents/{document_id}/fields` (planned)
+### `PUT /api/documents/:id/fields` and `PUT /documents/{document_id}/fields` (Python built, TS API planned)
 
 - **Request:** `id` in the path, a whole number of at least 1. The body has all 8 fields, all required, and null means unknown (a missing field would clear it, so leaving one out is an error), the same rule as a note's fields. `doc_date` is a real date as `YYYY-MM-DD`; `doc_type` is `report`, `letter`, `lab_result` or null; the text fields have a length limit set in the Medical PDFs step, written in Zod and in Pydantic like the note limits. Unknown fields are rejected.
 - **What it changes:** only these 8 fields. The hash, the file, the chunks and the vectors stay as they are.
 - **Success:** `200`, the corrected document.
+- **Built in Python:** the text limits are 200 characters for `doctor`, `clinic` and `body_part`, and 2,000 for `diagnosis`, `medications` and `follow_ups`. Text of only spaces is saved as null, a NUL character is refused, an unknown key is `422`. Python's `404` body is `{"detail": "Document not found."}`.
 - **Errors:**
 
 | Status | Body | When |
@@ -271,7 +272,7 @@ The document routes are designed here from the [PDF ingestion spec](pdf-ingestio
 | `404` | `{"error": "Document not found."}` | No such document for this user. Another user's document also gives 404, not 403. |
 | `502` | `{"error": "The documents service is not available."}` | Python failed or can't be reached. |
 
-### `GET /api/documents/:id/file` and `GET /documents/{document_id}/file` (planned)
+### `GET /api/documents/:id/file` and `GET /documents/{document_id}/file` (Python built, TS API planned)
 
 - **What "open a page" means:** the page has no saved text of its own (the data model keeps the chunks, the page number and the section title, not the page text). So the route returns the saved PDF, and the web page opens it at the cited page with `#page=N` after the URL, which the browser's PDF viewer understands. No page is rendered on the server, so no library is needed.
 - **Request:** `id` in the path, a whole number of at least 1.

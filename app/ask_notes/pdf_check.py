@@ -38,7 +38,7 @@ CHECK_SECONDS = 5.0
 # wait has to happen before a thread of the server's shared pool is taken, not inside it.
 MAX_CHILDREN = 2
 
-# code: (status, message). The same table as "Refusals" in the spec; the model and disk refusals come with later steps.
+# code: (status, message). The same table as "Refusals" in the spec; the model and disk refusals are made by ingest_document.py.
 REFUSALS: dict[str, tuple[int, str]] = {
     "not_pdf": (415, "This file is not a PDF. Upload a PDF."),
     "too_large": (413, "This PDF is larger than 10 MB."),
@@ -47,6 +47,9 @@ REFUSALS: dict[str, tuple[int, str]] = {
     "empty": (422, "This file is empty."),
     "unreadable": (422, "This PDF can't be read. It may be damaged, locked or too complex. Try saving it again."),
     "bad_upload": (400, "Upload exactly one PDF file."),  # no file, or more than one: made by the upload route
+    "fields_failed": (503, "The model could not read the fields of this PDF. Nothing was saved. Try again."),
+    "model_down": (503, "The model is not responding. Check that Ollama is running, then try again."),
+    "save_failed": (500, "Saving failed. Nothing was saved. Try again."),
 }
 
 
