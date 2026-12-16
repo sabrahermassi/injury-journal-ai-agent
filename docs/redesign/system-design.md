@@ -452,7 +452,7 @@ What can go wrong, what guards against it, and what exists today.
 | Health data in logs | A question's text ends up in a log | The query log holds ids and numbers only, and no redaction is needed because no text is logged; tests assert that note text never reaches a log | Built for notes; the PDF step needs the same test |
 | Runaway agent | The model keeps calling tools | At most 6 calls plus 2 repairs, a 90 s question budget, 30 s per tool, the same tool call never run twice. No token cap, by decision (see [slo-performance.md](../agent/slo-performance.md)). | Built. The 90 s budget is checked before each model call, not during a tool, so a question can run up to 30 s past it. |
 | Health data reachable from the network | Another device on the same Wi-Fi opens the TS API | The TS API binds to 127.0.0.1 (Postgres already does) | Built (`api/src/config.ts`). Still no login, so `API_HOST=0.0.0.0` must never be set without one. |
-| Bad PDF | A scan, or the same report uploaded twice | Text check refuses scans; file hash makes a second upload a no-op | Not built (PDF step) |
+| Bad PDF | A scan, or the same report uploaded twice | Text check refuses scans; file hash makes a second upload a no-op | Built |
 | Changed embedding model | `EMBED_MODEL` is changed and old vectors stay | Search only compares vectors from the same model, so it finds nothing until every note is embedded again; a re-embed command is needed | Not built; chunks store `embed_model` |
 
 ### Infrastructure failures: fail or degrade
@@ -472,8 +472,8 @@ What can go wrong, what guards against it, and what exists today.
 | MiniLM fails to load | Ask | **A, degraded:** fused BM25 + vector without the rerank, logged | Not built |
 | Postgres down | Everything | **C:** a clear 503 "the journal is unavailable", never a hang | Connections time out. The 503 handler in `app/api.py` covers Ollama errors only, so a Postgres error is not yet mapped to a clear message (to build, with a test). |
 | Slow model | Ask | 30 s per tool and a 90 s question budget (checked between steps), then a clear message; models kept warm (`keep_alive`, warm-up at startup) | Timeouts built (the question budget can overrun by one tool's 30 s); MiniLM and guard warm-up built; qwen2.5:3b and nomic warm-up and `keep_alive` not built |
-| Disk full or crash during PDF upload | Upload | **C:** the transaction rolls back and the written file is deleted, so no half-saved document | Not built (PDF step) |
-| PDF ingest running | Ask | One Ollama: a question may wait behind the ingest; the page says a PDF is being processed | Not built (PDF step) |
+| Disk full or crash during PDF upload | Upload | **C:** the transaction rolls back and the written file is deleted, so no half-saved document | Built; temporary files older than 1 hour are removed at startup |
+| PDF ingest running | Ask | One Ollama: a question may wait behind the ingest; the page says a PDF is being processed | Built on the upload page ("Reading this PDF…"); the Ask page shows no notice |
 
 **PACELC** extends CAP: even with no failure (Else), there is a trade between latency and consistency.
 - Here the everyday version is latency against answer quality.

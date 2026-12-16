@@ -5,7 +5,16 @@ import re
 from datetime import date
 from typing import Any
 
-from pydantic import BaseModel, ConfigDict, Field, SerializerFunctionWrapHandler, ValidationError, model_serializer, model_validator
+from pydantic import (
+    BaseModel,
+    ConfigDict,
+    Field,
+    SerializerFunctionWrapHandler,
+    ValidationError,
+    field_validator,
+    model_serializer,
+    model_validator,
+)
 
 from app.ask_notes.best_search import RERANK_CUTOFF, best_search
 from app.ask_notes.exact_path import with_exact_filters
@@ -46,6 +55,17 @@ class Quote(BaseModel):
 
     chunk_id: int = Field(alias="chunkId")
     text: str = Field(min_length=5)
+
+    @field_validator("chunk_id", mode="before")
+    @classmethod
+    def a_title_is_not_a_number(cls, value: Any) -> Any:
+        """The small model often writes a title where the passage number belongs ("3. Diagnosis", the file name of a PDF).
+        That becomes 0, "no passage", which place_quotes tries to fix from the quote's own words. A number is kept as it is."""
+        if isinstance(value, int) and not isinstance(value, bool):
+            return value
+        if isinstance(value, str) and value.strip().isdigit():
+            return int(value)
+        return 0
 
 
 class ModelAnswer(BaseModel):
@@ -113,6 +133,21 @@ class AskResult(BaseModel):
 def normalize(text: str) -> str:
     """Collapse runs of spaces and line breaks into one space, so line breaks don't break a match."""
     return " ".join(text.split())
+
+
+def place_quotes(quotes: list[Quote], chunks: list[RetrievedChunk]) -> list[Quote]:
+    """A quote that points to no passage (a title in place of the number, or a number that is out of range) is moved to the
+    one passage that holds its words. Two passages with the same words, or none, leave it as it is: find_bad_quotes then
+    rejects it. This never accepts a quote that is not word for word in a passage: the check after it is unchanged."""
+    placed = []
+    for quote in quotes:
+        if not 1 <= quote.chunk_id <= len(chunks):
+            text = normalize(quote.text)
+            holders = [number for number, chunk in enumerate(chunks, start=1) if text and text in normalize(chunk.text)]
+            if len(holders) == 1:
+                quote = quote.model_copy(update={"chunk_id": holders[0]})
+        placed.append(quote)
+    return placed
 
 
 # Core function: the check that makes answers trustworthy. Plain code, no AI.
@@ -346,6 +381,7 @@ def answer_from_chunks(question: str, chunks: list[RetrievedChunk], stream: Answ
                 if sent and stream is not None:
                     stream.reset()
                 return log_result(AskResult(answer=NOT_FOUND, citations=[], refused=True))
+            result.quotes = place_quotes(result.quotes, chunks)
             bad = find_bad_quotes(result.quotes, chunks)
             extra = [] if bad else mixed_in_words(result.answer, result.quotes, chunks, question)
             if not bad and not extra:

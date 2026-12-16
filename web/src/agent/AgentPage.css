@@ -98,7 +98,8 @@
   list-style: none;
 }
 
-button.cite {
+button.cite,
+a.cite {
   width: 100%;
   min-height: 0;
   justify-content: flex-start;
@@ -113,7 +114,8 @@ button.cite {
   text-align: left;
 }
 
-button.cite:hover:not(:disabled) {
+button.cite:hover:not(:disabled),
+a.cite:hover {
   filter: none;
   border-color: var(--input);
 }
@@ -326,4 +328,18 @@ main > form.search-row {
   .note {
     max-width: 100%;
   }
+}
+
+/* Project 4.2: a quote from a PDF is a link; under it, which document and page. */
+a.cite {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  text-decoration: none;
+}
+
+.cite-source {
+  color: var(--muted);
+  font-family: var(--sans);
+  font-size: 12px;
 }

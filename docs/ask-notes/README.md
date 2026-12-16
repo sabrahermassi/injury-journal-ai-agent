@@ -63,6 +63,12 @@ flowchart LR
   are the model's own wording and pass: demanding every word be in a quote refused 11 of 20 test questions.
 - **Dates**: each passage starts with its note's date, and the prompt says the newest date wins when notes
   disagree.
+- **Documents**: saved medical PDFs are searched with the notes (`documents=True`). Each passage is labelled with its
+  title, date, page and section, and a PDF citation opens the file at that page (`/api/documents/:id/file#page=N`).
+  The small model often writes a file name or a section title where the passage number belongs. Plain code
+  (`place_quotes`) moves such a quote to the one passage that holds its words; a quote found in no passage, or in
+  two, is still rejected by the quote check. On 18 fake PDFs this took the right document and page from 9 to 11 of
+  16 answerable questions (details in the [PDF ingestion spec](../redesign/pdf-ingestion-spec.md)).
 - If the notes don't contain the answer, the model says so (`found: false`) and the app says "I could not find that in your notes".
 
 ## The input check

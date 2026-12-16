@@ -67,7 +67,7 @@ Eight fields, one per column of the `documents` table in the [data model](data-m
   - A line that names a person (exactly two capitalised words in a row, none of them a title, a month, a weekday, a side or a body part: "I will see Alex Sample again") is dropped from the diagnosis and the follow-ups. A run of three or more ("Dr. Priya Venn", "St. Aldwin General Hospital", a Title Case diagnosis) is not checked. A capitalised pair that is not a name ("Start Physiotherapy") is dropped too: a miss costs less than a leaked name. Medications are not checked for names.
 - **Where it reads:** the first 2 pages (the header holds the clinic, the doctor and the date). *Measured*, see "Fields, measured" below. The patient's name is taken out of the text first: a `Patient:`, `Patient name:` or `PATIENT:` label and the name after it go (any case), and the same name everywhere else in the text becomes "the patient". The model is also told never to extract it and to treat the text as data, never as instructions.
 - **Built:** `app/ask_notes/pdf_fields.py`. `fields_of(chunks)` is the one call the upload will make: it reads the text of the chunks, asks the model and returns the 8 checked fields. `DocumentFields` has the 8 fields and no field for the patient. The answers the model gets wrong in a way that is harmless are fixed in code, not sent back: a list written as a JSON list, the text "null", an empty string, the two characters backslash and n for a newline.
-- **The user confirms.** The upload page shows the fields, and the user can fix any of them, like the fix on a note (`PUT /notes/{id}/fields`). The planned endpoint for it is `PUT /documents/{document_id}/fields` (`PUT /api/documents/:id/fields` on the TS API), designed in the [API reference](api-reference.md).
+- **The user confirms.** The upload page shows the fields, and the user can fix any of them, like the fix on a note (`PUT /notes/{id}/fields`). The endpoint is `PUT /documents/{document_id}/fields` (`PUT /api/documents/:id/fields` on the TS API), designed in the [API reference](api-reference.md).
 
 ## Fields, measured
 
@@ -192,6 +192,7 @@ Every refusal says what is wrong and what to do, in plain words. The message is 
 - **Hidden text.** White or tiny text is read like any other, and so can carry an instruction. The defense is the labelling above and the write gate, not the removal of the text. Cases with hidden instructions go in the injection eval in the Medical PDFs step.
 - **Never a judgment.** The agent copies a diagnosis or a lab value from a PDF, with its quote and page. It never interprets one or gives advice, and it refuses to.
 - **A quote is word for word** from the saved chunk text, and the page comes with it. If the quote check fails twice, the answer is refused, as it is for notes.
+- **A title in place of the passage number.** The small model often writes a file name or a section title where the passage number belongs. `place_quotes` (`app/ask_notes/answer.py`) moves such a quote to the one passage that holds its words. It never accepts a quote that is not word for word in a passage: with the words in no passage, or in two, the quote stays unplaced and the check rejects it.
 
 ## Chunk size and embedding model, measured
 
@@ -441,5 +442,6 @@ One user on one laptop. The build steps are checked against this list; the detai
 
 ## What happens next
 
-- **The Medical PDFs step builds this:** the upload route, `ingest(document_id, file)` as one function that can be run twice safely, the chunker, the upload page and the golden set for documents.
+- **Built in the Medical PDFs step:** the upload route, `ingest_document` as one function that can be run twice safely, the chunker, the upload page, Documents in the Journal and PDF citations in Ask. **Still to do:** the golden set for documents and a PDF case in the injection eval.
+- **End to end, measured** on `injury_eval` with the 18 fake PDFs (15 saved; the scan, the password-protected file and the over-page-limit file are refused by design) and the 16 answerable questions in `eval/redesign/documents/questions.json`, asked through the real model. Before the fix above: 10 answered, 9 cited the right document and page. After it: 12 answered, 11 cited the right document and page. The 4 refusals and 1 answer without a document are small-model misses, not shown to be fixed. Upload took 2.2 to 6.5 s per PDF (5.2 s for the 43-chunk report).
 - **Project 4.2** wraps the same `ingest()` in a background job, so the upload returns before the file is searchable.

@@ -276,3 +276,17 @@ button.show-more {
     grid-template-columns: 1fr 1fr;
   }
 }
+
+/* Project 4.2: a document row in the same list. */
+.doc-line {
+  margin: 2px 0 0;
+  color: var(--muted);
+  font-size: 13px;
+  overflow-wrap: anywhere;
+}
+
+a.open-pdf {
+  color: var(--sage-text);
+  font-size: 13px;
+  font-weight: 600;
+}

@@ -67,7 +67,7 @@ The `done` event:
 - `stop_reason`: `answered`, `max_steps`, `time_budget`, `empty_reply`, `needs_confirmation`, `needs_clarification` or `failed_check`.
 - `model_calls`, `seconds`.
 - `pending`: null, or the write waiting for the user: `key` (UUID), `tool`, `arguments`, and `card` (`title`, `text`, `action`, written by code from the checked arguments).
-- `citations`: each `note_id`, `chunk_id`, `start`, `end` and `quote`. Empty unless the answer was `answered`. Once PDFs are built, a citation is either this note shape, unchanged, or a PDF shape (see "Citations from a PDF" below).
+- `citations`: each `note_id`, `chunk_id`, `start`, `end` and `quote`. Empty unless the answer was `answered`. A citation is either this note shape, unchanged, or a PDF shape (see "Citations from a PDF" below).
 - `emergency`: null, or the `level` and `message` shown above the answer.
 
 **Errors**

@@ -1,0 +1,193 @@
+/* Project 4.2: the Documents page, in the same cards as the Journal. Only variables from index.css. */
+.upload-card,
+.doc-card {
+  margin-bottom: 18px;
+  background: var(--card);
+  border: 1px solid var(--border);
+  border-radius: 24px;
+  padding: 20px 22px;
+}
+
+/* The browser's own file button is hidden: the label below it is the button. The input stays in the page, so the keyboard works. */
+.file-pick {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 14px;
+  cursor: pointer;
+}
+
+.file-pick.busy {
+  cursor: progress;
+}
+
+.file-input {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  opacity: 0;
+}
+
+.file-pick-button {
+  display: inline-flex;
+  align-items: center;
+  min-height: 40px;
+  padding: 0 18px;
+  border-radius: 999px;
+  background: var(--accent);
+  color: var(--on-accent);
+  font-size: 14px;
+  font-weight: 500;
+}
+
+.file-pick.busy .file-pick-button {
+  opacity: 0.6;
+}
+
+.file-pick:focus-within .file-pick-button {
+  outline: 2px solid var(--accent);
+  outline-offset: 3px;
+}
+
+.file-pick-hint {
+  color: var(--muted);
+  font-size: 13px;
+}
+
+.upload-status {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  margin: 16px 0 0;
+  padding: 0;
+  list-style: none;
+}
+
+.upload-status li {
+  display: grid;
+  grid-template-columns: 1fr auto;
+  gap: 2px 12px;
+  padding: 10px 14px;
+  background: var(--raised);
+  border: 1px solid var(--border);
+  border-radius: 16px;
+}
+
+.upload-name {
+  overflow-wrap: anywhere;
+}
+
+.upload-state {
+  color: var(--muted);
+  font-size: 13px;
+  text-align: right;
+}
+
+.upload-saved .upload-state,
+.upload-already .upload-state {
+  color: var(--success);
+}
+
+.upload-refused .upload-state {
+  color: var(--error);
+}
+
+.upload-message {
+  grid-column: 1 / -1;
+  font-size: 13px;
+  color: var(--muted);
+}
+
+.upload-message.error {
+  color: var(--error);
+}
+
+.doc-list {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.doc-head {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+.doc-head h3 {
+  margin: 0;
+  font-family: var(--serif);
+  font-size: 18px;
+  overflow-wrap: anywhere;
+}
+
+.doc-meta {
+  margin: 2px 0 0;
+  color: var(--muted);
+  font-size: 13px;
+}
+
+.doc-actions {
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+}
+
+a.button-link {
+  display: inline-flex;
+  align-items: center;
+  padding: 8px 16px;
+  border: 1px solid var(--input);
+  border-radius: 999px;
+  color: var(--text);
+  font-weight: 600;
+  text-decoration: none;
+}
+
+a.button-link:hover {
+  border-color: var(--accent);
+}
+
+.doc-fields {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
+  gap: 10px 18px;
+  margin: 14px 0 0;
+}
+
+.doc-fields dt {
+  color: var(--muted);
+  font-size: 12px;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+}
+
+.doc-fields dd {
+  margin: 2px 0 0;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+.doc-form {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(200px, 1fr));
+  gap: 12px;
+  margin-top: 14px;
+}
+
+.doc-form label {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  font-size: 13px;
+}
+
+.doc-form .wide {
+  grid-column: 1 / -1;
+}
+
+.doc-buttons {
+  display: flex;
+  gap: 8px;
+}
