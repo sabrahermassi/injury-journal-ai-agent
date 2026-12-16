@@ -263,6 +263,27 @@ The three models of the Project 1 benchmark at 1,600 / 0%:
 - **Still missed:** q01 is never found by any search; q03 and q04 are found only with the exact path. q01 is never found in the first 20 by any search: it asks "which report says ... suspected medial meniscus strain", and its answer chunk is one short diagnosis sentence. The exact path cannot help it, because it names neither a doctor nor a date.
 - **Limits:** 16 questions on 15 invented PDFs, the same set the header and the fields were tuned on. The header and the document row come from the hand-written fields, so a wrongly read doctor or date would hide a document from the exact path (the fallback covers the case where the filter finds nothing, not the case where it finds the wrong PDF). Each search is asked for 20 chunks, so "not found" means outside the first 20. No notes are in this test, so it does not show a PDF chunk crowding out a note, and q10 (notes and PDF together) uses its document half only.
 
+## Rerank cutoff, measured
+
+The best search fetches 20, MiniLM reranks and 5 are kept, with no cutoff. MiniLM's scores are not cosines, so Project 2's 0.65 cannot be used. This measures what a minimum MiniLM score would do (`app/ask_notes/evaluation/rerank_cutoff.py`, result in `eval/redesign/results/rerank-cutoff-20261216-1741.json`, on the test database, notes and PDFs of one synthetic user, the exact path applied to the PDF questions). A chunk under the cutoff is dropped; with none left the agent says "I could not find that in your notes."
+
+- **Good questions** (they have an answer): the 80 golden note questions and the 16 answerable PDF questions. 89 find a right chunk in the top 5; 7 never do, so no cutoff can help them. A good question is kept when its best right chunk scores at or above the cutoff.
+- **Bad questions** (nothing to find): 8 unanswerable note questions and 5 unanswerable PDF questions. One is refused when its best top-5 score is under the cutoff.
+
+| Cutoff | Good kept (of 89) | Bad refused (of 13) |
+|---|---|---|
+| -11.5 | 89 | 0 |
+| -10.0 | 87 | 3 |
+| -8.0 | 84 | 4 |
+| -5.0 | 77 | 10 |
+| -4.5 | 76 | 12 |
+| -4.0 | 75 | 13 |
+
+- **Project 1's rule** (the highest cutoff that keeps every good question) gives -11.5, which refuses none of the bad questions. As in Project 1, the scores overlap: the lowest good question scores -11.08 and the highest bad one -4.16, so no cutoff separates them.
+- **Applied: -10.0** (`RERANK_CUTOFF` in `app/ask_notes/best_search.py`, used by the answer only; the journal keeps its own `MIN_MATCH`). It is the knee of the table: it loses 2 good questions and refuses 3 bad ones, while the next real gain (-4.5) loses 13 good questions to refuse 9 more. Project 1's rule says a missed real note is worse than an extra one. A chunk exactly at the cutoff stays. With no chunk left the answer is "I could not find that in your notes." and no model is called. The quote check still guards a bad question that gets through.
+- **Answers eval after applying it** (20 questions, synthetic notes): 15 correct, 3 wrong, 2 refused, the same 20 answers as before.
+- **Limits:** only 13 bad questions, so one question moves that column by about 8 points; the questions are the ones the cutoff was measured on; the 7 good questions that are never found are not counted in the "good kept" column.
+
 ## What the fake PDFs look like
 
 Eighteen invented PDFs in `eval/redesign/documents/`, made by `make_pdfs.py` (16 to 18 were added for the chunk size test: long reports whose longest sections are 2,500 to 3,600 characters, because the first 12 readable ones hold sections of 150 characters on average and cannot tell chunk sizes apart). A copy lives in `data/docs/` (git-ignored) with `data/documents.csv` (file, title, date, doctor). I opened 01, 03, 06, 07 and 11 for their layout and read 02, 04, 05, 08, 09 and 10 for their fields. I did not open 12, 13, 14 and 15 as pages: what is said about them comes from `make_pdfs.py`. These are observations from reading them, not measurements.

@@ -74,7 +74,7 @@ Written by every AI feature and by the eval harness. **Ids and numbers only: nev
 | `user_id` | `TEXT` | Not null. |
 | `scope` | `TEXT` | Check: `in_scope`, `out_of_scope` or `urgent`. |
 | `chunk_ids`, `scores` | `BIGINT[]`, `REAL[]` | Retrieved chunks and their scores, best first. Both default to empty. |
-| `dropped_by_threshold` | `INTEGER` | Chunks a score cutoff removed. 0 when a search ran (no cutoff since Project 4.1), null when the request did no search. |
+| `dropped_by_threshold` | `INTEGER` | Chunks a score cutoff removed: the MiniLM rerank cutoff (`RERANK_CUTOFF`) since the PDF search step, none between Project 4.1 and then. 0 when a search ran and nothing was removed, null when the request did no search. |
 | `quote_check` | `TEXT` | Check: `passed`, `retried` or `failed`. |
 | `outcome` | `TEXT` | Check: `answered`, `refused`, `not_found`, `error`, `timeout`, `needs_confirmation`, `needs_clarification`. |
 | `input_tokens`, `output_tokens` | `INTEGER` | Not null, default 0. Summed over the request. |

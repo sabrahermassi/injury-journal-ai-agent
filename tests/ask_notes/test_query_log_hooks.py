@@ -60,7 +60,7 @@ def test_answered_question_is_logged(replies: list[str], saved_traces: list[Quer
     trace = only_trace(saved_traces)
     assert (trace.feature, trace.scope, trace.outcome, trace.quote_check) == ("agent", "in_scope", "answered", "passed")
     assert trace.chunk_ids == [7, 8] and trace.scores == [0.9, MIN_SCORE - 0.01]
-    assert trace.dropped_by_threshold == 0  # Project 3's search has no cutoff: every chunk goes to the model
+    assert trace.dropped_by_threshold == 0  # both scores are over the rerank cutoff: every chunk goes to the model
     assert trace.retrieval_ms is not None and trace.generation_ms is not None and trace.total_ms is not None
 
 

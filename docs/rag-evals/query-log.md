@@ -15,7 +15,7 @@
 | `feature`                    | `agent`                     | Which AI feature: `agent` (P4, every agent question), `eval` (the harness). `search` (P1) and `ask_notes` (P2) rows came from `/search` and `/ask`, removed in Project 4.1 |
 | `scope`                      | `in_scope`                  | The input check's label: `in_scope`, `out_of_scope`, `urgent` (a crisis: no search, no answer) |
 | `chunk_ids`, `scores`        | `{12,7,31}`, `{0.81,0.7,…}` | Retrieved chunks, best first, and their scores                   |
-| `dropped_by_threshold`       | `2`                         | How many chunks the 0.65 cutoff removed; 0 since Project 4.1 (no cutoff) |
+| `dropped_by_threshold`       | `2`                         | How many chunks a score cutoff removed (0.65 before Project 4.1, none then, the MiniLM rerank cutoff since) |
 | `quote_check`                | `retried`                   | `passed` first time, `retried` (passed the second time), `failed` |
 | `outcome`                    | `answered`                  | `answered`, `refused` (a failed answer check, or the off-topic reply, from the model or from code: its `scope` is then `out_of_scope`), `not_found`, `error`, `timeout`, `needs_confirmation` (waiting for Run, Remember or Save), `needs_clarification` (waiting for the answer to a clarifying question). Never empty for an agent question since Project 4.1 |
 | `input_tokens`, `output_tokens` | `912`, `64`              | Ollama's `prompt_eval_count` and `eval_count`, summed over the request |

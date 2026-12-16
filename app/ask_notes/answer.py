@@ -7,7 +7,7 @@ from typing import Any
 
 from pydantic import BaseModel, ConfigDict, Field, SerializerFunctionWrapHandler, ValidationError, model_serializer, model_validator
 
-from app.ask_notes.best_search import best_search
+from app.ask_notes.best_search import RERANK_CUTOFF, best_search
 from app.ask_notes.exact_path import with_exact_filters
 from app.ask_notes.input_check import Scope, check_question, scope_message
 from app.ask_notes.retrieve import RetrievedChunk, retrieve
@@ -204,19 +204,21 @@ def build_messages(question: str, chunks: list[RetrievedChunk]) -> list[dict[str
 def search_chunks(
     question: str, embed_model: str, filters: SearchFilters | None, top_k: int, user_id: str
 ) -> list[RetrievedChunk]:
-    """The chunks to answer from: Project 3's search, top_k, no score cutoff.
+    """The chunks to answer from: Project 3's search, top_k, without the ones MiniLM scores under RERANK_CUTOFF.
 
-    "Not in the notes" is now the model's call (found: false), and every quote is still checked word for
-    word, so a weak chunk can't turn into a made-up answer. The query log gets every chunk id and score.
+    With none left the answer is "I could not find that in your notes." and no model is called. Otherwise "not in the
+    notes" is still the model's call (found: false), and every quote is checked word for word, so a weak chunk can't turn
+    into a made-up answer. The query log gets the id and score of every chunk kept, and how many the cutoff removed.
     """
     with query_log.timed("retrieval_ms"):
         filters = with_exact_filters(question, filters, user_id, embed_model)  # a named doctor or date narrows the PDFs first
-        chunks = best_search(question, embed_model, filters, top_k, user_id)
+        found = best_search(question, embed_model, filters, top_k, user_id)
+    chunks = [c for c in found if c.score >= RERANK_CUTOFF]
     trace = query_log.current()
     if trace is not None:
         trace.chunk_ids = [c.chunk_id for c in chunks]
         trace.scores = [c.score for c in chunks]
-        trace.dropped_by_threshold = 0  # no cutoff since Project 4.1
+        trace.dropped_by_threshold = len(found) - len(chunks)
     return chunks
 
 

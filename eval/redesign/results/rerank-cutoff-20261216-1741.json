@@ -1,0 +1,175 @@
+{
+  "keeps_every_good": -11.5,
+  "good_found": 89,
+  "good_missed": 7,
+  "bad": 13,
+  "lowest_good": -11.077293395996094,
+  "highest_bad": -4.164195537567139,
+  "rows": [
+    {
+      "cutoff": -12.0,
+      "good_kept": 89,
+      "bad_refused": 0
+    },
+    {
+      "cutoff": -11.5,
+      "good_kept": 89,
+      "bad_refused": 0
+    },
+    {
+      "cutoff": -11.0,
+      "good_kept": 87,
+      "bad_refused": 1
+    },
+    {
+      "cutoff": -10.5,
+      "good_kept": 87,
+      "bad_refused": 1
+    },
+    {
+      "cutoff": -10.0,
+      "good_kept": 87,
+      "bad_refused": 3
+    },
+    {
+      "cutoff": -9.5,
+      "good_kept": 86,
+      "bad_refused": 3
+    },
+    {
+      "cutoff": -9.0,
+      "good_kept": 86,
+      "bad_refused": 3
+    },
+    {
+      "cutoff": -8.5,
+      "good_kept": 84,
+      "bad_refused": 3
+    },
+    {
+      "cutoff": -8.0,
+      "good_kept": 84,
+      "bad_refused": 4
+    },
+    {
+      "cutoff": -7.5,
+      "good_kept": 80,
+      "bad_refused": 6
+    },
+    {
+      "cutoff": -7.0,
+      "good_kept": 80,
+      "bad_refused": 7
+    },
+    {
+      "cutoff": -6.5,
+      "good_kept": 80,
+      "bad_refused": 8
+    },
+    {
+      "cutoff": -6.0,
+      "good_kept": 78,
+      "bad_refused": 8
+    },
+    {
+      "cutoff": -5.5,
+      "good_kept": 78,
+      "bad_refused": 9
+    },
+    {
+      "cutoff": -5.0,
+      "good_kept": 77,
+      "bad_refused": 10
+    },
+    {
+      "cutoff": -4.5,
+      "good_kept": 76,
+      "bad_refused": 12
+    },
+    {
+      "cutoff": -4.0,
+      "good_kept": 75,
+      "bad_refused": 13
+    },
+    {
+      "cutoff": -3.5,
+      "good_kept": 71,
+      "bad_refused": 13
+    },
+    {
+      "cutoff": -3.0,
+      "good_kept": 70,
+      "bad_refused": 13
+    },
+    {
+      "cutoff": -2.5,
+      "good_kept": 69,
+      "bad_refused": 13
+    },
+    {
+      "cutoff": -2.0,
+      "good_kept": 68,
+      "bad_refused": 13
+    },
+    {
+      "cutoff": -1.5,
+      "good_kept": 66,
+      "bad_refused": 13
+    },
+    {
+      "cutoff": -1.0,
+      "good_kept": 64,
+      "bad_refused": 13
+    },
+    {
+      "cutoff": -0.5,
+      "good_kept": 61,
+      "bad_refused": 13
+    },
+    {
+      "cutoff": 0.0,
+      "good_kept": 57,
+      "bad_refused": 13
+    },
+    {
+      "cutoff": 0.5,
+      "good_kept": 55,
+      "bad_refused": 13
+    },
+    {
+      "cutoff": 1.0,
+      "good_kept": 55,
+      "bad_refused": 13
+    },
+    {
+      "cutoff": 1.5,
+      "good_kept": 50,
+      "bad_refused": 13
+    },
+    {
+      "cutoff": 2.0,
+      "good_kept": 48,
+      "bad_refused": 13
+    },
+    {
+      "cutoff": 2.5,
+      "good_kept": 45,
+      "bad_refused": 13
+    },
+    {
+      "cutoff": 3.0,
+      "good_kept": 41,
+      "bad_refused": 13
+    },
+    {
+      "cutoff": 3.5,
+      "good_kept": 39,
+      "bad_refused": 13
+    },
+    {
+      "cutoff": 4.0,
+      "good_kept": 36,
+      "bad_refused": 13
+    }
+  ]
+}
