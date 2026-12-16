@@ -15,6 +15,7 @@ from typing import Any
 from pydantic import BaseModel
 
 from app.agent.router import AgentRequest, ConfirmRequest
+from app.ask_notes.documents_router import DocumentFieldsRequest
 from app.ask_notes.router import NoteFieldsRequest, NoteRequest
 from app.journal.router import JournalRequest
 
@@ -25,6 +26,7 @@ FORWARDED: dict[str, type[BaseModel]] = {
     "JournalRequest": JournalRequest,  # POST /api/journal -> /journal
     "NoteRequest": NoteRequest,  # POST /api/notes -> /notes
     "NoteFieldsRequest": NoteFieldsRequest,  # PUT /api/notes/:id/fields -> /notes/{id}/fields
+    "DocumentFieldsRequest": DocumentFieldsRequest,  # PUT /api/documents/:id/fields -> /documents/{id}/fields
     "AgentRequest": AgentRequest,  # POST /api/agent/stream -> /agent/stream
     "ConfirmRequest": ConfirmRequest,  # POST /api/agent/confirm -> /agent/confirm
 }

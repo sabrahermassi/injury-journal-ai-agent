@@ -2,7 +2,7 @@
 
 How a medical PDF becomes searchable records: what is read from it, what is refused, how it is cut into
 chunks, how it is uploaded and where it is stored. Written by hand from the repo and the
-[system design](system-design.md). **The document tables, the whole upload in Python (check, layout read, chunks, fields, embedding, save), the list, fix and file routes in Python, the search header and the search over notes and PDFs are built** (see the [data model](data-model.md), "The text check", "Chunking" and "What is extracted"); the TS API routes and the pages are not built. The Medical PDFs step builds them, and
+[system design](system-design.md). **The document tables, the whole upload in Python (check, layout read, chunks, fields, embedding, save), the list, fix and file routes in Python, the search header and the search over notes and PDFs are built** (see the [data model](data-model.md), "The text check", "Chunking" and "What is extracted"); the TS API routes are built; the pages are not. The Medical PDFs step builds them, and
 numbers marked *measured later* are decided there, on test PDFs, not guessed here.
 
 ## Scope
@@ -132,14 +132,14 @@ By field, first 2 pages, after the code checks:
 | File size | 10 MB | The TS API counts bytes as they arrive; FastAPI counts again. |
 | Pages | 50 | FastAPI, from the PDF's page count, before reading any text. |
 | Parse time | 5 s | FastAPI. The parser runs in a child process that is killed at the limit; the answer is `unreadable`. At most 2 children run at once; a third upload waits in the route (an `anyio` limiter), not in a thread of the server's shared pool, so other routes keep their threads. A child that dies half way through its answer is `unreadable` too. |
-| Files per request | 1 | Both hops. No file, or a second file, is `bad_upload` `400` in Python (built); the TS API answers its own `400` first once it is built ([API reference](api-reference.md)). |
+| Files per request | 1 | Both hops. No file, or a second file, is `bad_upload` `400` in Python (built); the TS API answers its own `400` first (built; [API reference](api-reference.md)). |
 
 - **A multipart upload:** one file in a field named `file`, nothing else.
 - **Why these numbers:** the system design plans for up to 50 documents of about 30 pages. 50 pages leaves room for a long report, and 10 MB is far above a text PDF of 50 pages. A bigger limit holds the one local model for minutes, and a question asked at the same time waits.
 - **What had to change in the code:**
   - `BodySizeLimit` in `app/core/request_limits.py` refused any body over 1,000,000 bytes. **Built:** it takes a limit and a refusal per path, and `/documents` allows about 10 MB; every other route keeps 1 MB.
   - FastAPI needed a multipart reader. **Built:** `python-multipart` was already installed through `fastapi[standard]`, so no new dependency was added.
-  - The TS API reads only JSON (`express.json()` in `api/src/app.ts`). **Not built:** it needs a multipart reader, which is a new dependency and **needs your approval** before it is added.
+  - The TS API reads JSON with `express.json()`. **Built, no new dependency:** the upload route reads the multipart body with Node's own `Response.formData()` over a stream that counts the bytes (`api/src/documents/routes.ts`), so it stops at 10 MB as the bytes arrive.
 - **The parser:** PyMuPDF, pdfplumber and Docling were the candidates. **pdfplumber was added for the text check** (the owner approved it: MIT licence, pure Python, reads tables). The parse step tested it on the fake PDFs: it gave the font size and bold of every line (headings), tables as rows with their header row, and the right order for two columns (07), so it stays.
 - **The parser has no network.** It only reads the bytes it is given.
 

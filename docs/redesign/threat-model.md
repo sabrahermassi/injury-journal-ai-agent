@@ -39,7 +39,7 @@ flowchart LR
 | B4 | AI service to Postgres (`:5432`) | The most trusted store. Roles decide what each caller can touch. |
 | B5 | Note text, PDF text and memory into a prompt | **Data the app did not write.** The model can't reliably tell it from instructions. |
 | B6 | An MCP client to the MCP server | A client the user connected. Its model can be injected, and its provider receives what a tool returns. |
-| B7 | An uploaded PDF to the parser (planned) | A file from outside. Parsers are large and have bugs. |
+| B7 | An uploaded PDF to the parser | A file from outside. Parsers are large and have bugs. |
 | B8 | GitHub and CI to the repo and its secrets | Contributors, dependencies and workflows. |
 
 ## Who attacks
@@ -89,7 +89,7 @@ S spoofing (pretending to be someone), T tampering (changing data), R repudiatio
 | B6 | D | The client calls tools in a loop. | D10 |
 | B7 PDF file to parser | T | A crafted PDF exploits the parser. | D17 (partly: the check runs in a child process that is killed after 5 s; no network or file-system limit) |
 | B7 | D | A huge or deeply nested PDF uses all memory. | D17 (partly: the size and page caps and a 5 s kill of the child process are built; the child has no memory cap) |
-| B7 | E | An uploaded PDF served back inline (`GET /api/documents/:id/file`) runs a script, or is read as another file type, on the app's own address. | D32 (not built) |
+| B7 | E | An uploaded PDF served back inline (`GET /api/documents/:id/file`) runs a script, or is read as another file type, on the app's own address. | D32 (built; the `sandbox` header is open) |
 | B8 GitHub, CI | I | A secret is committed, or printed in a CI log. | D19, D23 |
 | B8 | T | A poisoned dependency runs in CI or on the laptop. | D20 (partly) |
 | B8 | E | A comment triggers the Claude workflow with write rights. | D21 |
@@ -104,7 +104,7 @@ Each one, with the file that implements it. Tests are in `tests/`.
 | --- | --- | --- | --- |
 | D1 | The TS API binds to `127.0.0.1`; an empty `API_HOST` counts as not set | `api/src/config.ts`, `api/src/server.ts`; `api/tests/config.test.ts` | Built (`API_HOST` can open it on purpose) |
 | D2 | Every request is validated, and Python's answers too. Unknown fields are refused. Text has length limits and no NUL. | Zod in `api/src/*/schemas.ts`; Pydantic and `StrictRequest` in `app/core/request_limits.py` | Built |
-| D3 | A request body over 1 MB is refused, except `POST /documents`, which allows about 10 MB (a PDF). No rate limit, but at most 2 PDF-reading child processes run at once; the next upload waits. | `BodySizeLimit` in `app/core/request_limits.py` | Partly |
+| D3 | A request body over 1 MB is refused, except `POST /documents`, which allows about 10 MB (a PDF). No rate limit, but at most 2 PDF-reading child processes run at once; the next upload waits. The TS API also stops a body over about 10 MB as the bytes arrive (`api/src/documents/routes.ts`). | `BodySizeLimit` in `app/core/request_limits.py` | Partly |
 | D4 | React shows text, never HTML. | `web/src` | Built |
 | D5 | Errors carry short messages; logs hold the error type, never the text. | `app/agent/router.py`, `app/core/query_log.py` | Built |
 | D6 | The SQL the model writes: one `SELECT`, checked on its query plan, run by a read-only user that can read only the `journal` view, 5 s timeout, 100 rows. | `app/agent/database.py` (`clean`, `check_plan`, `run_query`), `app/agent/journal_view.sql`, `setup_reader` and `check_reader_isolated` in `app/ask_notes/setup_db.py` | Built |
@@ -133,7 +133,7 @@ Each one, with the file that implements it. Tests are in `tests/`.
 | D29 | A backup of the Postgres volume and of `data/docs/`, and a restore check. | Planned: root `README.md` | **Not built.** Severity: Low. |
 | D30 | A written line that the system prompt and the tool descriptions hold no secrets, so leaking them is accepted. | Planned: this doc | **Not built.** Severity: Low. |
 | D31 | Every GitHub Action is pinned to a full commit, not a tag, and every job sets `permissions` to the least it needs. | Planned: `.github/workflows/ci.yml`, `.github/workflows/claude.yml`. Test: a check that fails on an action pinned by tag or a job without `permissions`. | **Not built.** Severity: Medium. |
-| D32 | A saved PDF is served only as `application/pdf` with `nosniff`, found from its `documents` row (never from a client path), for this user only. A `Content-Security-Policy: sandbox` header, or a download instead of inline, is chosen after testing the browsers the owner uses. | [API reference](api-reference.md), `GET /api/documents/:id/file` | **Python side built** (`application/pdf`, `nosniff`, `inline`, path from the row's hash, this user only). The `sandbox` header is not set until it is tested in the browser. Severity: Low. |
+| D32 | A saved PDF is served only as `application/pdf` with `nosniff`, found from its `documents` row (never from a client path), for this user only. A `Content-Security-Policy: sandbox` header, or a download instead of inline, is chosen after testing the browsers the owner uses. | [API reference](api-reference.md), `GET /api/documents/:id/file` | **Built in Python and the TS API** (`application/pdf`, `nosniff`, `inline`, path from the row's hash, this user only). The `sandbox` header is not set until it is tested in the browser. Severity: Low. |
 | D33 | After askNotes refuses (`No checked answer: ...`) and no other tool ran, the agent returns the refusal, never the model's own draft: the answer check only looks at numbers and links, so a made-up "Your knee is fine." would pass it. A draft made only of words from the conversation's memory is kept (a follow-up); the question's own words and a bare "Yes." do not count. | `notes_refusal` in `app/agent/agent.py` | Built. Severity: Medium. |
 
 The prompt injection test (`app/agent/injection_eval.py`, 8 cases) is the check on D7, D8, D15 and D16. Its result and its one known failure are in [prompt injection](../agent/prompt-injection.md).

@@ -29,14 +29,25 @@ export type ConfirmResult = z.infer<typeof ConfirmResult>;
 const seconds = z.number().min(0);
 const args = z.record(z.string(), z.unknown());
 
-// A quote askNotes checked word for word, and where it is in its note, so the page can highlight it.
-const Citation = z.object({
+// A quote askNotes checked word for word. A note citation has note_id and where the quote is in the note, so the page can
+// highlight it. A PDF citation has document_id and the page, and no offsets. Never both ids.
+const NoteCitation = z.object({
   note_id: z.number().int().min(1),
   chunk_id: z.number().int().min(1),
   start: z.number().int().min(0),
   end: z.number().int().min(0),
   quote: z.string(),
 });
+const DocumentCitation = z.object({
+  document_id: z.number().int().min(1),
+  chunk_id: z.number().int().min(1),
+  page: z.number().int().min(1),
+  section_title: z.string().nullable(),
+  title: z.string(),
+  doc_date: z.string().nullable(),
+  quote: z.string(),
+});
+const Citation = z.union([NoteCitation, DocumentCitation]);
 
 // The emergency check (plain code in Python). crisis: the answer is the crisis message, nothing else ran.
 // medical: a warning the page shows above the answer or Confirm card.

@@ -215,7 +215,7 @@ flowchart TB
    - The fields come back for the user to confirm. A fix goes through `PUT /notes/{id}/fields`.
 3. **Upload a PDF** (new, `POST /documents`)
    - The upload is a multipart file with its own size limit. The JSON body limits (1 MB in FastAPI) would
-     refuse it. Built in FastAPI: `POST /documents` allows about 10 MB. Not built: the TS API side.
+     refuse it. Built in FastAPI (`POST /documents` allows about 10 MB) and in the TS API (`api/src/documents/routes.ts`), which counts the bytes as they arrive.
    - File hash: the same file twice adds nothing.
    - Text check: a scan is refused.
    - Parse into sections and pages, with a page cap.
@@ -341,7 +341,7 @@ flowchart TB
 
 | Point | Step | It stops when | The user sees |
 | --- | --- | --- | --- |
-| U1 | The TS API reads the file: type, size, one file. | Not a PDF, over 10 MB, or more than one file. | `not_pdf` 415, `too_large` 413, or `400`. |
+| U1 | The TS API reads the file: type, size, one file. | Not a PDF, over 10 MB, or more than one file. | `not_pdf` 415, `too_large` 413, `empty` 422, or `bad_upload` 400, all with the coded body. |
 | U2 | Python: same hash, page count, text check. | A repeat is not a failure (`200`, `created: false`). Over 50 pages, an empty file, a scan. | `too_many_pages`, `empty`, `no_text` (all 422). |
 | U3 | Parse sections and tables, then chunk. | A broken or locked PDF. | `unreadable` 422. |
 | U4 | Extract the 8 fields, embed the chunks (Ollama). | The model answers wrongly twice, or Ollama is down or too slow. | `fields_failed` or `model_down` (503). |
