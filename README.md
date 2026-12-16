@@ -194,4 +194,4 @@ Project-specific commands (benchmarks, indexing, experiments) are in each projec
 
 ## Tech stack
 
-Python (FastAPI, Pydantic, uv, pytest, mypy, Streamlit, pandas, matplotlib) · TypeScript (Express, Zod, React, Vite, Vitest) · Postgres 17 + pgvector (psycopg 3) · Ollama (`qwen2.5:3b`, `nomic-embed-text`) · sentence-transformers + PyTorch (MiniLM reranker) · MCP Python SDK (`mcp`) · Docker Compose · GitHub Actions
+Python (FastAPI, Pydantic, uv, pytest, mypy, Streamlit, pandas, matplotlib) · TypeScript (Express, Zod, React, Vite, Vitest) · Postgres 17 + pgvector (psycopg 3) · pdfplumber (PDF text) · Ollama (`qwen2.5:3b`, `nomic-embed-text`) · sentence-transformers + PyTorch (MiniLM reranker) · MCP Python SDK (`mcp`) · Docker Compose · GitHub Actions
