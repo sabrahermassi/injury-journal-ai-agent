@@ -1,6 +1,6 @@
 import pytest
 
-from app.ask_notes import guard
+from app.ask_notes import answer, guard
 from app.core import query_log
 
 
@@ -22,3 +22,10 @@ def guard_off(monkeypatch: pytest.MonkeyPatch) -> None:
     Tests of the guard (tests/ask_notes/test_guard.py) turn it on with a fake model."""
     monkeypatch.delenv("GUARD_MODEL", raising=False)
     guard.forget_verdicts()
+
+
+@pytest.fixture(autouse=True)
+def exact_path_off(monkeypatch: pytest.MonkeyPatch) -> None:
+    """Every test: the exact path (a named doctor or date narrows the PDFs by SQL) does not open a database connection, so a
+    test that fakes the search needs no Postgres. Tests of the exact path itself call app.ask_notes.exact_path directly."""
+    monkeypatch.setattr(answer, "with_exact_filters", lambda question, filters, user_id, embed_model: filters)

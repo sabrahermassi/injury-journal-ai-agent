@@ -24,7 +24,7 @@ def test_notes_minilm_calls_unrelated_are_dropped() -> None:
 
 
 def test_nothing_found_never_reaches_the_database(monkeypatch: pytest.MonkeyPatch) -> None:
-    monkeypatch.setattr("app.journal.notes.best_search", lambda *args: [chunk(1, -12.0)])
+    monkeypatch.setattr("app.journal.notes.best_search", lambda *args, **kwargs: [chunk(1, -12.0)])
     monkeypatch.setattr("app.journal.notes.connect", lambda **kwargs: pytest.fail("no query needed"))
     assert journal_notes(None, "zzqx", "nomic-embed-text") == []
 
@@ -55,7 +55,7 @@ class FakeConnection:
 
 def search_with(monkeypatch: pytest.MonkeyPatch, scores: list[float], shares_a_word: bool) -> list[str]:
     monkeypatch.setattr("app.journal.notes.best_search",
-                        lambda *args: [chunk(i + 1, score) for i, score in enumerate(scores)])
+                        lambda *args, **kwargs: [chunk(i + 1, score) for i, score in enumerate(scores)])
     monkeypatch.setattr("app.journal.notes.shares_a_word", lambda *args: shares_a_word)
     monkeypatch.setattr("app.journal.notes.connect", lambda **kwargs: FakeConnection(list(range(1, len(scores) + 1))))
     return [n.text for n in journal_notes(None, "text", "nomic-embed-text")]

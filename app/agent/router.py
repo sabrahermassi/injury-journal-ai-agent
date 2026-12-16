@@ -199,21 +199,25 @@ def answer(question: str, conversation: Conversation, emit: Any) -> AgentResult:
 def with_sources(remembered: str, citations: list[Citation]) -> str:
     """Memory keeps which notes the answer quoted and their dates, never their text. UI test: asked
     "When was that?" after an ankle answer, the model said the date was not in the notes."""
-    dates: dict[int, str] = {}
+    dates: dict[str, str] = {}
     for citation in citations:
-        dates.setdefault(citation.note_id, citation.note_date.isoformat() if citation.note_date else "no date")
+        day = citation.doc_date if citation.document_id is not None else citation.note_date
+        name = f"document {citation.document_id}" if citation.document_id is not None else f"note {citation.note_id}"
+        dates.setdefault(name, day.isoformat() if day else "no date")
     if not dates:
         return remembered
-    listed = ", ".join(f"note {note_id} dated {when}" for note_id, when in dates.items())
+    listed = ", ".join(f"{name} dated {when}" for name, when in dates.items())
     return f"{remembered}\n(Sources: {listed}.)"
 
 
 def unique(citations: list[Citation]) -> list[Citation]:
     """Each quote once, in the order found: askNotes can run twice and find the same passage."""
-    seen: set[tuple[int, int, int]] = set()
+    seen: set[tuple[int | None, int | None, int | None, int | None, int | None, str]] = set()
     kept = []
     for citation in citations:
-        place = (citation.note_id, citation.start, citation.end)
+        # a note quote is its place in the note; a PDF quote has no offsets, so it is its chunk (page) and words
+        pdf = citation.document_id is not None
+        place = (citation.note_id, citation.document_id, citation.start, citation.end, citation.chunk_id if pdf else None, citation.quote if pdf else "")
         if place not in seen:
             seen.add(place)
             kept.append(citation)

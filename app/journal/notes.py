@@ -91,6 +91,8 @@ def best_per_note(chunks: list[RetrievedChunk], min_score: float = MIN_MATCH) ->
     """Note id -> its best chunk's score, best note first. Notes whose best chunk is under min_score go."""
     best: dict[int, float] = {}
     for chunk in chunks:
+        if chunk.note_id is None:  # a PDF chunk: the journal lists notes only
+            continue
         if chunk.score >= min_score and chunk.score > best.get(chunk.note_id, float("-inf")):
             best[chunk.note_id] = chunk.score
     return dict(sorted(best.items(), key=lambda item: -item[1]))  # stable: ties keep the search order
@@ -130,7 +132,7 @@ def matching_notes(
 ) -> list[JournalNote]:
     """The notes the best search finds for the text, best first, without the ones MiniLM calls unrelated.
     MiniLM scores `limit` chunks, so a note can only show if one of its chunks is among them."""
-    scores = best_per_note(best_search(query, embed_model, filters, limit, user_id))
+    scores = best_per_note(best_search(query, embed_model, filters, limit, user_id, documents=False))
     if not scores:
         return []
     if max(scores.values()) < CLEAR_MATCH and not shares_a_word(query, filters, embed_model, user_id):

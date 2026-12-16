@@ -20,6 +20,8 @@ def grade(result: AskResult, note_texts: dict[int, str], expected_note: str, pas
     if result.refused:
         return "refused"
     for citation in result.citations:
+        if citation.note_id is None:  # a PDF citation is never the expected note
+            continue
         right_note = normalize(note_texts.get(citation.note_id, "")) == normalize(expected_note)
         quote, wanted = normalize(citation.quote), normalize(passage)
         if right_note and (wanted in quote or quote in wanted):
@@ -37,6 +39,8 @@ def main() -> None:
         result = ask(case["question"], model)
         note_texts = {}
         for citation in result.citations:
+            if citation.note_id is None:
+                continue
             note = get_note(citation.note_id)
             if note is not None:
                 note_texts[citation.note_id] = note.text

@@ -84,8 +84,9 @@ def fake_search(monkeypatch: pytest.MonkeyPatch, user: str, scores: dict[str, fl
     by_text = ids(user)
     calls: list[tuple[object, ...]] = []
 
-    def search(question: str, embed_model: str, filters: SearchFilters | None, top_k: int, user_id: str
-               ) -> list[RetrievedChunk]:
+    def search(question: str, embed_model: str, filters: SearchFilters | None, top_k: int, user_id: str,
+               documents: bool = True) -> list[RetrievedChunk]:
+        assert documents is False  # the journal lists notes only: a PDF chunk must not take a slot
         calls.append((question, embed_model, filters, top_k, user_id))
         return [RetrievedChunk(chunk_id=i, note_id=by_text[text], position=0, start=0, end=1, text=text[:1],
                                score=score, body_part=None, severity=None, note_date=None)

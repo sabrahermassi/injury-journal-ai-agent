@@ -34,13 +34,14 @@ def warm_up() -> None:
 
 
 @lru_cache
-def retriever(embed_model: str, user_id: str) -> Retriever:
-    """Built once per embedding model and user; MiniLM itself is loaded once per process."""
-    return make_retriever(BEST_MODE, embed_model, user_id)
+def retriever(embed_model: str, user_id: str, documents: bool = True) -> Retriever:
+    """Built once per embedding model, user and scope; MiniLM itself is loaded once per process.
+    documents=True: notes and PDF chunks (the answer); False: notes only (the journal, whose list shows notes)."""
+    return make_retriever(BEST_MODE, embed_model, user_id, documents=documents)
 
 
 def best_search(
-    question: str, embed_model: str, filters: SearchFilters | None, top_k: int, user_id: str
+    question: str, embed_model: str, filters: SearchFilters | None, top_k: int, user_id: str, documents: bool = True
 ) -> list[RetrievedChunk]:
     """The top_k chunks for the question, best first, with the same field filters as retrieve()."""
-    return retriever(embed_model, user_id).search(question, top_k, filters)
+    return retriever(embed_model, user_id, documents).search(question, top_k, filters)

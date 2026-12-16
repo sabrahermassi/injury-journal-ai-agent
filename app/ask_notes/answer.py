@@ -3,10 +3,12 @@
 import logging
 import re
 from datetime import date
+from typing import Any
 
-from pydantic import BaseModel, ConfigDict, Field, ValidationError, model_validator
+from pydantic import BaseModel, ConfigDict, Field, SerializerFunctionWrapHandler, ValidationError, model_serializer, model_validator
 
 from app.ask_notes.best_search import best_search
+from app.ask_notes.exact_path import with_exact_filters
 from app.ask_notes.input_check import Scope, check_question, scope_message
 from app.ask_notes.retrieve import RetrievedChunk, retrieve
 from app.core import query_log
@@ -60,15 +62,45 @@ class ModelAnswer(BaseModel):
         return self
 
 
-class Citation(BaseModel):
-    """A checked quote, with where it comes from, so the UI can show and highlight it."""
+NOTE_ONLY = ("note_id", "start", "end", "note_date")
+PDF_ONLY = ("document_id", "page", "section_title", "title", "doc_date")
 
-    note_id: int
+
+class Citation(BaseModel):
+    """A checked quote, with where it comes from, so the UI can show and highlight it.
+
+    Two kinds, as in api-reference.md: a note citation (note_id, start, end, note_date) and a PDF citation (document_id, page,
+    section_title, title, doc_date, no offsets: a PDF has no saved text to point into). A citation has note_id or document_id,
+    never both, and it is written out with the keys of its own kind only, so a note citation looks as it always did."""
+
+    note_id: int | None = None
+    document_id: int | None = None
     chunk_id: int
-    start: int  # where the quote is in the note's text (the whole chunk if it can't be pinned down)
-    end: int
+    start: int | None = None  # where the quote is in the note's text (the whole chunk if it can't be pinned down)
+    end: int | None = None
     quote: str
     note_date: date | None = None  # the note's date, so "When was that?" can be answered from memory
+    page: int | None = None
+    section_title: str | None = None
+    title: str | None = None
+    doc_date: date | None = None
+
+    @model_validator(mode="after")
+    def one_kind(self) -> "Citation":
+        if (self.note_id is None) == (self.document_id is None):
+            raise ValueError("a citation names a note or a document: exactly one of note_id and document_id")
+        if self.note_id is not None and (self.start is None or self.end is None):
+            raise ValueError("a note citation needs start and end")
+        if self.document_id is not None and (self.page is None or self.start is not None or self.end is not None):
+            raise ValueError("a PDF citation needs a page and has no start or end")
+        return self
+
+    @model_serializer(mode="wrap")
+    def only_its_own_keys(self, handler: SerializerFunctionWrapHandler) -> dict[str, Any]:
+        data: dict[str, Any] = handler(self)
+        for key in PDF_ONLY if self.note_id is not None else NOTE_ONLY:
+            data.pop(key, None)
+        return data
 
 
 class AskResult(BaseModel):
@@ -152,10 +184,17 @@ def mixed_in_words(answer: str, quotes: list[Quote], chunks: list[RetrievedChunk
     return mixed if len(mixed) >= MIN_MIXED_WORDS else []
 
 
+def passage_label(chunk: RetrievedChunk) -> str:
+    """What comes before a passage: a note's date, or for a PDF its title, date, page and section (the spec's fixed form)."""
+    if chunk.document_id is None:
+        return f"dated {dated(chunk.note_date)}"
+    section = f', section "{chunk.section_title}"' if chunk.section_title else ""
+    return f'document "{chunk.title}", dated {dated(chunk.note_date)}, page {chunk.page}{section}'
+
+
 def build_messages(question: str, chunks: list[RetrievedChunk]) -> list[dict[str, str]]:
     """The system rules, then the numbered passages, each with its note's date, and the question last."""
-    passages = "\n\n".join(f"[{number}] (dated {dated(chunk.note_date)}) {chunk.text}"
-                             for number, chunk in enumerate(chunks, start=1))
+    passages = "\n\n".join(f"[{number}] ({passage_label(chunk)}) {chunk.text}" for number, chunk in enumerate(chunks, start=1))
     return [
         {"role": "system", "content": SYSTEM},
         {"role": "user", "content": f"Passages:\n\n{passages}\n\nQuestion: {question}"},
@@ -171,6 +210,7 @@ def search_chunks(
     word, so a weak chunk can't turn into a made-up answer. The query log gets every chunk id and score.
     """
     with query_log.timed("retrieval_ms"):
+        filters = with_exact_filters(question, filters, user_id, embed_model)  # a named doctor or date narrows the PDFs first
         chunks = best_search(question, embed_model, filters, top_k, user_id)
     trace = query_log.current()
     if trace is not None:
@@ -181,8 +221,8 @@ def search_chunks(
 
 
 def notes_talk_about(question: str, embed_model: str, filters: SearchFilters | None, user_id: str) -> bool:
-    """True if a chunk is close in meaning (cosine at least MIN_SCORE): the notes clearly talk about it."""
-    return any(c.score >= MIN_SCORE for c in retrieve(question, embed_model, filters, 1, user_id))
+    """True if a chunk is close in meaning (cosine at least MIN_SCORE): the notes or the PDFs clearly talk about it."""
+    return any(c.score >= MIN_SCORE for c in retrieve(question, embed_model, filters, 1, user_id, documents=True))
 
 
 def scoped_chunks(
@@ -210,6 +250,10 @@ def make_citations(quotes: list[Quote], chunks: list[RetrievedChunk]) -> list[Ci
     citations = []
     for q in quotes:
         chunk = chunks[q.chunk_id - 1]
+        if chunk.note_id is None or chunk.start is None or chunk.end is None:  # a PDF chunk: the page and section, no offsets
+            citations.append(Citation(document_id=chunk.document_id, chunk_id=chunk.chunk_id, quote=q.text, page=chunk.page,
+                                      section_title=chunk.section_title, title=chunk.title, doc_date=chunk.note_date))
+            continue
         found_at = chunk.text.find(q.text)
         if found_at >= 0:  # exact match: highlight just the quote
             start, end = chunk.start + found_at, chunk.start + found_at + len(q.text)
