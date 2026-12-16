@@ -113,12 +113,40 @@ def read_page(page: Any, number: int) -> list[Item]:
         items = [*lines_of(body, number, height), *(table for _, table in tables)]
         items.sort(key=lambda item: item.top)
         return items
+
     def in_margin(obj: dict[str, Any]) -> bool:
         return bool(obj["top"] < height * MARGIN or obj["bottom"] > height * (1 - MARGIN))
 
-    # Header and footer lines span the page, so the left column reads them whole and the right column skips them.
-    left = page.filter(lambda obj: outside_tables(obj) and (obj.get("object_type") != "char" or in_margin(obj) or obj["x1"] <= split + 0.5))
-    right = page.filter(lambda obj: outside_tables(obj) and (obj.get("object_type") != "char" or (not in_margin(obj) and obj["x0"] >= split - 0.5)))
-    items = [*lines_of(left, number, height), *lines_of(right, number, height), *(table for _, table in tables)]
-    return items
+    # A table across both columns cuts the page into bands: each band is read left, then right, then the table.
+    across = sorted((entry for entry in tables if entry[0][0] < split < entry[0][2]), key=lambda entry: entry[0][1])
+    bands: list[tuple[float, float, Table | None]] = []
+    low = -1.0
+    for box, table in across:
+        bands.append((low, box[1], table))
+        low = box[3]
+    bands.append((low, height + 1, None))
+    items = []
+    for low, high, table_after in bands:
 
+        def in_band(obj: dict[str, Any], low: float = low, high: float = high) -> bool:
+            return bool(obj["top"] >= low - 0.5 and obj["bottom"] <= high + 0.5)
+
+        # Header and footer lines span the page, so the left column reads them whole and the right column skips them.
+        left = page.filter(
+            lambda obj, in_band=in_band: outside_tables(obj) and (obj.get("object_type") != "char" or (in_band(obj) and (in_margin(obj) or obj["x1"] <= split + 0.5)))
+        )
+        right = page.filter(
+            lambda obj, in_band=in_band: outside_tables(obj) and (obj.get("object_type") != "char" or (in_band(obj) and not in_margin(obj) and obj["x0"] >= split - 0.5))
+        )
+        # A table in one column is read with that column, at its place among the column's lines.
+        inside = [(box, table) for box, table in tables if (box, table) not in across and low <= box[1] < high]
+        left_tables = [table for box, table in inside if (box[0] + box[2]) / 2 < split]
+        right_tables = [table for box, table in inside if (box[0] + box[2]) / 2 >= split]
+        left_items: list[Item] = [*lines_of(left, number, height), *left_tables]
+        right_items: list[Item] = [*lines_of(right, number, height), *right_tables]
+        left_items.sort(key=lambda item: item.top)
+        right_items.sort(key=lambda item: item.top)
+        items += [*left_items, *right_items]
+        if table_after is not None:
+            items.append(table_after)
+    return items

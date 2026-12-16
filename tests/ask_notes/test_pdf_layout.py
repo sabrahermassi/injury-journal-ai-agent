@@ -85,3 +85,76 @@ def test_two_columns_are_read_left_then_right() -> None:
 def test_the_footer_of_a_two_column_page_is_read_once_and_whole() -> None:
     footers = [line.text for line in lines_of("07-neck-two-columns.pdf") if line.in_margin]
     assert footers == ["Fictional test data. Not a real patient. Page 1 of 1"]
+
+
+# ---- a table on a two-column page, in a PDF written by hand ----
+
+
+def text_at(x: float, y: float, text: str, font: str = "F1", size: int = 11) -> str:
+    return f"BT /{font} {size} Tf {x} {y} Td ({text}) Tj ET\n"
+
+
+def grid(left: float, right: float, rows: list[float], columns: list[float]) -> str:
+    """Stroked lines of a table: the rows are y values (top to bottom), the columns x values."""
+    horizontal = "".join(f"{left} {y} m {right} {y} l S\n" for y in rows)
+    vertical = "".join(f"{x} {rows[0]} m {x} {rows[-1]} l S\n" for x in columns)
+    return horizontal + vertical
+
+
+def pdf_with(stream: str) -> bytes:
+    """A one-page A4 PDF with Helvetica (F1) and Helvetica-Bold (F2)."""
+    body = stream.encode("latin-1")
+    objects = [
+        b"<< /Type /Catalog /Pages 2 0 R >>",
+        b"<< /Type /Pages /Kids [3 0 R] /Count 1 >>",
+        b"<< /Type /Page /Parent 2 0 R /MediaBox [0 0 595 842] /Contents 4 0 R "
+        b"/Resources << /Font << /F1 5 0 R /F2 6 0 R >> >> >>",
+        b"<< /Length " + str(len(body)).encode() + b" >>\nstream\n" + body + b"endstream",
+        b"<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica >>",
+        b"<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica-Bold >>",
+    ]
+    out = b"%PDF-1.4\n"
+    offsets = []
+    for number, content in enumerate(objects, start=1):
+        offsets.append(len(out))
+        out += f"{number} 0 obj\n".encode() + content + b"\nendobj\n"
+    xref = len(out)
+    out += f"xref\n0 {len(objects) + 1}\n0000000000 65535 f \n".encode()
+    out += b"".join(f"{offset:010d} 00000 n \n".encode() for offset in offsets)
+    out += f"trailer\n<< /Size {len(objects) + 1} /Root 1 0 R >>\nstartxref\n{xref}\n%%EOF\n".encode()
+    return out
+
+
+def order_of(layout: list[Line | Table]) -> list[str]:
+    return ["TABLE" if isinstance(item, Table) else item.text for item in layout]
+
+
+LEFT = "The left column holds the first part of the visit notes"
+RIGHT = "The right column holds the second part of the visit notes"
+
+
+def test_a_table_in_the_left_column_is_read_with_the_left_column_before_the_right_one() -> None:
+    stream = (
+        text_at(50, 760, "Left heading", "F2", 13) + text_at(50, 740, LEFT) + text_at(50, 725, LEFT)
+        + grid(50, 250, [650, 630, 610], [50, 150, 250])
+        + text_at(55, 635, "Week") + text_at(155, 635, "Pain") + text_at(55, 615, "1") + text_at(155, 615, "6")
+        + text_at(320, 760, "Right heading", "F2", 13) + text_at(320, 740, RIGHT) + text_at(320, 725, RIGHT)
+    )
+    layout = check_pdf(pdf_with(stream)).layout
+    assert order_of(layout) == ["Left heading", LEFT, LEFT, "TABLE", "Right heading", RIGHT, RIGHT]
+    table = next(item for item in layout if isinstance(item, Table))
+    assert table.rows == [["Week", "Pain"], ["1", "6"]]
+
+
+def test_a_table_across_both_columns_is_read_between_the_text_above_and_the_text_below() -> None:
+    stream = (
+        text_at(50, 760, LEFT) + text_at(50, 745, LEFT) + text_at(320, 760, RIGHT) + text_at(320, 745, RIGHT)
+        + grid(50, 540, [650, 630, 610], [50, 295, 540])
+        + text_at(55, 635, "Week") + text_at(300, 635, "Pain") + text_at(55, 615, "1") + text_at(300, 615, "6")
+        + text_at(50, 580, "Below left text is here for the test of the order") + text_at(320, 580, "Below right text is here for the test of the order")
+    )
+    layout = check_pdf(pdf_with(stream)).layout
+    assert order_of(layout) == [
+        LEFT, LEFT, RIGHT, RIGHT, "TABLE",
+        "Below left text is here for the test of the order", "Below right text is here for the test of the order",
+    ]

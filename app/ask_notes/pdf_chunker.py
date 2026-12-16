@@ -3,7 +3,11 @@
 The rules are in docs/redesign/pdf-ingestion-spec.md, "Chunking". In short:
 - A heading is a short line in bold or in a larger font. A numbered line (`1. History`) or a line in capitals also counts,
   when it stands alone on its own lines. The text between two headings is one section.
-- A section is split only when it is longer than MAX_CHARS, at a paragraph end first, then at a sentence end.
+- A section is split only when it is longer than MAX_CHARS, at a paragraph end first, then at a sentence end. One
+  sentence longer than MAX_CHARS is the exception: it is cut at MAX_CHARS, because a piece must fit the limit. A point
+  between two digits (`8.2`) is never a sentence end.
+- A table row (or header) longer than MAX_CHARS stays whole in its own piece, with the header: a cut row would lose its
+  column titles.
 - A table is its own chunk, with its header row. Two ways to keep it: "whole" (one chunk) or "rows" (parent-child: one
   small chunk per row with the header repeated, and the whole table as the parent for the answer).
 - The text saved is cleaned: line breaks inside a paragraph become spaces, a word broken by a hyphen at the end of a
@@ -89,22 +93,53 @@ def join_lines(lines: list[str]) -> str:
     return " ".join(text.split())
 
 
+@dataclass(frozen=True)
+class Paragraph:
+    text: str
+    # (offset in text, page) where the page changes, ascending: a paragraph can go on over a page break
+    page_starts: list[tuple[int, int]]
+
+    @property
+    def page(self) -> int:
+        return self.page_starts[0][1]
+
+    def page_at(self, offset: int) -> int:
+        page = self.page_starts[0][1]
+        for start, start_page in self.page_starts:
+            if start > offset:
+                break
+            page = start_page
+        return page
+
+
+def paragraph_of(lines: list[Line]) -> Paragraph:
+    texts = [line.text for line in lines]
+    starts = [(0, lines[0].page)]
+    for number in range(1, len(lines)):
+        if lines[number].page != lines[number - 1].page:
+            starts.append((len(join_lines(texts[:number])), lines[number].page))
+    return Paragraph(join_lines(texts), starts)
+
+
 @dataclass
 class Section:
     title: str | None
-    # ("text", page, paragraph) or ("table", page, Table), in reading order
-    blocks: list[tuple[str, int, str | Table]]
+    # ("text", page, Paragraph) or ("table", page, Table), in reading order
+    blocks: list[tuple[str, int, Paragraph | Table]]
 
 
 def sections_of(layout: list[Item]) -> list[Section]:
+    if not layout:
+        return []
     lines = [item for item in layout if isinstance(item, Line)]
     body = Counter[float]()
     for line in lines:
         if not line.in_margin:
             body[line.size] += len(line.text)
-    if not body:
-        return []
-    body_size = body.most_common(1)[0][0]
+    if not body:  # only margin lines, or only tables: no body font to compare with, so no heading by size
+        for line in lines:
+            body[line.size] += len(line.text)
+    body_size = body.most_common(1)[0][0] if body else 0.0
     pages_with_text: Counter[str] = Counter()
     for key in {(line.page, repeat_key(line.text)) for line in lines if line.in_margin}:
         pages_with_text[key[1]] += 1
@@ -116,7 +151,7 @@ def sections_of(layout: list[Item]) -> list[Section]:
 
     def end_paragraph() -> None:
         if paragraph:
-            sections[-1].blocks.append(("text", paragraph[0].page, join_lines([line.text for line in paragraph])))
+            sections[-1].blocks.append(("text", paragraph[0].page, paragraph_of(paragraph)))
             paragraph.clear()
 
     text_lines = [item for item in kept if isinstance(item, Line)]
@@ -170,26 +205,40 @@ def pack(parts: list[tuple[int, str]], max_chars: int) -> list[tuple[int, str]]:
     return pieces
 
 
-def split_paragraph(page: int, text: str, max_chars: int) -> list[tuple[int, str]]:
-    """A paragraph over max_chars is cut at sentence ends (a single longer sentence is cut at max_chars)."""
+def join_decimals(text: str, spans: list[tuple[int, int]], max_chars: int) -> list[tuple[int, int]]:
+    """Sentence spans where the point of a number (`8.2`) is not a sentence end: `8.` and `2 mg/L.` are one span again."""
+    joined: list[tuple[int, int]] = []
+    for start, end in spans:
+        if joined:
+            previous_start, previous_end = joined[-1]
+            decimal = previous_end == start and text[previous_end - 2 : previous_end - 1].isdigit() and text[previous_end - 1] == "." and text[start].isdigit()
+            if decimal and end - previous_start <= max_chars:
+                joined[-1] = (previous_start, end)
+                continue
+        joined.append((start, end))
+    return joined
+
+
+def split_paragraph(paragraph: Paragraph, max_chars: int) -> list[tuple[int, str]]:
+    """A paragraph over max_chars is cut at sentence ends (a single longer sentence is cut at max_chars).
+
+    Each piece is a slice of the paragraph, so its text is exactly what the PDF said, and its page is the page where
+    the piece starts.
+    """
+    text = paragraph.text
     if len(text) <= max_chars:
-        return [(page, text)]
-    return pack_sentences([(page, text[start:end]) for start, end in sentence_spans(text, max_chars)], max_chars)
-
-
-def pack_sentences(sentences: list[tuple[int, str]], max_chars: int) -> list[tuple[int, str]]:
+        return [(paragraph.page, text)]
     pieces: list[tuple[int, str]] = []
-    current: list[str] = []
-    page = 0
-    for sentence_page, sentence in sentences:
-        if current and len(" ".join(current)) + 1 + len(sentence) > max_chars:
-            pieces.append((page, " ".join(current)))
-            current = []
-        if not current:
-            page = sentence_page
-        current.append(sentence)
-    if current:
-        pieces.append((page, " ".join(current)))
+    first = last = -1
+    for start, end in join_decimals(text, sentence_spans(text, max_chars), max_chars):
+        if first >= 0 and end - first > max_chars:
+            pieces.append((paragraph.page_at(first), text[first:last]))
+            first = -1
+        if first < 0:
+            first = start
+        last = end
+    if first >= 0:
+        pieces.append((paragraph.page_at(first), text[first:last]))
     return pieces
 
 
@@ -198,7 +247,11 @@ def row_text(row: list[str]) -> str:
 
 
 def table_pieces(table: Table, max_chars: int) -> list[str]:
-    """The table as text, header row first. Longer than max_chars: split by rows, the header row repeated in each piece."""
+    """The table as text, header row first. Longer than max_chars: split by rows, the header row repeated in each piece.
+
+    A single row longer than max_chars is not cut: it stays whole in its own piece with the header (a cut row would lose
+    its column titles), so that piece can be longer than max_chars.
+    """
     header, *rows = [row_text(row) for row in table.rows]
     whole = "\n".join([header, *rows])
     if len(whole) <= max_chars or not rows:
@@ -225,18 +278,18 @@ def chunk_pdf(layout: list[Item], table_mode: TableMode = "whole", max_chars: in
         return len(chunks) - 1
 
     for section in sections_of(layout):
-        paragraphs: list[tuple[int, str]] = []
+        paragraphs: list[Paragraph] = []
 
         def flush_text() -> None:
-            parts = [piece for page, text in paragraphs for piece in split_paragraph(page, text, max_chars)]
+            parts = [piece for paragraph in paragraphs for piece in split_paragraph(paragraph, max_chars)]
             for page, text in pack(parts, max_chars):
                 add(page, section.title, "text", text)
             paragraphs.clear()
 
         for kind, page, content in section.blocks:
             if kind == "text":
-                assert isinstance(content, str)
-                paragraphs.append((page, content))
+                assert isinstance(content, Paragraph)
+                paragraphs.append(content)
                 continue
             flush_text()
             assert isinstance(content, Table)

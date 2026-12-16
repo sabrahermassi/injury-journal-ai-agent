@@ -194,6 +194,40 @@ def test_a_long_paragraph_is_split_at_sentence_ends_never_inside_a_sentence() ->
     assert " ".join(chunk.text for chunk in chunks) == " ".join(sentences)
 
 
+def test_a_decimal_point_is_not_a_sentence_end_when_a_paragraph_is_split() -> None:
+    chunks = chunk_pdf([line("CRP was 8.2 mg/L. Swelling persisted.", 100)], max_chars=30)
+    assert [c.text for c in chunks] == ["CRP was 8.2 mg/L.", "Swelling persisted."]
+
+
+def test_a_long_paragraph_with_decimals_keeps_every_number_whole_at_the_default_limit() -> None:
+    text = " ".join(f"On day {n} the CRP was 8.{n} mg/L and the knee was calmer." for n in range(60))
+    chunks = chunk_pdf([line(text, 100)])
+    assert len(chunks) > 1
+    assert " ".join(c.text for c in chunks) == text
+
+
+def test_a_paragraph_over_a_page_break_gives_each_piece_the_page_where_it_starts() -> None:
+    layout: list[Item] = [line("The patient reported", 700, 1), line("pain after exercise. Swelling remained.", 100, 2)]
+    chunks = chunk_pdf(layout, max_chars=45)
+    assert [(c.page, c.text) for c in chunks] == [(1, "The patient reported pain after exercise."), (2, "Swelling remained.")]
+
+
+def test_a_paragraph_over_a_page_break_that_is_not_split_keeps_its_first_page() -> None:
+    layout: list[Item] = [line("The patient reported", 700, 1), line("pain after exercise.", 100, 2)]
+    assert [(c.page, c.text) for c in chunk_pdf(layout)] == [(1, "The patient reported pain after exercise.")]
+
+
+def test_a_file_with_only_a_table_still_gives_its_table_chunk() -> None:
+    chunks = chunk_pdf([table([["Test", "Value"], ["CRP", "8.2"]])])
+    assert [(c.kind, c.section_title, c.text) for c in chunks] == [("table", None, "Test Value\nCRP 8.2")]
+
+
+def test_a_file_with_only_one_margin_line_keeps_it_and_does_not_fail() -> None:
+    assert chunk_pdf([line("Clinic record", 25, 1, size=8, margin=True)]) == [
+        PdfChunk(0, 1, None, "text", "Clinic record")
+    ]
+
+
 def test_a_short_section_is_never_split() -> None:
     layout: list[Item] = [heading("Notes", 50), line("Short text.", 100)]
     assert len(chunk_pdf(layout)) == 1 and MAX_CHARS > len("Short text.")
@@ -222,6 +256,12 @@ def test_a_table_over_the_maximum_is_split_by_rows_with_the_header_in_every_piec
     assert len(chunks) > 1
     assert all(c.kind == "table" and c.text.startswith("Week Pain\n") and len(c.text) <= 120 for c in chunks)
     assert "\n".join(c.text.split("\n", 1)[1] for c in chunks) == "\n".join(" ".join(row) for row in rows[1:])
+
+
+def test_one_row_longer_than_the_maximum_stays_whole_with_the_header() -> None:
+    long_row = "x" * 1700
+    chunks = chunk_pdf([table([["Finding"], [long_row], ["short"]])], max_chars=1600)
+    assert [c.text for c in chunks] == [f"Finding\n{long_row}", "Finding\nshort"]
 
 
 def test_a_table_on_the_next_page_is_its_own_chunk_with_its_own_page_and_header() -> None:
