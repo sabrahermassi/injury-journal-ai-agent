@@ -49,6 +49,7 @@ from app.agent.tools import collecting_citations
 from app.agent.writes import confirm_write
 from app.ask_notes.answer import NOT_FOUND, REFUSAL, Citation
 from app.ask_notes.input_check import (
+    ADVICE,
     OUT_OF_SCOPE,
     emergency_level,
     emergency_message,
@@ -80,7 +81,7 @@ OUTCOMES: dict[str, query_log.Outcome] = {
     "needs_clarification": "needs_clarification",
 }
 # Fix list #21: the off-topic reply was logged as "answered" with no scope, so refusals couldn't be counted.
-REFUSALS = (OUT_OF_SCOPE, NOT_UNDERSTOOD)
+REFUSALS = (OUT_OF_SCOPE, NOT_UNDERSTOOD, ADVICE)  # ADVICE: askNotes refused a question that asks for advice
 
 
 def log_outcome(trace: query_log.QueryTrace, result: AgentResult) -> None:

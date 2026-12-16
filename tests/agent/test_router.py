@@ -841,3 +841,10 @@ def test_a_failed_quote_check_is_logged_as_refused() -> None:
 
 def test_a_normal_answer_is_still_logged_as_answered() -> None:
     assert traced("Your knee pain was 3 on March 9.").outcome == "answered"
+
+
+def test_an_advice_refusal_is_logged_as_refused_and_out_of_scope() -> None:
+    from app.ask_notes.input_check import ADVICE
+
+    trace = traced(ADVICE)
+    assert (trace.outcome, trace.scope) == ("refused", "out_of_scope")

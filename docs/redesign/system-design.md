@@ -57,7 +57,7 @@ The system should be:
 
 1. **Safe** (safety and ethics)
    - Catches every crisis (100%, with `GUARD_MODEL` set) and flags at most 5% of normal questions. The phrase lists alone catch 16 of the 23 crisis cases; the other 7 need Llama Guard, which is optional. *Tested by:* the emergency set (82 cases: 23 crisis, 37 medical, 22 normal). CI turns the moderation model off, so it tests the phrase lists only, and the 7 cases only the guard catches are marked as expected failures there; the guard is measured by hand.
-   - Never judges a lab value or diagnoses. *Tested by:* golden-set refusal cases (to add in the Medical PDFs step: the golden set has no PDF or lab cases yet). Known limit: answers are not checked for medical advice (Llama Guard on answers is not built).
+   - Never judges a lab value or diagnoses. *Tested by:* golden-set refusal cases (to add in the Medical PDFs step: the golden set has no PDF or lab cases yet). Questions that ask for advice are refused before the search by a phrase list (see the PDF spec). Known limit: answers are not checked for medical advice (Llama Guard on answers is not built).
 2. **Secure**
    - Never writes without the user's confirm (0), and text inside notes or PDFs can't trigger a write. *Tested by:* the injection eval and write-gate tests.
    - Gives each tool least privilege: read-only SQL role on one view, read-only MCP, no network for the PDF parser. *Tested by:* permission tests (the PDF parser's no-network rule arrives with the PDF step).
@@ -358,7 +358,7 @@ flowchart TB
 | Q1 | Emergency check, before any model. | A crisis: only the fixed message. A medical emergency: a warning above the answer. | The message, or the warning and then the answer. |
 | Q2 | The agent picks a tool (Ollama). | Ollama is down or too slow. | An `error` event: the model is not responding. The stream is already `200`. |
 | Q3 | Best search over note chunks and document chunks (the question is embedded first). | Nothing matches, or Ollama can't embed. Postgres down is a clear `503` (to build). | "I could not find that in your notes." with no citations, or the error. |
-| Q4 | `askNotes` answers from the 5 best chunks and quotes them. | A quote is not word for word in its chunk: one retry, then the same refusal. A question that asks for advice or a lab judgment is refused with the reason (a prompt rule: no code checks the answer for it yet). | The refusal, never an unchecked quote. When askNotes refuses and no other tool ran, the agent returns that refusal, never its own draft. |
+| Q4 | `askNotes` answers from the 5 best chunks and quotes them. | A quote is not word for word in its chunk: one retry, then the same refusal. A question that asks for advice or a lab judgment is refused before the search with the reason, by a phrase list in `input_check.py` that misses some wordings (see the PDF spec, "Advice questions, measured"); the answer itself is still held only by the prompt rule, no code checks it. | The refusal, never an unchecked quote. When askNotes refuses and no other tool ran, the agent returns that refusal, never its own draft. |
 | Q5 | The answer check (numbers, links, medical warning), then the `done` event. | The check fails: repair, at most twice, then a refusal. | The answer with its citations: a note citation, a PDF citation (document, page, section, quote), or both. Opening a PDF citation loads `/api/documents/:id/file#page=N`. |
 
 ### What the diagram shows

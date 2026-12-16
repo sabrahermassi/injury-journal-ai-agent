@@ -113,3 +113,27 @@ def test_the_agents_quote_lines_name_a_pdf_by_its_document_page_and_date() -> No
     note = Citation(note_id=7, chunk_id=1, start=0, end=5, quote="Knee", note_date=DAY)
     pdf = Citation(document_id=3, chunk_id=2, page=2, quote="Suspected", doc_date=DAY)
     assert quote_lines([note, pdf]) == '- "Knee" (note 7, dated 2024-03-12)\n- "Suspected" (document 3, page 2, dated 2024-03-12)'
+
+
+def test_a_pdf_quote_that_differs_only_by_a_line_break_passes_and_an_invented_one_is_retried_once_then_refused(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    from app.ask_notes.answer import REFUSAL, answer_from_chunks
+
+    chunks = [pdf_chunk(text="Suspected medial meniscus\nstrain of the  left knee.")]
+    good = '{"found": true, "quotes": [{"chunkId": 1, "text": "medial meniscus strain of the left knee"}], "answer": "A meniscus strain."}'
+    bad = '{"found": true, "quotes": [{"chunkId": 1, "text": "a torn ACL of the left knee"}], "answer": "A torn ACL."}'
+    replies = [good]
+    monkeypatch.setattr("app.ask_notes.answer.chat", lambda messages: replies.pop(0))
+    passed = answer_from_chunks("What is the diagnosis?", chunks)
+    assert not passed.refused and passed.citations[0].page == 2 and passed.citations[0].document_id == 3
+    calls: list[int] = []
+    replies = [bad, bad]
+
+    def counted_chat(messages: list[dict[str, str]]) -> str:
+        calls.append(1)
+        return replies.pop(0)
+
+    monkeypatch.setattr("app.ask_notes.answer.chat", counted_chat)
+    refused = answer_from_chunks("What is the diagnosis?", chunks)
+    assert (refused.refused, refused.answer, refused.citations, len(calls)) == (True, REFUSAL, [], 2)
