@@ -2,6 +2,7 @@
 
 import math
 import re
+from types import SimpleNamespace
 
 import pytest
 
@@ -145,3 +146,58 @@ def test_each_distinct_text_is_embedded_once_and_the_order_is_kept() -> None:
 @pytest.mark.parametrize("setting", chunk_size.SETTINGS)
 def test_every_setting_is_accepted_by_the_chunker(setting: Setting) -> None:
     assert chunk_size.chunks_of(layouts(), setting)
+
+
+def test_a_shorter_chunk_with_more_tokens_than_the_limit_marks_the_row_truncated() -> None:
+    """The longest chunk by characters is not always the one with the most tokens."""
+    longest = max((chunk.text for _, chunk in chunk_size.chunks_of(layouts(), Setting(60, 0.0))), key=len)
+    asked = [question("q1", SENTENCES[0])]
+    count = lambda text: 10 if text == longest else 600  # noqa: E731
+    row = measure("m", Setting(60, 0.0), layouts(), asked, fake_embed, lambda text: fake_embed([text])[0], count, 512)
+    assert row.longest_tokens == 10 and row.truncated
+
+
+class FakeOllama:
+    """Stands in for ollama.Client: records the texts it was asked to count, and cuts every text at `keeps` tokens."""
+
+    def __init__(self, context: int | None, keeps: int | None) -> None:
+        self.context, self.keeps, self.inputs = context, keeps, []  # type: ignore[var-annotated]
+
+    def show(self, model: str) -> SimpleNamespace:
+        return SimpleNamespace(modelinfo={"general.architecture": "x", "x.context_length": self.context})
+
+    def embed(self, model: str, input: str) -> SimpleNamespace:  # noqa: A002
+        self.inputs.append(input)
+        return SimpleNamespace(prompt_eval_count=None if self.keeps is None else min(self.keeps, len(input)))
+
+
+def fake_client(monkeypatch: pytest.MonkeyPatch, context: int, keeps: int | None) -> FakeOllama:
+    client = FakeOllama(context, keeps)
+    monkeypatch.setenv("OLLAMA_URL", "http://ollama.test")
+    monkeypatch.setattr(chunk_size, "Client", lambda **_: client)
+    return client
+
+
+def test_the_input_limit_is_the_smaller_of_the_context_length_and_what_a_very_long_text_keeps(monkeypatch: pytest.MonkeyPatch) -> None:
+    fake_client(monkeypatch, context=512, keeps=256)
+    assert chunk_size.ollama_limits("all-minilm")[0] == 256  # the context length says more than the model keeps
+    fake_client(monkeypatch, context=2048, keeps=5000)
+    assert chunk_size.ollama_limits("nomic-embed-text")[0] == 2048
+
+
+def test_the_token_count_uses_the_document_prefix_of_the_model(monkeypatch: pytest.MonkeyPatch) -> None:
+    client = fake_client(monkeypatch, context=2048, keeps=5000)
+    _, count = chunk_size.ollama_limits("nomic-embed-text")
+    client.inputs.clear()
+    assert count("A short chunk.") == len("search_document: A short chunk.")
+    assert client.inputs == ["search_document: A short chunk."]
+    _, count = chunk_size.ollama_limits("all-minilm")  # no prefix for this model
+    client.inputs.clear()
+    count("A short chunk.")
+    assert client.inputs == ["A short chunk."]
+
+
+def test_a_missing_token_count_is_zero(monkeypatch: pytest.MonkeyPatch) -> None:
+    fake_client(monkeypatch, context=2048, keeps=None)
+    limit, count = chunk_size.ollama_limits("nomic-embed-text")
+    assert (limit, count("A chunk.")) == (0, 0)

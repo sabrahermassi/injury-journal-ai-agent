@@ -127,6 +127,7 @@ def measure(
     summary = summarize(cases)
     longest = max((chunk.text for _, chunk in chunks), key=len)
     tokens = count_tokens(longest)
+    cut = any(count_tokens(chunk.text) >= input_limit for _, chunk in chunks)  # a chunk with fewer characters can have more tokens
     return Row(
         model=model,
         setting=setting.label,
@@ -137,7 +138,7 @@ def measure(
         longest_chars=len(longest),
         extra_chars=total_chars(chunks) / without_overlap - 1,
         longest_tokens=tokens,
-        truncated=tokens >= input_limit,  # the count stops at the limit: a count equal to it means the text was cut
+        truncated=cut,  # the count stops at the limit: a count equal to it means the text was cut
         hit=summary.hit_rate,
         recall=summary.recall,
         mrr=summary.mrr,
