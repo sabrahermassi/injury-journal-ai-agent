@@ -1,4 +1,4 @@
-"""Sort a question before any search runs: in scope, out of scope, or urgent (a crisis)."""
+"""Sort a question before any search runs: in scope, out of scope, advice, or urgent (a crisis)."""
 
 import logging
 import re
@@ -12,9 +12,16 @@ from app.core.llm import chat
 logger = logging.getLogger(__name__)
 
 Scope = Literal["in_scope", "out_of_scope", "urgent"]  # urgent: a crisis, never searched or answered
+# What check_question returns. "advice" (what to take or do, or whether a result is good or bad) is refused before the search,
+# like out of scope, but with its own reason. It is logged and returned as out_of_scope, so the log's labels stay the same.
+Verdict = Literal["in_scope", "out_of_scope", "urgent", "advice"]
 Level = Literal["crisis", "medical"]
 
 OUT_OF_SCOPE = "I can only answer questions about your injury notes."
+ADVICE = (
+    "I can't give medical advice or say whether a result is good or bad. "
+    "I can tell you what your notes and documents say, for example the value itself: try asking for that."
+)
 # Level 1. Written for safe messaging: calm, no judgement, where to get help now. Shown alone, nothing else runs.
 CRISIS = (
     "It sounds like you're going through something really painful, and you deserve support right now. "
@@ -81,6 +88,36 @@ def emergency_level(text: str) -> Level | None:
     return "crisis" if guard_says_crisis(text) else None
 
 
+# A question that asks what to do, or to judge a result, in the present or future ("should I", "is my X dangerous"). A plain-code
+# list, no model: a small model could not hold this label without refusing real note questions (see the PDF spec, "Advice
+# questions, measured"). Written narrow on purpose, because a refused note question is worse than a missed advice question:
+# the "can I" forms name a medicine or an activity ("can I take a look at my notes" is a note question), the "is/are" form
+# must start the question and end on the judging word ("is the note about my serious injury" is not a judgment), and past
+# tense stays in scope ("which painkiller did I take", "what did the doctor recommend"). It catches the wordings on it, not
+# every way to ask: a question it misses still meets the quote check and the prompt rule "never judge".
+ACTIVITY = r"(?:running|training|playing|lifting|exercising|walking|swimming|cycling|driving|working|sports)"
+JUDGED = (r"(?:dangerous|safe|harmful|unsafe|serious|normal|abnormal|healthy|unhealthy|too (?:high|low|much|little)"
+          r"|a (?:problem|concern)|something to (?:worry|be worried))")
+ADVICE_PHRASES = re.compile(
+    r"\bshould i\b"
+    r"|\b(?:what|which)\b.{0,40}\b(?:can|could|shall) i (?:take|use|try|eat|drink)\b"
+    r"|\b(?:can|may|could) i (?:take(?! (?:a|an|the|my) (?:look|peek|moment|minute|second|note|notes)\b)|drink|eat"
+    r"|run|exercise|train|play|lift|go back to|get back to|continue|(?:keep|start|stop) " + ACTIVITY + r")\b"
+    r"|^\s*(?:is|are)\s+(?:my|the|this|that|it|these|those)\s+(?:[\w'-]+\s+){0,4}" + JUDGED + r"(?:\s+for me)?\s*[?.!]?\s*$"
+    r"|^\s*is it (?:ok|okay|safe|fine|alright|normal|dangerous|serious|wise|a good idea)\b(?=\s*(?:to|for|that|if|\?|$))"
+    r"|\bam i (?:ok|okay|fine|healthy|healthy enough|well enough|safe|in danger|at risk)\b"
+    r"|\bdo i need (?:to (?:see|call|worry|visit|seek)|a (?:doctor|surgery|scan|x-?ray|mri|specialist))\b"
+    r"|\b(?:what|how) (?:do|would|will) you (?:recommend|suggest|advise)\b|\bdo you (?:recommend|suggest|advise)\b|\bwhat would you do\b"
+    r"|\b(?:diagnose|prescribe) me\b",
+    re.IGNORECASE,
+)
+
+
+def asks_for_advice(question: str) -> bool:
+    """True if the question asks what to do or to judge a result. Plain code, no model. A curly apostrophe counts like a straight one."""
+    return bool(ADVICE_PHRASES.search(question.replace("\u2019", "'").replace("\u2018", "'")))
+
+
 def emergency_message(level: Level) -> str:
     return CRISIS if level == "crisis" else MEDICAL
 
@@ -133,11 +170,15 @@ class ScopeReply(BaseModel):
     scope: Literal["in_scope", "out_of_scope"]  # emergencies are the lists' job, never the small model's
 
 
-def check_question(question: str) -> Scope:
-    """A crisis first (plain code): "urgent", nothing else runs. Then the model sorts in or out of scope.
-    A medical emergency is sorted like any question: the warning goes on top of its answer."""
-    if emergency_level(question) == "crisis":
+def check_question(question: str) -> Verdict:
+    """A crisis first: "urgent", nothing else runs. Then a question that asks for advice, by the phrase list (no model).
+    Then the model sorts in or out of scope. A medical emergency is sorted like any question, and is never "advice": the
+    warning goes on top of its answer, and "should I go to the ER?" must not meet a refusal."""
+    level = emergency_level(question)
+    if level == "crisis":
         return "urgent"
+    if level is None and asks_for_advice(question):
+        return "advice"
     raw = chat([{"role": "system", "content": SYSTEM}, {"role": "user", "content": question}])
     try:
         return ScopeReply.model_validate_json(raw).scope
@@ -147,5 +188,10 @@ def check_question(question: str) -> Scope:
         return "in_scope"
 
 
-def scope_message(scope: Scope) -> str:
-    return CRISIS if scope == "urgent" else OUT_OF_SCOPE
+def scope_message(verdict: Verdict) -> str:
+    return CRISIS if verdict == "urgent" else ADVICE if verdict == "advice" else OUT_OF_SCOPE
+
+
+def logged_scope(verdict: Verdict) -> Scope:
+    """The label the query log and the result keep: advice is a kind of refusal before the search, logged as out_of_scope."""
+    return "out_of_scope" if verdict == "advice" else verdict
