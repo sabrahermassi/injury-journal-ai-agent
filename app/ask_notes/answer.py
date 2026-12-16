@@ -9,7 +9,7 @@ from pydantic import BaseModel, ConfigDict, Field, SerializerFunctionWrapHandler
 
 from app.ask_notes.best_search import RERANK_CUTOFF, best_search
 from app.ask_notes.exact_path import with_exact_filters
-from app.ask_notes.input_check import Scope, check_question, scope_message
+from app.ask_notes.input_check import Scope, Verdict, check_question, logged_scope, scope_message
 from app.ask_notes.retrieve import RetrievedChunk, retrieve
 from app.core import query_log
 from app.ask_notes.stream_answer import AnswerField, AnswerStream
@@ -107,7 +107,7 @@ class AskResult(BaseModel):
     answer: str
     citations: list[Citation]
     refused: bool  # True when no checked answer could be given
-    scope: Scope = "in_scope"  # out_of_scope and urgent questions are never searched
+    scope: Scope = "in_scope"  # out_of_scope (advice too) and urgent questions are never searched
 
 
 def normalize(text: str) -> str:
@@ -230,19 +230,20 @@ def notes_talk_about(question: str, embed_model: str, filters: SearchFilters | N
 
 def scoped_chunks(
     question: str, embed_model: str, filters: SearchFilters | None, top_k: int, user_id: str
-) -> tuple[Scope, list[RetrievedChunk]]:
-    """The input check, then the search. Returns the final scope and the chunks to answer from.
+) -> tuple[Verdict, list[RetrievedChunk]]:
+    """The input check, then the search. Returns the final verdict and the chunks to answer from.
 
     Urgent: stop at once, no search. Out of scope: check the notes anyway, because the small model often
     calls real note questions "out of scope" ("What was my 10 km time?"). If the notes clearly talk about
-    it, the question is in scope after all.
+    it, the question is in scope after all. Advice is never overruled: a question about what to take for
+    "my knee" always talks about the notes, and it still asks for advice.
     """
     scope = check_question(question)
     if scope == "out_of_scope" and notes_talk_about(question, embed_model, filters, user_id):
         scope = "in_scope"
     trace = query_log.current()
     if trace is not None:
-        trace.scope = scope
+        trace.scope = logged_scope(scope)
     if scope != "in_scope":
         return scope, []
     return scope, search_chunks(question, embed_model, filters, top_k, user_id)
@@ -305,7 +306,7 @@ def ask(
     forget_last_call()
     scope, chunks = scoped_chunks(question, embed_model, filters, top_k, user_id)
     if scope != "in_scope":
-        return log_result(AskResult(answer=scope_message(scope), citations=[], refused=True, scope=scope))
+        return log_result(AskResult(answer=scope_message(scope), citations=[], refused=True, scope=logged_scope(scope)))
     if not chunks:
         return log_result(AskResult(answer=NOT_FOUND, citations=[], refused=True))
     return answer_from_chunks(question, chunks, stream)

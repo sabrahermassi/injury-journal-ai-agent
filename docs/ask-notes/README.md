@@ -84,7 +84,12 @@ the emergency lists first, before its router and the agent.
    - **Llama Guard** (only with `GUARD_MODEL` set), when neither list fired: self-harm in words the lists
      don't have ("I don't want to wake up tomorrow") gets the crisis message
      ([details](../agent/emergency-check.md#llama-guard)).
-2. **The model sorts the rest** into in scope or out of scope. It can't call a question urgent: the small
+2. **A phrase list for advice, in plain code** (`asks_for_advice`, after the emergency check, no model). "Should I stop running?",
+   "Is my uric acid level dangerous?" and "What medicine can I take?" ask the agent to advise or to judge a result, which it
+   never does: they get "I can't give medical advice or say whether a result is good or bad" and what to ask instead, with no
+   search. A medical emergency skips this list. Past tense stays in scope ("Which painkiller did I take?"), and so do "Can I take a look at my note?" and "What do I have scheduled?". Measured, with its
+   limits, in the [PDF spec](../redesign/pdf-ingestion-spec.md#advice-questions-measured); a model label for it was tried and removed.
+3. **The model sorts the rest** into in scope or out of scope. It can't call a question urgent: the small
    model had little safety training and is easy to talk around, so it is never trusted to catch an
    emergency ([what isn't relied on](../agent/emergency-check.md#what-isnt-relied-on)). Out of scope gets "I can only answer questions about your
    injury notes", unless a note is close in meaning (see Trade-offs).
@@ -94,7 +99,7 @@ The lists can't be complete: a wording that isn't on them is missed. The test se
 `tests/ask_notes/test_emergency_cases.py`. Done when every crisis and medical case is caught and at most 5%
 of normal ones get a warning. A case marked `until` is a known miss for a later layer: `"until": "classifier"` cases are
 caught by Llama Guard, which the tests fake ([emergency-check](../agent/emergency-check.md)). `app/ask_notes/evaluation/input_check.py` prints both: the model's
-sorting on `eval/ask_notes/input_check.json` and the lists on the test set.
+sorting and the advice list on `eval/ask_notes/input_check.json`, and the emergency lists on the test set.
 
 ## Chunk size choice
 
