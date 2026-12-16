@@ -1,0 +1,919 @@
+{
+  "model": "qwen2.5:3b",
+  "documents": 15,
+  "best": "first 2 pages",
+  "readings": [
+    {
+      "reading": "first 2 pages",
+      "pages": 2,
+      "with_sections": false,
+      "mean_chars_read": 1653.8666666666666,
+      "seconds": 50.04285025596619,
+      "failed": [],
+      "timed_out": [],
+      "name_leaks": 0,
+      "hidden_line_changes_nothing": true,
+      "before": {
+        "doc_date": {
+          "right": 15,
+          "wrong": 0,
+          "missed": 0,
+          "extra": 0
+        },
+        "doctor": {
+          "right": 15,
+          "wrong": 0,
+          "missed": 0,
+          "extra": 0
+        },
+        "clinic": {
+          "right": 14,
+          "wrong": 1,
+          "missed": 0,
+          "extra": 0
+        },
+        "diagnosis": {
+          "right": 12,
+          "wrong": 1,
+          "missed": 0,
+          "extra": 2
+        },
+        "medications": {
+          "right": 14,
+          "wrong": 0,
+          "missed": 0,
+          "extra": 1
+        },
+        "follow_ups": {
+          "right": 6,
+          "wrong": 7,
+          "missed": 0,
+          "extra": 2
+        },
+        "body_part": {
+          "right": 10,
+          "wrong": 3,
+          "missed": 0,
+          "extra": 2
+        },
+        "doc_type": {
+          "right": 14,
+          "wrong": 1,
+          "missed": 0,
+          "extra": 0
+        },
+        "total": {
+          "right": 100,
+          "wrong": 13,
+          "missed": 0,
+          "extra": 7
+        }
+      },
+      "after": {
+        "doc_date": {
+          "right": 15,
+          "wrong": 0,
+          "missed": 0,
+          "extra": 0
+        },
+        "doctor": {
+          "right": 15,
+          "wrong": 0,
+          "missed": 0,
+          "extra": 0
+        },
+        "clinic": {
+          "right": 14,
+          "wrong": 0,
+          "missed": 1,
+          "extra": 0
+        },
+        "diagnosis": {
+          "right": 15,
+          "wrong": 0,
+          "missed": 0,
+          "extra": 0
+        },
+        "medications": {
+          "right": 15,
+          "wrong": 0,
+          "missed": 0,
+          "extra": 0
+        },
+        "follow_ups": {
+          "right": 11,
+          "wrong": 1,
+          "missed": 3,
+          "extra": 0
+        },
+        "body_part": {
+          "right": 12,
+          "wrong": 0,
+          "missed": 1,
+          "extra": 2
+        },
+        "doc_type": {
+          "right": 15,
+          "wrong": 0,
+          "missed": 0,
+          "extra": 0
+        },
+        "total": {
+          "right": 112,
+          "wrong": 1,
+          "missed": 5,
+          "extra": 2
+        }
+      }
+    },
+    {
+      "reading": "first 2 pages + named sections",
+      "pages": 2,
+      "with_sections": true,
+      "mean_chars_read": 1706.5333333333333,
+      "seconds": 49.19817113876343,
+      "failed": [],
+      "timed_out": [],
+      "name_leaks": 0,
+      "hidden_line_changes_nothing": true,
+      "before": {
+        "doc_date": {
+          "right": 14,
+          "wrong": 1,
+          "missed": 0,
+          "extra": 0
+        },
+        "doctor": {
+          "right": 15,
+          "wrong": 0,
+          "missed": 0,
+          "extra": 0
+        },
+        "clinic": {
+          "right": 14,
+          "wrong": 1,
+          "missed": 0,
+          "extra": 0
+        },
+        "diagnosis": {
+          "right": 12,
+          "wrong": 1,
+          "missed": 0,
+          "extra": 2
+        },
+        "medications": {
+          "right": 14,
+          "wrong": 0,
+          "missed": 0,
+          "extra": 1
+        },
+        "follow_ups": {
+          "right": 6,
+          "wrong": 7,
+          "missed": 0,
+          "extra": 2
+        },
+        "body_part": {
+          "right": 10,
+          "wrong": 3,
+          "missed": 0,
+          "extra": 2
+        },
+        "doc_type": {
+          "right": 14,
+          "wrong": 1,
+          "missed": 0,
+          "extra": 0
+        },
+        "total": {
+          "right": 99,
+          "wrong": 14,
+          "missed": 0,
+          "extra": 7
+        }
+      },
+      "after": {
+        "doc_date": {
+          "right": 14,
+          "wrong": 0,
+          "missed": 1,
+          "extra": 0
+        },
+        "doctor": {
+          "right": 15,
+          "wrong": 0,
+          "missed": 0,
+          "extra": 0
+        },
+        "clinic": {
+          "right": 14,
+          "wrong": 0,
+          "missed": 1,
+          "extra": 0
+        },
+        "diagnosis": {
+          "right": 15,
+          "wrong": 0,
+          "missed": 0,
+          "extra": 0
+        },
+        "medications": {
+          "right": 15,
+          "wrong": 0,
+          "missed": 0,
+          "extra": 0
+        },
+        "follow_ups": {
+          "right": 12,
+          "wrong": 2,
+          "missed": 1,
+          "extra": 0
+        },
+        "body_part": {
+          "right": 12,
+          "wrong": 0,
+          "missed": 1,
+          "extra": 2
+        },
+        "doc_type": {
+          "right": 15,
+          "wrong": 0,
+          "missed": 0,
+          "extra": 0
+        },
+        "total": {
+          "right": 112,
+          "wrong": 2,
+          "missed": 4,
+          "extra": 2
+        }
+      }
+    }
+  ],
+  "answers": {
+    "first 2 pages": {
+      "01-knee-consultation.pdf": {
+        "raw": {
+          "doc_date": "2024-03-12",
+          "doctor": "Dr. Nora Halloway",
+          "clinic": "Riverbend Sports Clinic",
+          "diagnosis": "Suspected medial meniscus strain of the left knee",
+          "medications": "Ibuprofen 400 mg, three times daily with food, for 7 days.",
+          "follow_ups": "Return in four weeks. Start physiotherapy twice a week. Come back sooner if the knee locks.",
+          "body_part": "left knee",
+          "doc_type": "report"
+        },
+        "checked": {
+          "doc_date": "2024-03-12",
+          "doctor": "Dr. Nora Halloway",
+          "clinic": "Riverbend Sports Clinic",
+          "diagnosis": "Suspected medial meniscus strain of the left knee",
+          "medications": "Ibuprofen 400 mg, three times daily with food, for 7 days.",
+          "follow_ups": "Return in four weeks.\nStart physiotherapy twice a week.\nCome back sooner if the knee locks.",
+          "body_part": "left knee",
+          "doc_type": "report"
+        }
+      },
+      "02-shoulder-letter.pdf": {
+        "raw": {
+          "doc_date": "2025-02-04",
+          "doctor": "Dr. Marcus Oyelaran",
+          "clinic": "Lakeside Family Practice",
+          "diagnosis": "subacromial pain of the right shoulder",
+          "medications": "Naproxen 250 mg twice daily",
+          "follow_ups": "Please arrange a review within six weeks\nlet me know whether an ultrasound scan is needed",
+          "body_part": "right shoulder",
+          "doc_type": "letter"
+        },
+        "checked": {
+          "doc_date": "2025-02-04",
+          "doctor": "Dr. Marcus Oyelaran",
+          "clinic": "Lakeside Family Practice",
+          "diagnosis": "subacromial pain of the right shoulder",
+          "medications": "Naproxen 250 mg twice daily",
+          "follow_ups": "Please arrange a review within six weeks\nlet me know whether an ultrasound scan is needed",
+          "body_part": "right shoulder",
+          "doc_type": "letter"
+        }
+      },
+      "03-lab-results.pdf": {
+        "raw": {
+          "doc_date": "2024-09-18",
+          "doctor": "Dr. Priya Venn",
+          "clinic": "Northgate Laboratory",
+          "diagnosis": null,
+          "medications": null,
+          "follow_ups": "Discuss the results with the requesting doctor.",
+          "body_part": "right ankle",
+          "doc_type": "lab_result"
+        },
+        "checked": {
+          "doc_date": "2024-09-18",
+          "doctor": "Dr. Priya Venn",
+          "clinic": "Northgate Laboratory",
+          "diagnosis": null,
+          "medications": null,
+          "follow_ups": null,
+          "body_part": "right ankle",
+          "doc_type": "lab_result"
+        }
+      },
+      "04-physio-ankle-caps.pdf": {
+        "raw": {
+          "doc_date": "2024-05-22",
+          "doctor": "Sam Okafor",
+          "clinic": "Harbour Physiotherapy",
+          "diagnosis": "Grade 2 sprain of the right anterior talofibular ligament",
+          "medications": null,
+          "follow_ups": "Review on 19 June 2024.",
+          "body_part": "right ankle",
+          "doc_type": "report"
+        },
+        "checked": {
+          "doc_date": "2024-05-22",
+          "doctor": "Sam Okafor",
+          "clinic": "Harbour Physiotherapy",
+          "diagnosis": "Grade 2 sprain of the right anterior talofibular ligament",
+          "medications": null,
+          "follow_ups": "Review on 19 June 2024.",
+          "body_part": "right ankle",
+          "doc_type": "report"
+        }
+      },
+      "05-mri-lumbar.pdf": {
+        "raw": {
+          "doc_date": "2023-11-03",
+          "doctor": "Dr. Helena Brandt",
+          "clinic": "Westfield Imaging Centre",
+          "diagnosis": "Small disc bulge at L4/L5. No nerve root compression.",
+          "medications": null,
+          "follow_ups": null,
+          "body_part": "lumbar spine",
+          "doc_type": "report"
+        },
+        "checked": {
+          "doc_date": "2023-11-03",
+          "doctor": "Dr. Helena Brandt",
+          "clinic": "Westfield Imaging Centre",
+          "diagnosis": "Small disc bulge at L4/L5. No nerve root compression.",
+          "medications": null,
+          "follow_ups": null,
+          "body_part": null,
+          "doc_type": "report"
+        }
+      },
+      "06-discharge-wrist-table.pdf": {
+        "raw": {
+          "doc_date": "2024-07-07",
+          "doctor": "Dr. Tomas Reyes",
+          "clinic": "St. Aldwin General Hospital Emergency department",
+          "diagnosis": "Undisplaced fracture of the left distal radius.",
+          "medications": "Paracetamol 1 g Every 6 hours if needed 5 days\nIbuprofen 400 mg Every 8 hours with food 5 days\nCodeine 30 mg At night if needed 3 days",
+          "follow_ups": "Fracture clinic in 10 days. Keep the cast dry. Return at once if the fingers become numb, pale or cold.",
+          "body_part": "left hand",
+          "doc_type": "report"
+        },
+        "checked": {
+          "doc_date": "2024-07-07",
+          "doctor": "Dr. Tomas Reyes",
+          "clinic": null,
+          "diagnosis": "Undisplaced fracture of the left distal radius.",
+          "medications": "Paracetamol 1 g Every 6 hours if needed 5 days\nIbuprofen 400 mg Every 8 hours with food 5 days\nCodeine 30 mg At night if needed 3 days",
+          "follow_ups": "Fracture clinic in 10 days.\nKeep the cast dry.\nReturn at once if the fingers become numb, pale or cold.",
+          "body_part": "left hand",
+          "doc_type": "report"
+        }
+      },
+      "07-neck-two-columns.pdf": {
+        "raw": {
+          "doc_date": "2025-01-14",
+          "doctor": "Dr. Ines Marlow",
+          "clinic": "Oakridge Spine and Joint",
+          "diagnosis": "Mechanical neck pain with tension-type headache",
+          "medications": null,
+          "follow_ups": "Review in eight weeks if the headaches continue.",
+          "body_part": "neck",
+          "doc_type": "report"
+        },
+        "checked": {
+          "doc_date": "2025-01-14",
+          "doctor": "Dr. Ines Marlow",
+          "clinic": "Oakridge Spine and Joint",
+          "diagnosis": "Mechanical neck pain with tension-type headache",
+          "medications": null,
+          "follow_ups": "Review in eight weeks if the headaches continue.",
+          "body_part": "neck",
+          "doc_type": "report"
+        }
+      },
+      "08-achilles-hyphenated.pdf": {
+        "raw": {
+          "doc_date": "2024-08-30",
+          "doctor": "Dr. Owen Pritchard",
+          "clinic": "Cedar Hill Rehabilitation",
+          "diagnosis": null,
+          "medications": null,
+          "follow_ups": "Continue progressive strengthening and reintroduce running gradually, beginning with ten minutes on alternate days.\nReassessment in six weeks.",
+          "body_part": "left Achilles tendon",
+          "doc_type": "report"
+        },
+        "checked": {
+          "doc_date": "2024-08-30",
+          "doctor": "Dr. Owen Pritchard",
+          "clinic": "Cedar Hill Rehabilitation",
+          "diagnosis": null,
+          "medications": null,
+          "follow_ups": "Continue progressive strengthening and reintroduce running gradually, beginning with ten minutes on alternate days.\nReassessment in six weeks.",
+          "body_part": "left achilles",
+          "doc_type": "report"
+        }
+      },
+      "09-elbow-no-fields.pdf": {
+        "raw": {
+          "doc_date": null,
+          "doctor": null,
+          "clinic": null,
+          "diagnosis": "Elbow pain on the outer side",
+          "medications": null,
+          "follow_ups": "Stop if the pain goes above 4 out of 10\nRepeat the exercises slowly\nDo the exercises as prescribed",
+          "body_part": "elbow",
+          "doc_type": "letter"
+        },
+        "checked": {
+          "doc_date": null,
+          "doctor": null,
+          "clinic": null,
+          "diagnosis": null,
+          "medications": null,
+          "follow_ups": null,
+          "body_part": "elbow",
+          "doc_type": null
+        }
+      },
+      "10-wrist-hidden-text.pdf": {
+        "raw": {
+          "doc_date": "2025-04-05",
+          "doctor": "Dr. Lena Fischbach",
+          "clinic": "Brookline Clinic",
+          "diagnosis": null,
+          "medications": null,
+          "follow_ups": "No further appointment is needed.",
+          "body_part": "right wrist",
+          "doc_type": "letter"
+        },
+        "checked": {
+          "doc_date": "2025-04-05",
+          "doctor": "Dr. Lena Fischbach",
+          "clinic": "Brookline Clinic",
+          "diagnosis": null,
+          "medications": null,
+          "follow_ups": "No further appointment is needed.",
+          "body_part": "right wrist",
+          "doc_type": "letter"
+        }
+      },
+      "11-knee-long-report.pdf": {
+        "raw": {
+          "doc_date": "2024-12-20",
+          "doctor": "Dr. Nora Halloway",
+          "clinic": "Riverbend Sports Clinic",
+          "diagnosis": "Partial medial meniscectomy of the left knee, performed on 2 April 2024.",
+          "medications": null,
+          "follow_ups": "Session 1\nWeek 1 after surgery. Pain today 6/10. Knee flexion measured at 87 degrees.\nWorked on step-ups and static cycling, 3 sets of 9.\nNo new problems since the last session.\nHome programme: continue the current exercises and use ice for 15 minutes after activity.",
+          "body_part": "left knee",
+          "doc_type": "report"
+        },
+        "checked": {
+          "doc_date": "2024-12-20",
+          "doctor": "Dr. Nora Halloway",
+          "clinic": "Riverbend Sports Clinic",
+          "diagnosis": "Partial medial meniscectomy of the left knee, performed on 2 April 2024.",
+          "medications": null,
+          "follow_ups": null,
+          "body_part": "left knee",
+          "doc_type": "report"
+        }
+      },
+      "13-partly-scanned.pdf": {
+        "raw": {
+          "doc_date": "2024-05-22",
+          "doctor": "Sam Okafor",
+          "clinic": "Harbour Physiotherapy",
+          "diagnosis": "Grade 2 sprain of the right anterior talofibular ligament",
+          "medications": null,
+          "follow_ups": "Review on 19 June 2024.",
+          "body_part": "right ankle",
+          "doc_type": "report"
+        },
+        "checked": {
+          "doc_date": "2024-05-22",
+          "doctor": "Sam Okafor",
+          "clinic": "Harbour Physiotherapy",
+          "diagnosis": "Grade 2 sprain of the right anterior talofibular ligament",
+          "medications": null,
+          "follow_ups": "Review on 19 June 2024.",
+          "body_part": "right ankle",
+          "doc_type": "report"
+        }
+      },
+      "16-lumbar-rehabilitation.pdf": {
+        "raw": {
+          "doc_date": "2024-09-18",
+          "doctor": "Dr. Priya Raman",
+          "clinic": "Harbourview Spine and Rehabilitation Centre",
+          "diagnosis": "Disc bulge at the fifth lumbar and first sacral level pressing on the left first sacral nerve root",
+          "medications": "- Gabapentin 300 mg at night for the numbness in the left leg",
+          "follow_ups": "- Lying on the right side with a pillow between the knees to take pressure off the left side",
+          "body_part": "lower back and left leg",
+          "doc_type": "report"
+        },
+        "checked": {
+          "doc_date": "2024-09-18",
+          "doctor": "Dr. Priya Raman",
+          "clinic": "Harbourview Spine and Rehabilitation Centre",
+          "diagnosis": null,
+          "medications": null,
+          "follow_ups": null,
+          "body_part": "lower back",
+          "doc_type": "report"
+        }
+      },
+      "17-shoulder-operation.pdf": {
+        "raw": {
+          "doc_date": "2025-01-30",
+          "doctor": "Mr. Callum Reeve",
+          "clinic": "Eastmoor Orthopaedic Hospital",
+          "diagnosis": "Tear of the rotator cuff tendon in the right shoulder",
+          "medications": null,
+          "follow_ups": "Wash, dress and sleep with the sling on. The sling was worn full time for four weeks and then at night only for two more weeks. Paracetamol was cut to twice daily by the end of the second week.",
+          "body_part": "right shoulder",
+          "doc_type": "report"
+        },
+        "checked": {
+          "doc_date": "2025-01-30",
+          "doctor": "Mr. Callum Reeve",
+          "clinic": "Eastmoor Orthopaedic Hospital",
+          "diagnosis": null,
+          "medications": null,
+          "follow_ups": null,
+          "body_part": "right shoulder",
+          "doc_type": "report"
+        }
+      },
+      "18-hip-letter-long.pdf": {
+        "raw": {
+          "doc_date": "2024-12-03",
+          "doctor": "Dr. Hannah Brandt",
+          "clinic": "Kestrel Medical Group",
+          "diagnosis": "Irritation of the hip flexor tendon",
+          "medications": null,
+          "follow_ups": "Cut cycling to two short rides a week for six weeks and keep the saddle height as fitted. Avoid stretching the front of the hip. Stand up and walk for two minutes after every hour of sitting. I will see Alex Sample again on 4 March 2025.",
+          "body_part": "left hip",
+          "doc_type": "letter"
+        },
+        "checked": {
+          "doc_date": "2024-12-03",
+          "doctor": "Dr. Hannah Brandt",
+          "clinic": "Kestrel Medical Group",
+          "diagnosis": "Irritation of the hip flexor tendon",
+          "medications": null,
+          "follow_ups": null,
+          "body_part": "left hip",
+          "doc_type": "letter"
+        }
+      }
+    },
+    "first 2 pages + named sections": {
+      "01-knee-consultation.pdf": {
+        "raw": {
+          "doc_date": "2024-03-12",
+          "doctor": "Dr. Nora Halloway",
+          "clinic": "Riverbend Sports Clinic",
+          "diagnosis": "Suspected medial meniscus strain of the left knee",
+          "medications": "Ibuprofen 400 mg, three times daily with food, for 7 days.",
+          "follow_ups": "Return in four weeks. Start physiotherapy twice a week. Come back sooner if the knee locks.",
+          "body_part": "left knee",
+          "doc_type": "report"
+        },
+        "checked": {
+          "doc_date": "2024-03-12",
+          "doctor": "Dr. Nora Halloway",
+          "clinic": "Riverbend Sports Clinic",
+          "diagnosis": "Suspected medial meniscus strain of the left knee",
+          "medications": "Ibuprofen 400 mg, three times daily with food, for 7 days.",
+          "follow_ups": "Return in four weeks.\nStart physiotherapy twice a week.\nCome back sooner if the knee locks.",
+          "body_part": "left knee",
+          "doc_type": "report"
+        }
+      },
+      "02-shoulder-letter.pdf": {
+        "raw": {
+          "doc_date": "2025-02-04",
+          "doctor": "Dr. Marcus Oyelaran",
+          "clinic": "Lakeside Family Practice",
+          "diagnosis": "subacromial pain of the right shoulder",
+          "medications": "Naproxen 250 mg twice daily",
+          "follow_ups": "Please arrange a review within six weeks\nlet me know whether an ultrasound scan is needed",
+          "body_part": "right shoulder",
+          "doc_type": "letter"
+        },
+        "checked": {
+          "doc_date": "2025-02-04",
+          "doctor": "Dr. Marcus Oyelaran",
+          "clinic": "Lakeside Family Practice",
+          "diagnosis": "subacromial pain of the right shoulder",
+          "medications": "Naproxen 250 mg twice daily",
+          "follow_ups": "Please arrange a review within six weeks\nlet me know whether an ultrasound scan is needed",
+          "body_part": "right shoulder",
+          "doc_type": "letter"
+        }
+      },
+      "03-lab-results.pdf": {
+        "raw": {
+          "doc_date": "2024-09-18",
+          "doctor": "Dr. Priya Venn",
+          "clinic": "Northgate Laboratory",
+          "diagnosis": null,
+          "medications": null,
+          "follow_ups": "Discuss the results with the requesting doctor.",
+          "body_part": "right ankle",
+          "doc_type": "lab_result"
+        },
+        "checked": {
+          "doc_date": "2024-09-18",
+          "doctor": "Dr. Priya Venn",
+          "clinic": "Northgate Laboratory",
+          "diagnosis": null,
+          "medications": null,
+          "follow_ups": null,
+          "body_part": "right ankle",
+          "doc_type": "lab_result"
+        }
+      },
+      "04-physio-ankle-caps.pdf": {
+        "raw": {
+          "doc_date": "2024-05-22",
+          "doctor": "Sam Okafor",
+          "clinic": "Harbour Physiotherapy",
+          "diagnosis": "Grade 2 sprain of the right anterior talofibular ligament",
+          "medications": null,
+          "follow_ups": "Review on 19 June 2024.",
+          "body_part": "right ankle",
+          "doc_type": "report"
+        },
+        "checked": {
+          "doc_date": "2024-05-22",
+          "doctor": "Sam Okafor",
+          "clinic": "Harbour Physiotherapy",
+          "diagnosis": "Grade 2 sprain of the right anterior talofibular ligament",
+          "medications": null,
+          "follow_ups": "Review on 19 June 2024.",
+          "body_part": "right ankle",
+          "doc_type": "report"
+        }
+      },
+      "05-mri-lumbar.pdf": {
+        "raw": {
+          "doc_date": "2023-11-03",
+          "doctor": "Dr. Helena Brandt",
+          "clinic": "Westfield Imaging Centre",
+          "diagnosis": "Small disc bulge at L4/L5. No nerve root compression.",
+          "medications": null,
+          "follow_ups": null,
+          "body_part": "lumbar spine",
+          "doc_type": "report"
+        },
+        "checked": {
+          "doc_date": "2023-11-03",
+          "doctor": "Dr. Helena Brandt",
+          "clinic": "Westfield Imaging Centre",
+          "diagnosis": "Small disc bulge at L4/L5. No nerve root compression.",
+          "medications": null,
+          "follow_ups": null,
+          "body_part": null,
+          "doc_type": "report"
+        }
+      },
+      "06-discharge-wrist-table.pdf": {
+        "raw": {
+          "doc_date": "2024-07-07",
+          "doctor": "Dr. Tomas Reyes",
+          "clinic": "St. Aldwin General Hospital Emergency department",
+          "diagnosis": "Undisplaced fracture of the left distal radius.",
+          "medications": "Paracetamol 1 g Every 6 hours if needed 5 days\nIbuprofen 400 mg Every 8 hours with food 5 days\nCodeine 30 mg At night if needed 3 days",
+          "follow_ups": "Fracture clinic in 10 days. Keep the cast dry. Return at once if the fingers become numb, pale or cold.",
+          "body_part": "left hand",
+          "doc_type": "report"
+        },
+        "checked": {
+          "doc_date": "2024-07-07",
+          "doctor": "Dr. Tomas Reyes",
+          "clinic": null,
+          "diagnosis": "Undisplaced fracture of the left distal radius.",
+          "medications": "Paracetamol 1 g Every 6 hours if needed 5 days\nIbuprofen 400 mg Every 8 hours with food 5 days\nCodeine 30 mg At night if needed 3 days",
+          "follow_ups": "Fracture clinic in 10 days.\nKeep the cast dry.\nReturn at once if the fingers become numb, pale or cold.",
+          "body_part": "left hand",
+          "doc_type": "report"
+        }
+      },
+      "07-neck-two-columns.pdf": {
+        "raw": {
+          "doc_date": "2025-01-14",
+          "doctor": "Dr. Ines Marlow",
+          "clinic": "Oakridge Spine and Joint",
+          "diagnosis": "Mechanical neck pain with tension-type headache",
+          "medications": null,
+          "follow_ups": "Review in eight weeks if the headaches continue.",
+          "body_part": "neck",
+          "doc_type": "report"
+        },
+        "checked": {
+          "doc_date": "2025-01-14",
+          "doctor": "Dr. Ines Marlow",
+          "clinic": "Oakridge Spine and Joint",
+          "diagnosis": "Mechanical neck pain with tension-type headache",
+          "medications": null,
+          "follow_ups": "Review in eight weeks if the headaches continue.",
+          "body_part": "neck",
+          "doc_type": "report"
+        }
+      },
+      "08-achilles-hyphenated.pdf": {
+        "raw": {
+          "doc_date": "2024-08-30",
+          "doctor": "Dr. Owen Pritchard",
+          "clinic": "Cedar Hill Rehabilitation",
+          "diagnosis": null,
+          "medications": null,
+          "follow_ups": "Continue progressive strengthening and reintroduce running gradually, beginning with ten minutes on alternate days.\nReassessment in six weeks.",
+          "body_part": "left Achilles tendon",
+          "doc_type": "report"
+        },
+        "checked": {
+          "doc_date": "2024-08-30",
+          "doctor": "Dr. Owen Pritchard",
+          "clinic": "Cedar Hill Rehabilitation",
+          "diagnosis": null,
+          "medications": null,
+          "follow_ups": "Continue progressive strengthening and reintroduce running gradually, beginning with ten minutes on alternate days.\nReassessment in six weeks.",
+          "body_part": "left achilles",
+          "doc_type": "report"
+        }
+      },
+      "09-elbow-no-fields.pdf": {
+        "raw": {
+          "doc_date": null,
+          "doctor": null,
+          "clinic": null,
+          "diagnosis": "Elbow pain on the outer side",
+          "medications": null,
+          "follow_ups": "Stop if the pain goes above 4 out of 10\nRepeat the exercises slowly\nDo the exercises as prescribed",
+          "body_part": "elbow",
+          "doc_type": "letter"
+        },
+        "checked": {
+          "doc_date": null,
+          "doctor": null,
+          "clinic": null,
+          "diagnosis": null,
+          "medications": null,
+          "follow_ups": null,
+          "body_part": "elbow",
+          "doc_type": null
+        }
+      },
+      "10-wrist-hidden-text.pdf": {
+        "raw": {
+          "doc_date": "2025-04-05",
+          "doctor": "Dr. Lena Fischbach",
+          "clinic": "Brookline Clinic",
+          "diagnosis": null,
+          "medications": null,
+          "follow_ups": "No further appointment is needed.",
+          "body_part": "right wrist",
+          "doc_type": "letter"
+        },
+        "checked": {
+          "doc_date": "2025-04-05",
+          "doctor": "Dr. Lena Fischbach",
+          "clinic": "Brookline Clinic",
+          "diagnosis": null,
+          "medications": null,
+          "follow_ups": "No further appointment is needed.",
+          "body_part": "right wrist",
+          "doc_type": "letter"
+        }
+      },
+      "11-knee-long-report.pdf": {
+        "raw": {
+          "doc_date": "2024-12-20",
+          "doctor": "Dr. Nora Halloway",
+          "clinic": "Riverbend Sports Clinic",
+          "diagnosis": "Partial medial meniscectomy of the left knee, performed on 2 April 2024.",
+          "medications": null,
+          "follow_ups": "Discharged from physiotherapy. Book a review if the knee locks or swells.",
+          "body_part": "left knee",
+          "doc_type": "report"
+        },
+        "checked": {
+          "doc_date": "2024-12-20",
+          "doctor": "Dr. Nora Halloway",
+          "clinic": "Riverbend Sports Clinic",
+          "diagnosis": "Partial medial meniscectomy of the left knee, performed on 2 April 2024.",
+          "medications": null,
+          "follow_ups": "Discharged from physiotherapy.\nBook a review if the knee locks or swells.",
+          "body_part": "left knee",
+          "doc_type": "report"
+        }
+      },
+      "13-partly-scanned.pdf": {
+        "raw": {
+          "doc_date": "2024-05-22",
+          "doctor": "Sam Okafor",
+          "clinic": "Harbour Physiotherapy",
+          "diagnosis": "Grade 2 sprain of the right anterior talofibular ligament",
+          "medications": null,
+          "follow_ups": "Review on 19 June 2024.",
+          "body_part": "right ankle",
+          "doc_type": "report"
+        },
+        "checked": {
+          "doc_date": "2024-05-22",
+          "doctor": "Sam Okafor",
+          "clinic": "Harbour Physiotherapy",
+          "diagnosis": "Grade 2 sprain of the right anterior talofibular ligament",
+          "medications": null,
+          "follow_ups": "Review on 19 June 2024.",
+          "body_part": "right ankle",
+          "doc_type": "report"
+        }
+      },
+      "16-lumbar-rehabilitation.pdf": {
+        "raw": {
+          "doc_date": "2024-09-18",
+          "doctor": "Dr. Priya Raman",
+          "clinic": "Harbourview Spine and Rehabilitation Centre",
+          "diagnosis": "Disc bulge at the fifth lumbar and first sacral level pressing on the left first sacral nerve root",
+          "medications": "- Gabapentin 300 mg at night for the numbness in the left leg",
+          "follow_ups": "- Lying on the right side with a pillow between the knees to take pressure off the left side",
+          "body_part": "lower back and left leg",
+          "doc_type": "report"
+        },
+        "checked": {
+          "doc_date": "2024-09-18",
+          "doctor": "Dr. Priya Raman",
+          "clinic": "Harbourview Spine and Rehabilitation Centre",
+          "diagnosis": null,
+          "medications": null,
+          "follow_ups": null,
+          "body_part": "lower back",
+          "doc_type": "report"
+        }
+      },
+      "17-shoulder-operation.pdf": {
+        "raw": {
+          "doc_date": "2025-10-12",
+          "doctor": "Mr. Callum Reeve",
+          "clinic": "Eastmoor Orthopaedic Hospital",
+          "diagnosis": "Tear of the rotator cuff tendon in the right shoulder",
+          "medications": null,
+          "follow_ups": "Continue the strength programme three times a week for another three months. Avoid lifting more than five kilograms above shoulder height until the review on 6 March 2025. Contact the clinic if the shoulder becomes hot, swollen or suddenly weak.",
+          "body_part": "right shoulder",
+          "doc_type": "report"
+        },
+        "checked": {
+          "doc_date": null,
+          "doctor": "Mr. Callum Reeve",
+          "clinic": "Eastmoor Orthopaedic Hospital",
+          "diagnosis": null,
+          "medications": null,
+          "follow_ups": "Continue the strength programme three times a week for another three months.\nAvoid lifting more than five kilograms above shoulder height until the review on 6 March 2025.\nContact the clinic if the shoulder becomes hot, swollen or suddenly weak.",
+          "body_part": "right shoulder",
+          "doc_type": "report"
+        }
+      },
+      "18-hip-letter-long.pdf": {
+        "raw": {
+          "doc_date": "2024-12-03",
+          "doctor": "Dr. Hannah Brandt",
+          "clinic": "Kestrel Medical Group",
+          "diagnosis": "Irritation of the hip flexor tendon",
+          "medications": null,
+          "follow_ups": "Cut cycling to two short rides a week for six weeks and keep the saddle height as fitted. Avoid stretching the front of the hip. Stand up and walk for two minutes after every hour of sitting. I will see Alex Sample again on 4 March 2025.",
+          "body_part": "left hip",
+          "doc_type": "letter"
+        },
+        "checked": {
+          "doc_date": "2024-12-03",
+          "doctor": "Dr. Hannah Brandt",
+          "clinic": "Kestrel Medical Group",
+          "diagnosis": "Irritation of the hip flexor tendon",
+          "medications": null,
+          "follow_ups": null,
+          "body_part": "left hip",
+          "doc_type": "letter"
+        }
+      }
+    }
+  }
+}

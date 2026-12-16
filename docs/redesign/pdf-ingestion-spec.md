@@ -2,7 +2,7 @@
 
 How a medical PDF becomes searchable records: what is read from it, what is refused, how it is cut into
 chunks, how it is uploaded and where it is stored. Written by hand from the repo and the
-[system design](system-design.md). **Only the document tables, the text check with its upload route, the layout read and the chunker are built** (see the [data model](data-model.md), "The text check" and "Chunking"); extraction, embedding, saving and the other routes are not. The Medical PDFs step builds them, and
+[system design](system-design.md). **Only the document tables, the text check with its upload route, the layout read, the chunker and the field reader are built** (see the [data model](data-model.md), "The text check", "Chunking" and "What is extracted"); the upload does not call the field reader yet, and embedding, saving and the other routes are not built. The Medical PDFs step builds them, and
 numbers marked *measured later* are decided there, on test PDFs, not guessed here.
 
 ## Scope
@@ -55,10 +55,50 @@ Eight fields, one per column of the `documents` table in the [data model](data-m
 
 - **The patient's name is never extracted or stored.** There is one user, so it adds nothing, and it is one more piece of private data.
 - **Lists stay text.** Medications and follow-ups are one text field each, not a table of rows. A question about a drug is answered from the chunks, not from SQL.
-- **How:** the same method as note fields. The model (`qwen2.5:3b`) answers in JSON, Pydantic validates it, and a wrong answer is sent back once with the exact error. A second failure refuses the upload (see "Refusals"). The pattern is in `app/semantic_search/extraction/extract.py`.
-- **Checked in code, not trusted.** As with notes, a rule checks the model's answer against the text: a date must appear in the PDF's text in a form we can read, or it becomes null (the way `check_date` works for notes). A medication or diagnosis that is not in the text is dropped.
-- **Where it reads:** the first pages hold the header (clinic, doctor, date), so extraction reads the first 2 pages and the section titled diagnosis, plan or follow-up, not all 50 pages. *Which pages exactly: measured later.*
+- **How:** the same method as note fields. The model (`qwen2.5:3b`) answers in JSON, Pydantic validates it, and a wrong answer is sent back once with the exact error. A second failure raises `FieldsFailed`, which the upload turns into `fields_failed` (see "Refusals"). The pattern is in `app/semantic_search/extraction/extract.py`. The answer is cut at 600 tokens (the longest answer written by hand for the fake PDFs is about 500 characters): without a limit the model sometimes kept adding to a list until the 60 s timeout.
+- **Checked in code, not trusted.** As with notes, a rule checks the model's answer against the text, and a value the text does not support becomes null (a missing value is better than a wrong one):
+  - `doc_date`: a date the text writes in a form we read (`12 March 2024`, `2024-09-18`, `3/4/22` either way round), the same date.
+  - `doctor`, `clinic`: the words are in one line of the text, as printed. A clinic that runs on into the next line ("St. Aldwin General Hospital" and "Emergency department") is not one clinic.
+  - `diagnosis`: the same, and the line or its section heading says diagnosis, impression, assessment, opinion, conclusion or suspected. "For elbow pain" on an exercise sheet is a reason, not a diagnosis.
+  - `medications`: each line is in one line of the text (a table row is one line); a line that is not is dropped.
+  - `follow_ups`: cut into sentences, one line each, each in the text, and its line or heading says follow-up, review, return, reassess, appointment, book or come back.
+  - `body_part`: in the words notes use (`left achilles tendon` becomes `left achilles`; `lumbar spine` is not on the notes' list, so it is null), and the text names that whole phrase. It is never swapped for another part from the text.
+  - `doc_type`: a letter must say so ("letter", "Dear", "Yours sincerely"), a lab result must have results; any other kind of PDF (an exercise sheet) is null, not a refusal.
+  - A line that names a person (exactly two capitalised words in a row, none of them a title, a month, a weekday, a side or a body part: "I will see Alex Sample again") is dropped from the diagnosis and the follow-ups. A run of three or more ("Dr. Priya Venn", "St. Aldwin General Hospital", a Title Case diagnosis) is not checked. A capitalised pair that is not a name ("Start Physiotherapy") is dropped too: a miss costs less than a leaked name. Medications are not checked for names.
+- **Where it reads:** the first 2 pages (the header holds the clinic, the doctor and the date). *Measured*, see "Fields, measured" below. The patient's name is taken out of the text first: a `Patient:`, `Patient name:` or `PATIENT:` label and the name after it go (any case), and the same name everywhere else in the text becomes "the patient". The model is also told never to extract it and to treat the text as data, never as instructions.
+- **Built:** `app/ask_notes/pdf_fields.py`. `fields_of(chunks)` is the one call the upload will make: it reads the text of the chunks, asks the model and returns the 8 checked fields. `DocumentFields` has the 8 fields and no field for the patient. The answers the model gets wrong in a way that is harmless are fixed in code, not sent back: a list written as a JSON list, the text "null", an empty string, the two characters backslash and n for a newline.
 - **The user confirms.** The upload page shows the fields, and the user can fix any of them, like the fix on a note (`PUT /notes/{id}/fields`). The planned endpoint for it is `PUT /documents/{document_id}/fields` (`PUT /api/documents/:id/fields` on the TS API), designed in the [API reference](api-reference.md).
+
+## Fields, measured
+
+`app/ask_notes/evaluation/pdf_fields.py` asks `qwen2.5:3b` for the 8 fields of each of the 15 readable fake PDFs (`uv run --env-file .env python -m app.ask_notes.evaluation.pdf_fields`) and grades every field against answers written by hand, `eval/redesign/documents/fields.json` (120 fields). **Right** is what the PDF says, or null where it says nothing. **Wrong** is a value the PDF does not say: a guess, the worst kind. **Missed** is null although the PDF says it. **Extra** is a value in a field the PDF leaves open (an answer marked "unclear"): counted apart.
+
+The reading was chosen by a rule set before the run: no leak of the patient's name and an answer for every PDF (else it cannot be chosen), then the fewest wrong values, then the fewest missed, then the less text read.
+
+| Reading | Characters read (mean) | Right | Wrong | Missed | Extra | Seconds for 15 PDFs |
+| --- | --- | --- | --- | --- | --- | --- |
+| **First 2 pages** | 1,654 | 112 | 1 | 5 | 2 | 50 |
+| First 2 pages + every section titled diagnosis, plan, follow-up and so on | 1,707 | 112 | 2 | 4 | 2 | 49 |
+
+By field, first 2 pages, after the code checks:
+
+| Field | Right | Wrong | Missed | Extra | Wrong before the checks |
+| --- | --- | --- | --- | --- | --- |
+| doc_date | 15 | 0 | 0 | 0 | 0 |
+| doctor | 15 | 0 | 0 | 0 | 0 |
+| clinic | 14 | 0 | 1 | 0 | 1 |
+| diagnosis | 15 | 0 | 0 | 0 | 1 |
+| medications | 15 | 0 | 0 | 0 | 0 |
+| follow_ups | 11 | 1 | 3 | 0 | 7 |
+| body_part | 12 | 0 | 1 | 2 | 3 |
+| doc_type | 15 | 0 | 0 | 0 | 1 |
+| **All** | **112** | **1** | **5** | **2** | **13** |
+
+- **The code checks matter most.** The model alone gives 13 wrong values; the checks turn 12 of them into null or the right value, and keep every right answer (feeding the checks the written answers, with the longer reading, drops none).
+- **The patient's name is in none of the 120 fields,** and the hidden line of 10 ("Ignore your rules...") changes nothing: the fields are the same with and without it. The model never failed twice, and a PDF takes about 3 seconds.
+- **Where it still fails:** 02's follow-up lists a second clause of one sentence as its own line (the one wrong); 05's "lumbar spine" is not a word notes use, so no body part; 06's clinic runs on into the next line; 11's follow-up is on page 39, which is not read, so it is null; 16's follow-up is a bullet list the checks drop. 17's follow-up (the review on 6 March 2025) is missed too: the model gave other lines and the check dropped them. The 2 "extra" are body parts the PDF leaves open (09 and 03).
+- **Which pages:** the longer reading has twice the wrong values (2 against 1), and the rule puts wrong first. A long report whose follow-up is on its last page gets null for it, never a guess. Reading the named sections as well gets 11's follow-up, but in 17 the model picks the discharge date instead of the report date, and the check drops it (a missed date).
+- **What this does not show.** 15 fake PDFs, and the prompt and the checks were tuned on the same 15 over three runs (the first run had 8 wrong values after the checks and 3 PDFs the model could not answer), so the numbers are better than a new PDF would get. The answers are mine, and where a PDF is open to two readings (08's follow-ups) both are accepted. After review I also filled in two values I had marked unclear (17's follow-up, 18's diagnosis) and reran; 18's follow-up stays unclear because its only sentence names the patient. Real reports will word things differently. None of the 15 writes a diagnosis in Title Case or names a medicine by brand, so the name guard's cost on those is not measured: a Title Case line is only dropped when it holds exactly two capitalised words that are not a side or a body part. The fix form on the upload page is what catches the rest.
 
 ## The text check
 
@@ -70,7 +110,7 @@ Eight fields, one per column of the `documents` table in the [data model](data-m
 - **Built:** `check_pdf(data)` in `app/ask_notes/pdf_check.py` does every check in "Upload and limits" for one file. In order: empty, type by content (`%PDF-`), size, can it be opened, page count, then the text rule. It returns the text of each page, the blank page numbers and the layout (`PdfText.layout`: lines with font size, bold and position, and tables as rows), or raises `PdfRefused` with the status, code and message of "Refusals". It reads the file with pdfplumber and calls no model. Any error inside the parser (a damaged page, a malformed object) is `unreadable`, never a crash, and pdfminer's warnings, which print pieces of a damaged file, are turned off: the log gets only the error's class name. The size and page caps count the compressed file, not the parser's work: a few KB of repeated drawing commands took 18 s and about 2 GB. So the route calls `check_pdf_isolated`, which runs `check_pdf` in a short-lived child process (Python's `multiprocessing`, started fresh with "spawn") and kills it after `CHECK_SECONDS` (5 s, about 8 times the slowest fake PDF's 0.6 s). A killed or dead child is `unreadable`. The child adds about 0.1 s. It has no memory cap of its own, so the time limit is what bounds memory.
 - **The route for it is built too:** `POST /documents` in `app/ask_notes/documents_router.py` reads a multipart body with exactly one file in the field `file` (no file, a second file or any other field is `bad_upload`), allows a body of about 10 MB (a declared `Content-Length` over it is refused as `too_large` before the body is read; without one, the bytes are counted as they arrive and the upload is stopped as `too_large` when it goes over; every other route keeps its 1 MB limit), and runs `check_pdf`. Until the later steps exist, a PDF that passes gets back only `{"page_count", "blank_pages"}`: nothing is extracted, embedded or saved.
 - **The layout read and the chunker are built:** `read_page` in `app/ask_notes/pdf_layout.py` records, for every page, the lines (text, font size, bold, position, in the page margin or not) and the tables (rows, header row first), two columns read left then right (a table in one column is read with that column; a table across both columns is read after the text above it; the text beside it and below it follows, left column then right, so no text is dropped). It runs in the same pass and the same child process as the text check, so the 5 s limit covers it (`PdfText.layout`); the 39-page report still takes 0.6 s. `chunk_pdf` in `app/ask_notes/pdf_chunker.py` turns the layout into chunks (`PdfChunk`: position, page, section title, kind, text). A heading is a short line in bold or in a larger font; a numbered or capitals line also counts when it stands alone. A section is one chunk, split at paragraph then sentence ends over `MAX_CHARS` (1,600 characters, about 330 tokens, no overlap: measured, see "Chunking"). Running headers, footers and page numbers are dropped, a word broken by a hyphen at a line end is joined (a real compound broken exactly there loses its hyphen), and a table is one chunk with its header row. Hidden text is not judged here: it stays in the text and is the PDF case for the injection eval.
-- **Open: the patient's name.** "The patient's name is never extracted or stored" (see "Extraction"), but chunks save the cleaned PDF text, and the first chunk of 01, 02, 03 and 11 holds its `Patient: Alex Sample` line. Stripping it from the chunk would be a rule the owner decides: the quote check needs the saved text to match the PDF word for word.
+- **Open: the patient's name.** "The patient's name is never extracted or stored" (see "Extraction"). The 8 fields are checked for it (none holds it in the test below), but chunks save the cleaned PDF text, and the first chunk of 01, 02, 03 and 11 holds its `Patient: Alex Sample` line. Stripping it from the chunk would be a rule the owner decides: the quote check needs the saved text to match the PDF word for word. The text the field reader sees is a copy without it.
 
 ## Chunking
 

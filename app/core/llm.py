@@ -21,14 +21,18 @@ def log_if_empty(content: str, calls: object, written: int | None) -> None:
         logger.warning("empty reply from the model after %s tokens", written)
 
 
-def chat(messages: list[dict[str, str]], model: str | None = None) -> str:
+def chat(messages: list[dict[str, str]], model: str | None = None, max_tokens: int | None = None) -> str:
+    """One JSON answer. max_tokens stops a model that never closes its answer (a list it keeps adding to); None means no limit."""
     client = Client(host=require_env("OLLAMA_URL"), timeout=model_call.TIMEOUT_SECONDS)
+    options: dict[str, Any] = {"temperature": 0}
+    if max_tokens is not None:
+        options["num_predict"] = max_tokens
     response = model_call.call_model(
         lambda: client.chat(
             model=model or require_env("LLM_MODEL"),
             messages=messages,
             format="json",
-            options={"temperature": 0},
+            options=options,
         ),
         "language",
     )

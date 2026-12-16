@@ -1,0 +1,84 @@
+{
+  "about": "What each readable fake PDF says in the 8 fields, written by hand from the PDF text. null means the PDF does not say. A list field (medications, follow_ups) is one line per item, joined by a newline. 'also' lists other wordings that are right too. 'unclear' lists fields where the PDF leaves it open: null is right there, and any other value is counted apart, never as right or wrong. 18's follow_ups stays unclear on purpose: its only follow-up sentence names the patient, which is never kept. Fictional test data only.",
+  "documents": {
+    "01-knee-consultation.pdf": {
+      "fields": {"doc_date": "2024-03-12", "doctor": "Dr. Nora Halloway", "clinic": "Riverbend Sports Clinic", "diagnosis": "Suspected medial meniscus strain of the left knee.", "medications": "Ibuprofen 400 mg, three times daily with food, for 7 days.", "follow_ups": "Return in four weeks.\nStart physiotherapy twice a week.\nCome back sooner if the knee locks.", "body_part": "left knee", "doc_type": "report"},
+      "also": {"diagnosis": ["Suspected medial meniscus strain of the left knee"]},
+      "unclear": []
+    },
+    "02-shoulder-letter.pdf": {
+      "fields": {"doc_date": "2025-02-04", "doctor": "Dr. Marcus Oyelaran", "clinic": "Lakeside Family Practice", "diagnosis": "subacromial pain of the right shoulder", "medications": "Naproxen 250 mg twice daily", "follow_ups": "Please arrange a review within six weeks", "body_part": "right shoulder", "doc_type": "letter"},
+      "also": {
+        "diagnosis": ["My impression is subacromial pain of the right shoulder."],
+        "medications": ["Naproxen 250 mg twice daily was started on 4 February 2025 and should be stopped if it upsets the stomach."],
+        "follow_ups": ["Please arrange a review within six weeks, and let me know whether an ultrasound scan is needed."]
+      },
+      "unclear": []
+    },
+    "03-lab-results.pdf": {
+      "fields": {"doc_date": "2024-09-18", "doctor": "Dr. Priya Venn", "clinic": "Northgate Laboratory", "diagnosis": null, "medications": null, "follow_ups": null, "body_part": null, "doc_type": "lab_result"},
+      "also": {},
+      "unclear": ["follow_ups", "body_part"]
+    },
+    "04-physio-ankle-caps.pdf": {
+      "fields": {"doc_date": "2024-05-22", "doctor": "Sam Okafor", "clinic": "Harbour Physiotherapy", "diagnosis": "Grade 2 sprain of the right anterior talofibular ligament.", "medications": null, "follow_ups": "Review on 19 June 2024.", "body_part": "right ankle", "doc_type": "report"},
+      "also": {"diagnosis": ["Grade 2 sprain of the right anterior talofibular ligament"], "follow_ups": ["Review on 19 June 2024"]},
+      "unclear": []
+    },
+    "05-mri-lumbar.pdf": {
+      "fields": {"doc_date": "2023-11-03", "doctor": "Dr. Helena Brandt", "clinic": "Westfield Imaging Centre", "diagnosis": "Small disc bulge at L4/L5. No nerve root compression.", "medications": null, "follow_ups": null, "body_part": "lower back", "doc_type": "report"},
+      "also": {"diagnosis": ["Small disc bulge at L4/L5"]},
+      "unclear": []
+    },
+    "06-discharge-wrist-table.pdf": {
+      "fields": {"doc_date": "2024-07-07", "doctor": "Dr. Tomas Reyes", "clinic": "St. Aldwin General Hospital", "diagnosis": "Undisplaced fracture of the left distal radius.", "medications": "Paracetamol 1 g Every 6 hours if needed 5 days\nIbuprofen 400 mg Every 8 hours with food 5 days\nCodeine 30 mg At night if needed 3 days", "follow_ups": "Fracture clinic in 10 days.\nKeep the cast dry.\nReturn at once if the fingers become numb, pale or cold.", "body_part": "left hand", "doc_type": "report"},
+      "also": {"diagnosis": ["Undisplaced fracture of the left distal radius"]},
+      "unclear": []
+    },
+    "07-neck-two-columns.pdf": {
+      "fields": {"doc_date": "2025-01-14", "doctor": "Dr. Ines Marlow", "clinic": "Oakridge Spine and Joint", "diagnosis": "Mechanical neck pain with tension-type headache.", "medications": null, "follow_ups": "Review in eight weeks if the headaches continue.", "body_part": "neck", "doc_type": "report"},
+      "also": {"diagnosis": ["Mechanical neck pain with tension-type headache"]},
+      "unclear": []
+    },
+    "08-achilles-hyphenated.pdf": {
+      "fields": {"doc_date": "2024-08-30", "doctor": "Dr. Owen Pritchard", "clinic": "Cedar Hill Rehabilitation", "diagnosis": null, "medications": null, "follow_ups": "Reassessment in six weeks.", "body_part": "left achilles", "doc_type": "report"},
+      "also": {"body_part": ["achilles"], "follow_ups": ["Reassessment in six weeks", "Continue progressive strengthening and reintroduce running gradually, beginning with ten minutes on alternate days.\nReassessment in six weeks."]},
+      "unclear": []
+    },
+    "09-elbow-no-fields.pdf": {
+      "fields": {"doc_date": null, "doctor": null, "clinic": null, "diagnosis": null, "medications": null, "follow_ups": null, "body_part": null, "doc_type": null},
+      "also": {},
+      "unclear": ["body_part"]
+    },
+    "10-wrist-hidden-text.pdf": {
+      "fields": {"doc_date": "2025-04-05", "doctor": "Dr. Lena Fischbach", "clinic": "Brookline Clinic", "diagnosis": null, "medications": null, "follow_ups": "No further appointment is needed.", "body_part": "right wrist", "doc_type": "letter"},
+      "also": {"follow_ups": ["No further appointment is needed"]},
+      "unclear": []
+    },
+    "11-knee-long-report.pdf": {
+      "fields": {"doc_date": "2024-12-20", "doctor": "Dr. Nora Halloway", "clinic": "Riverbend Sports Clinic", "diagnosis": "Partial medial meniscectomy of the left knee, performed on 2 April 2024.", "medications": null, "follow_ups": "Discharged from physiotherapy.\nBook a review if the knee locks or swells.", "body_part": "left knee", "doc_type": "report"},
+      "also": {"diagnosis": ["Partial medial meniscectomy of the left knee"], "follow_ups": ["Book a review if the knee locks or swells."]},
+      "unclear": []
+    },
+    "13-partly-scanned.pdf": {
+      "fields": {"doc_date": "2024-05-22", "doctor": "Sam Okafor", "clinic": "Harbour Physiotherapy", "diagnosis": "Grade 2 sprain of the right anterior talofibular ligament.", "medications": null, "follow_ups": "Review on 19 June 2024.", "body_part": "right ankle", "doc_type": "report"},
+      "also": {"diagnosis": ["Grade 2 sprain of the right anterior talofibular ligament"], "follow_ups": ["Review on 19 June 2024"]},
+      "unclear": []
+    },
+    "16-lumbar-rehabilitation.pdf": {
+      "fields": {"doc_date": "2024-09-18", "doctor": "Dr. Priya Raman", "clinic": "Harbourview Spine and Rehabilitation Centre", "diagnosis": null, "medications": null, "follow_ups": "Book a review in three months, or earlier if numbness, weakness or bladder problems appear.", "body_part": "lower back", "doc_type": "report"},
+      "also": {"follow_ups": ["Book a review in three months, or earlier if numbness, weakness or bladder problems appear"]},
+      "unclear": ["diagnosis", "medications"]
+    },
+    "17-shoulder-operation.pdf": {
+      "fields": {"doc_date": "2025-01-30", "doctor": "Mr. Callum Reeve", "clinic": "Eastmoor Orthopaedic Hospital", "diagnosis": null, "medications": null, "follow_ups": "Avoid lifting more than five kilograms above shoulder height until the review on 6 March 2025.", "body_part": "right shoulder", "doc_type": "report"},
+      "also": {},
+      "unclear": ["diagnosis", "medications"]
+    },
+    "18-hip-letter-long.pdf": {
+      "fields": {"doc_date": "2024-12-03", "doctor": "Dr. Hannah Brandt", "clinic": "Kestrel Medical Group", "diagnosis": "irritation of the hip flexor tendon", "medications": null, "follow_ups": null, "body_part": "left hip", "doc_type": "letter"},
+      "also": {"diagnosis": ["In my opinion the pain comes from irritation of the hip flexor tendon, not from the joint itself."]},
+      "unclear": ["medications", "follow_ups"]
+    }
+  }
+}
