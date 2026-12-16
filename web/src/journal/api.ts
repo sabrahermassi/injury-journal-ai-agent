@@ -119,3 +119,24 @@ export async function fetchSummary(dateFrom: string, dateTo: string): Promise<In
   if (!response.ok) throw new Error("Loading the summary failed");
   return (await response.json()).injuries;
 }
+
+type HighlightCategory = "treatment" | "effect" | "limit";
+type Highlight = { note_id: number; note_date: string | null; category: HighlightCategory; quote: string };
+export type Highlights = {
+  status: "ok" | "none_found" | "could_not_check";
+  highlights: Highlight[];
+  notes_read: number;
+  notes_in_range: number;
+  dropped: number;
+};
+
+// The injury as the summary names it (null = no body part). Makes one model call: it can take half a minute.
+export async function fetchHighlights(bodyPart: string | null, dateFrom: string, dateTo: string): Promise<Highlights> {
+  const response = await fetch("/api/journal/summary/highlights", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ body_part: bodyPart, ...(dateFrom && { date_from: dateFrom }), ...(dateTo && { date_to: dateTo }) }),
+  });
+  if (!response.ok) throw new Error("The highlights could not be made right now. Try again.");
+  return response.json();
+}

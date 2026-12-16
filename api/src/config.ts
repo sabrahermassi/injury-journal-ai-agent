@@ -9,3 +9,7 @@ export const PORT = Number(process.env.PORT ?? 3000);
 // docs/redesign/system-design.md allows 2 minutes for 50 pages. Measured on 3 fake PDFs (39 pages: 8.2 s, 2 pages: 6.3 s, 1 page: 3.5 s): about 15 times the longest, because one model call alone may wait 60 s and retry once.
 export const DOCUMENT_UPLOAD_TIMEOUT_MS = 120_000;
 export const MAX_UPLOAD_BYTES = 10 * 1024 * 1024; // the same 10 MB as Python's check
+
+// "Show treatments and effects" makes one model call, and a second if no quote passed the check.
+// Measured: 10 notes of double length took 11 to 14 s a call, so two calls are about 25 s. 90 s leaves room for one slow call (one call may wait 60 s) and is far under the upload's 120 s.
+export const HIGHLIGHTS_TIMEOUT_MS = 90_000;

@@ -93,3 +93,31 @@ export const SummaryQuery = z
   .object({ date_from: isoDate.optional(), date_to: isoDate.optional() })
   .refine((q) => !q.date_from || !q.date_to || q.date_from <= q.date_to, "date_from is after date_to");
 export type SummaryQuery = z.infer<typeof SummaryQuery>;
+
+// The doctor summary, layer 2: one injury's treatments, effects and limits, quoted from its notes. Python checks every
+// quote word for word before it sends it, so a quote here is always in the note it names.
+export const HighlightsRequest = z
+  .object({
+    body_part: z.string().max(200).refine((v) => !v.includes("\u0000"), "no NUL character").nullable(),
+    date_from: isoDate.optional(),
+    date_to: isoDate.optional(),
+  })
+  .strict()
+  .refine((q) => !q.date_from || !q.date_to || q.date_from <= q.date_to, "date_from is after date_to");
+export type HighlightsRequest = z.infer<typeof HighlightsRequest>;
+
+export const Highlights = z.object({
+  status: z.enum(["ok", "none_found", "could_not_check"]),
+  highlights: z.array(
+    z.object({
+      note_id: z.number().int(),
+      note_date: isoDate.nullable(),
+      category: z.enum(["treatment", "effect", "limit"]),
+      quote: z.string(),
+    }),
+  ),
+  notes_read: z.number().int(),
+  notes_in_range: z.number().int(),
+  dropped: z.number().int(),
+});
+export type Highlights = z.infer<typeof Highlights>;

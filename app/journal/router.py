@@ -4,6 +4,7 @@ POST /journal              this user's notes, filtered exactly; optional text fi
 GET  /journal/body-parts   the body parts in this user's notes, for the dropdown
 GET  /journal/timeline     severity over time per body part, from the saved fields (no note text)
 GET  /journal/summary      the doctor summary, layer 1: each injury's notes and PDFs, by plain code (no note text, no model)
+POST /journal/summary/highlights  layer 2: treatments, effects and limits of one injury, quoted from its notes (one model call, checked)
 
 They replace Project 1's /search and /body-parts, which read the old JSON file, not the Postgres notes
 the agent uses. Note text goes to the user's own page only, never to the logs.
@@ -12,7 +13,7 @@ the agent uses. Note text goes to the user's own page only, never to the logs.
 from datetime import date
 
 from fastapi import APIRouter, HTTPException
-from pydantic import Field, field_validator
+from pydantic import Field, field_validator, model_validator
 
 from app.ask_notes.router import reject_nul
 from app.core.env import require_env
@@ -24,10 +25,30 @@ from app.journal.notes import (
     journal_notes,
     timeline,
 )
+from app.journal.highlights import Highlights, highlights
 from app.journal.summary import Summary, summary
 from app.semantic_search.search import SearchFilters
 
 router = APIRouter(tags=["journal"])
+
+
+class HighlightsRequest(StrictRequest):
+    body_part: str | None = Field(max_length=200)  # the injury as the summary shows it; null = the group with no body part
+    date_from: date | None = None
+    date_to: date | None = None
+
+    @field_validator("body_part")
+    @classmethod
+    def no_nul(cls, body_part: str | None) -> str | None:
+        if body_part is not None:
+            reject_nul(body_part)
+        return body_part
+
+    @model_validator(mode="after")
+    def range_is_forwards(self) -> "HighlightsRequest":
+        if self.date_from is not None and self.date_to is not None and self.date_from > self.date_to:
+            raise ValueError("date_from is after date_to.")
+        return self
 
 
 class JournalRequest(StrictRequest):
@@ -72,3 +93,8 @@ def summary_endpoint(date_from: date | None = None, date_to: date | None = None)
     if date_from is not None and date_to is not None and date_from > date_to:
         raise HTTPException(status_code=422, detail="date_from is after date_to.")
     return summary(date_from=date_from, date_to=date_to)
+
+
+@router.post("/journal/summary/highlights")
+def highlights_endpoint(request: HighlightsRequest) -> Highlights:
+    return highlights(body_part=request.body_part, date_from=request.date_from, date_to=request.date_to)

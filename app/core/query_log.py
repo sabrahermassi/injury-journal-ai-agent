@@ -25,7 +25,7 @@ from app.core.env import require_env
 
 logger = logging.getLogger(__name__)
 
-Feature = Literal["search", "ask_notes", "agent", "eval"]
+Feature = Literal["search", "ask_notes", "agent", "eval", "summary"]
 QuoteCheck = Literal["passed", "retried", "failed"]
 # needs_confirmation / needs_clarification: the run stopped to wait for the user (Run, Remember, Save, or a
 # clarifying question). Before fix list #20 that was an empty outcome, the same as a crash.

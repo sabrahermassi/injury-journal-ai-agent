@@ -1,8 +1,8 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { fetchNote } from "../ask-notes/api";
 import { documentFileUrl, shortDate } from "../documents/api";
 import Failed from "./Failed";
-import { fetchSummary, type InjurySummary, type SummaryDocument, type SummaryNote } from "./api";
+import { fetchHighlights, fetchSummary, type Highlights, type InjurySummary, type SummaryDocument, type SummaryNote } from "./api";
 import "./SummaryPage.css";
 
 const NOT_RECORDED = "not recorded";
@@ -89,7 +89,93 @@ function DocumentEntry({ document }: { document: SummaryDocument }) {
   );
 }
 
-function InjuryCard({ injury }: { injury: InjurySummary }) {
+const CATEGORY_WORDS = { treatment: "Treatment", effect: "Effect", limit: "Limit" };
+
+// Layer 2, on demand: sentences the AI picked from this injury's notes. The page shows the sentence itself, word for word:
+// Python has already checked that each one is in the note it names. The AI writes nothing here.
+function HighlightsSection({
+  injury,
+  dateFrom,
+  dateTo,
+  busy,
+  setBusy,
+}: {
+  injury: InjurySummary;
+  dateFrom: string;
+  dateTo: string;
+  busy: boolean; // some card is asking the model: one request at a time, because the one local model is slow
+  setBusy: (busy: boolean) => void;
+}) {
+  const range = `${dateFrom}|${dateTo}`;
+  const [loadingFor, setLoadingFor] = useState<string | null>(null);
+  const [found, setFound] = useState<{ range: string; result: Highlights } | null>(null);
+  const [failed, setFailed] = useState<{ range: string; message: string } | null>(null);
+  const latest = useRef(0); // the newest request of this card: an older answer arriving late is ignored
+  const loading = loadingFor === range;
+  const result = found?.range === range ? found.result : null; // a result for another date range is not shown
+  const error = failed?.range === range ? failed.message : "";
+
+  function load() {
+    const mine = ++latest.current;
+    setLoadingFor(range);
+    setFailed(null);
+    setBusy(true);
+    fetchHighlights(injury.body_part, dateFrom, dateTo)
+      .then((answer) => mine === latest.current && setFound({ range, result: answer }))
+      .catch((failure: Error) => mine === latest.current && setFailed({ range, message: failure.message }))
+      .finally(() => {
+        setBusy(false);
+        if (mine === latest.current) setLoadingFor(null);
+      });
+  }
+
+  return (
+    <div className="sum-highlights">
+      <button type="button" className="sum-link sum-highlights-button" onClick={load} disabled={busy || injury.note_count === 0}>
+        {result ? "Pick again" : "Show treatments and effects"}
+      </button>
+      {loading && <p className="loading">Reading the notes… this can take up to half a minute.</p>}
+      {error && <p className="error">{error}</p>}
+      {result && !loading && (
+        <>
+          <p className="sum-hint">Picked by AI, quoted from your notes.</p>
+          {result.status === "could_not_check" && (
+            <p className="empty">No highlights could be checked. Every sentence the AI picked was missing from your notes, so none are shown.</p>
+          )}
+          {result.status === "none_found" && <p className="empty">The AI found no treatments, effects or limits in these notes.</p>}
+          {result.highlights.length > 0 && (
+            <ul className="sum-picks">
+              {result.highlights.map((pick) => (
+                <li key={`${pick.note_id}-${pick.quote}`}>
+                  <span className="sum-tag">{CATEGORY_WORDS[pick.category]}</span>
+                  <span className="sum-date">{pick.note_date ? shortDate(pick.note_date) : "No date"}</span>
+                  <q>{pick.quote}</q> <a href={`#entry-n${pick.note_id}`}>Go to note</a>
+                </li>
+              ))}
+            </ul>
+          )}
+          {result.notes_in_range > result.notes_read && (
+            <p className="sum-hint">Read the newest {result.notes_read} of {result.notes_in_range} notes.</p>
+          )}
+        </>
+      )}
+    </div>
+  );
+}
+
+function InjuryCard({
+  injury,
+  dateFrom,
+  dateTo,
+  busy,
+  setBusy,
+}: {
+  injury: InjurySummary;
+  dateFrom: string;
+  dateTo: string;
+  busy: boolean;
+  setBusy: (busy: boolean) => void;
+}) {
   const range =
     injury.first_date && injury.last_date
       ? injury.first_date === injury.last_date
@@ -111,9 +197,10 @@ function InjuryCard({ injury }: { injury: InjurySummary }) {
         {injury.latest_severity ?? <em>{NOT_RECORDED}</em>}
       </p>
       {injury.pain_change && <p className="sum-trend">{injury.pain_change.text}</p>}
+      <HighlightsSection injury={injury} dateFrom={dateFrom} dateTo={dateTo} busy={busy} setBusy={setBusy} />
       <ol className="sum-entries">
         {entriesOf(injury).map((entry) => (
-          <li key={entry.key}>
+          <li key={entry.key} id={`entry-${entry.key}`}>
             <span className="sum-date">{entry.date ? shortDate(entry.date) : "No date"}</span>
             <div>
               {entry.note && <NoteEntry note={entry.note} />}
@@ -126,7 +213,8 @@ function InjuryCard({ injury }: { injury: InjurySummary }) {
   );
 }
 
-// The doctor summary: for each injury, its notes and PDFs by date, with numbers worked out by plain code. No language model.
+// The doctor summary: for each injury, its notes and PDFs by date, with numbers worked out by plain code. The only use of
+// a language model is the "Show treatments and effects" button, which picks sentences and labels them as the AI's.
 // `visit` goes up each time the page is shown: the summary reloads.
 export default function SummaryPage({ visit }: { visit: number }) {
   const [dateFrom, setDateFrom] = useState("");
@@ -135,6 +223,7 @@ export default function SummaryPage({ visit }: { visit: number }) {
   const [error, setError] = useState("");
   const [shownFor, setShownFor] = useState(""); // the range the cards on screen were loaded for
   const [attempt, setAttempt] = useState(0); // "Try again" adds one
+  const [highlightsBusy, setHighlightsBusy] = useState(false); // one "Show treatments and effects" request at a time
   const backwards = dateFrom !== "" && dateTo !== "" && dateFrom > dateTo;
 
   useEffect(() => {
@@ -162,6 +251,7 @@ export default function SummaryPage({ visit }: { visit: number }) {
         <p>
           Your injuries at a glance, to show at a visit. Every line comes from your saved notes and PDFs, and the numbers are
           worked out by plain code, not by an AI.
+          "Show treatments and effects" is the only part an AI helps with.
         </p>
       </header>
 
@@ -187,7 +277,7 @@ export default function SummaryPage({ visit }: { visit: number }) {
       {!error && !backwards && injuries !== null && injuries.length === 0 && (
         <p className="empty">No notes or PDFs {dateFrom || dateTo ? "in this range" : "yet"}.</p>
       )}
-      {!backwards && injuries?.map((injury) => <InjuryCard key={injury.body_part ?? "__unnamed"} injury={injury} />)}
+      {!backwards && injuries?.map((injury) => <InjuryCard key={injury.body_part ?? "__unnamed"} injury={injury} dateFrom={dateFrom} dateTo={dateTo} busy={highlightsBusy} setBusy={setHighlightsBusy} />)}
     </main>
   );
 }

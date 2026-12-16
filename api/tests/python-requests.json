@@ -170,6 +170,54 @@
     "title": "DocumentFieldsRequest",
     "type": "object"
   },
+  "HighlightsRequest": {
+    "additionalProperties": false,
+    "properties": {
+      "body_part": {
+        "anyOf": [
+          {
+            "maxLength": 200,
+            "type": "string"
+          },
+          {
+            "type": "null"
+          }
+        ],
+        "title": "Body Part"
+      },
+      "date_from": {
+        "anyOf": [
+          {
+            "format": "date",
+            "type": "string"
+          },
+          {
+            "type": "null"
+          }
+        ],
+        "default": null,
+        "title": "Date From"
+      },
+      "date_to": {
+        "anyOf": [
+          {
+            "format": "date",
+            "type": "string"
+          },
+          {
+            "type": "null"
+          }
+        ],
+        "default": null,
+        "title": "Date To"
+      }
+    },
+    "required": [
+      "body_part"
+    ],
+    "title": "HighlightsRequest",
+    "type": "object"
+  },
   "JournalRequest": {
     "$defs": {
       "SearchFilters": {

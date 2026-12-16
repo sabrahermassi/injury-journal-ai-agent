@@ -1,0 +1,115 @@
+{
+  "injuries": 10,
+  "labelled_sentences": 48,
+  "found": 25,
+  "recall": 0.521,
+  "right_tag_of_found": 23,
+  "items_shown": 28,
+  "items_dropped": 2,
+  "could_not_check": 0,
+  "seconds_mean": 2.4,
+  "seconds_max": 4.7,
+  "model": "qwen2.5:3b",
+  "per_injury": [
+    {
+      "body_part": "knee",
+      "status": "ok",
+      "labelled": 6,
+      "found": 3,
+      "right_tag": 3,
+      "shown": 4,
+      "dropped": 1,
+      "seconds": 4.7
+    },
+    {
+      "body_part": "ankle",
+      "status": "ok",
+      "labelled": 4,
+      "found": 2,
+      "right_tag": 2,
+      "shown": 3,
+      "dropped": 0,
+      "seconds": 2.2
+    },
+    {
+      "body_part": "lower back",
+      "status": "ok",
+      "labelled": 4,
+      "found": 3,
+      "right_tag": 3,
+      "shown": 4,
+      "dropped": 0,
+      "seconds": 3.2
+    },
+    {
+      "body_part": "shoulder",
+      "status": "ok",
+      "labelled": 5,
+      "found": 3,
+      "right_tag": 3,
+      "shown": 3,
+      "dropped": 0,
+      "seconds": 2.5
+    },
+    {
+      "body_part": "wrist",
+      "status": "ok",
+      "labelled": 4,
+      "found": 2,
+      "right_tag": 1,
+      "shown": 2,
+      "dropped": 0,
+      "seconds": 1.6
+    },
+    {
+      "body_part": "hamstring",
+      "status": "ok",
+      "labelled": 5,
+      "found": 3,
+      "right_tag": 3,
+      "shown": 3,
+      "dropped": 0,
+      "seconds": 2.3
+    },
+    {
+      "body_part": "achilles",
+      "status": "ok",
+      "labelled": 4,
+      "found": 2,
+      "right_tag": 2,
+      "shown": 2,
+      "dropped": 1,
+      "seconds": 2.1
+    },
+    {
+      "body_part": "elbow",
+      "status": "ok",
+      "labelled": 5,
+      "found": 2,
+      "right_tag": 2,
+      "shown": 2,
+      "dropped": 0,
+      "seconds": 1.5
+    },
+    {
+      "body_part": "neck",
+      "status": "ok",
+      "labelled": 5,
+      "found": 2,
+      "right_tag": 2,
+      "shown": 2,
+      "dropped": 0,
+      "seconds": 1.4
+    },
+    {
+      "body_part": "hip",
+      "status": "ok",
+      "labelled": 6,
+      "found": 3,
+      "right_tag": 2,
+      "shown": 3,
+      "dropped": 0,
+      "seconds": 2.0
+    }
+  ]
+}

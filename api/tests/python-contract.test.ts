@@ -4,7 +4,7 @@ import { z } from "zod";
 import { AgentRequest, ConfirmRequest } from "../src/agent/schemas.js";
 import { DocumentFieldsRequest } from "../src/documents/schemas.js";
 import { NoteFieldsRequest, NoteRequest } from "../src/ask-notes/schemas.js";
-import { JournalRequest } from "../src/journal/schemas.js";
+import { HighlightsRequest, JournalRequest } from "../src/journal/schemas.js";
 
 // The contract between this API and Python: every body Zod accepts must also pass Python's model.
 // Otherwise a user's mistake is a 422 from Python, which this API reports as a 502 "not available".
@@ -16,7 +16,7 @@ const python: Record<string, Schema> = JSON.parse(
   readFileSync(new URL("./python-requests.json", import.meta.url), "utf-8"),
 );
 
-const FORWARDED: Record<string, z.ZodType> = { JournalRequest, NoteRequest, NoteFieldsRequest, DocumentFieldsRequest, AgentRequest, ConfirmRequest };
+const FORWARDED: Record<string, z.ZodType> = { JournalRequest, HighlightsRequest, NoteRequest, NoteFieldsRequest, DocumentFieldsRequest, AgentRequest, ConfirmRequest };
 
 /** Follow a $ref into $defs, and from "X or null" keep X. */
 function resolve(node: Schema, defs: Schema): Schema {

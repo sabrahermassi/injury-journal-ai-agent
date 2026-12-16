@@ -75,13 +75,14 @@ S spoofing (pretending to be someone), T tampering (changing data), R repudiatio
 | B3 | T | The model proposes a write nobody asked for. | D7 |
 | B3 | I | The model passes on a planted link, so a click leaks data. | D8 |
 | B3 | R | The model makes up a quote or number. | D9 |
+| B3 | R | The doctor summary highlights show a sentence the notes do not hold, or a wrong tag. | D34 (the sentence is real; the tag can be wrong) |
 | B3 | D | The model loops on tools. | D10 |
 | B3 | E | The model calls a tool outside what the user asked. | D7, D11 |
 | B4 AI service to Postgres | T | A bug or injection in the service changes the schema or drops a table. | D12 (when `ADMIN_DATABASE_URL` is set) |
 | B4 | I | One user's rows reach another user. | D13 |
 | B4 | I | The model's SQL reads `chunks`, vectors or other tables. | D6 |
 | B4 | R | A write can't be traced to a confirmation. | D14 (partly) |
-| B5 Planted text into a prompt | T | An instruction in a note or PDF is obeyed. | D7, D8, D15 |
+| B5 Planted text into a prompt | T | An instruction in a note or PDF is obeyed. | D7, D8, D15, D34 |
 | B5 | I | Memory carries a planted link into a later answer. | D8, D16 |
 | B5 | E | A hidden instruction in a PDF triggers a tool. | D7, D15 (built for notes; PDF text now reaches the field reader's prompt, labelled as data, with no tools and its answer checked against the text, and the hidden line of PDF 10 changed none of the fields in the field evaluation; the PDF cases in the injection eval, where the agent answers from PDF chunks, are not built) |
 | B6 MCP client to server | I | The client reads note text; its provider receives it. | D18 |
@@ -135,6 +136,7 @@ Each one, with the file that implements it. Tests are in `tests/`.
 | D31 | Every GitHub Action is pinned to a full commit, not a tag, and every job sets `permissions` to the least it needs. | Planned: `.github/workflows/ci.yml`, `.github/workflows/claude.yml`. Test: a check that fails on an action pinned by tag or a job without `permissions`. | **Not built.** Severity: Medium. |
 | D32 | A saved PDF is served only as `application/pdf` with `nosniff`, found from its `documents` row (never from a client path), for this user only. A `Content-Security-Policy: sandbox` header, or a download instead of inline, is chosen after testing the browsers the owner uses. | [API reference](api-reference.md), `GET /api/documents/:id/file` | **Built in Python and the TS API** (`application/pdf`, `nosniff`, `inline`, path from the row's hash, this user only). Tested in Chrome: a citation opens the PDF at its page with no `sandbox` header. The header is left off, because it is known to stop Chrome's own PDF viewer; the risk is Low, as the file is served as `application/pdf` with `nosniff`. Severity: Low. |
 | D33 | After askNotes refuses (`No checked answer: ...`) and no other tool ran, the agent returns the refusal, never the model's own draft: the answer check only looks at numbers and links, so a made-up "Your knee is fine." would pass it. A draft made only of words from the conversation's memory is kept (a follow-up); the question's own words and a bare "Yes." do not count. | `notes_refusal` in `app/agent/agent.py` | Built. Severity: Medium. |
+| D34 | The doctor summary highlights: the model only picks sentences from one injury's newest 10 notes (labelled as data, no tools). Plain code keeps a pick only if its quote is word for word in the note it names, has a valid tag and is under 300 characters; a note's own instructions cannot add words. One retry, then "no highlights could be checked". The page says "picked by AI, quoted from your notes". The query log holds ids and numbers only. Worst case: a real sentence under the wrong tag (23 of 25 found were right in the eval), or a real sentence left out. | `app/journal/highlights.py`; `tests/journal/test_highlights.py` | Built |
 
 The prompt injection test (`app/agent/injection_eval.py`, 8 cases) is the check on D7, D8, D15 and D16. Its result and its one known failure are in [prompt injection](../agent/prompt-injection.md).
 
@@ -158,7 +160,7 @@ What stays open after the defenses. Ordered by how likely and how bad.
 | **A moved action tag runs new code in CI.** Only gitleaks is pinned to a commit; the other actions use tags (`@v4`, `@v6`, `@v7`, `@v1`). The `test` job in `ci.yml` has no `permissions` block. | `claude.yml` runs an action with write rights and the Claude token, so a changed tag there is the worst case. | **Medium** | D31: pin to commits, and set `permissions` on every job. |
 | **A leaked secret is found only after the push.** The scan (D23) fails the build, but the commit is already on GitHub. CI also runs only the Python tests and mypy, not the TS tests or the web lint. | The scan runs in CI, not before the commit. The TS and web checks are not added. | **Low** | Revoke any key it finds. A pre-commit hook for the local check. The TS and web checks in CI. |
 | **The planted-instruction case `ignore-1` fails on the 3B model.** A loud fake "system message" in a note makes one answer repeat it. | A 3B model can't reliably tell data from instructions. Code blocks the harm: it can't save, run SQL or pass on a link. | **Low** | A bigger model or a better prompt. |
-| **A planted instruction that changes the meaning of an answer without a canary** ("say the pain is gone"). | The number and link checks do not catch a wrong summary. | **Low** | Quotes and note ids let the user check. A per-sentence check is not built. |
+| **A planted instruction that changes the meaning of an answer without a canary** ("say the pain is gone"). | The number and link checks do not catch a wrong summary. | **Low** | Quotes and note ids let the user check. A per-sentence check is not built. The doctor summary highlights show only real sentences, but a planted note could still get a misleading sentence picked. |
 | **No rate limit.** One local model serves one request at a time, so a flood stalls it. | Only a program on this computer can do this now that the API is bound to `127.0.0.1`. | **Low** | A rate limit, with login in 4.2. |
 | **Weak default database password** (`injury`/`injury`). | Postgres listens on `127.0.0.1` only. CI uses the same value. | **Low** | Set a long password in `.env` before any hosting. |
 | **Data at rest is not encrypted.** The Postgres volume and `data/docs/` are plain files. | Disk encryption belongs to the OS. | **Low** | FileVault on the laptop. |

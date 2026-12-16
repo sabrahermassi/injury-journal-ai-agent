@@ -91,6 +91,49 @@
   font-size: 14px;
 }
 
+.sum-highlights {
+  margin: 10px 0 14px;
+}
+
+.sum-highlights-button:disabled {
+  color: var(--muted);
+  cursor: default;
+}
+
+.sum-picks {
+  list-style: none;
+  margin: 8px 0 0;
+  padding: 0;
+  font-size: 14px;
+}
+
+.sum-picks li {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 4px 10px;
+  padding: 6px 0;
+  border-top: 1px solid var(--border);
+}
+
+.sum-picks q {
+  flex: 1 1 260px;
+}
+
+.sum-picks a {
+  color: var(--sage-text);
+  font-size: 13px;
+}
+
+.sum-tag {
+  padding: 1px 10px;
+  border-radius: 999px;
+  background: var(--sage);
+  color: var(--sage-text);
+  font-size: 12px;
+  font-weight: 600;
+}
+
 @media (max-width: 600px) {
   .sum-entries li {
     grid-template-columns: 1fr;

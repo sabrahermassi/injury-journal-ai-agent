@@ -1,8 +1,8 @@
 import { Router } from "express";
-import { JournalRequest, SummaryQuery } from "./schemas.js";
+import { HighlightsRequest, JournalRequest, SummaryQuery } from "./schemas.js";
 import type { JournalClient } from "./python-client.js";
 
-// Project 4.1 routes: /api/journal, /api/journal/body-parts, /api/journal/timeline and /api/journal/summary. They replace Project 1's /api/search
+// Project 4.1 routes: /api/journal, /api/journal/body-parts, /api/journal/timeline, /api/journal/summary and /api/journal/summary/highlights. They replace Project 1's /api/search
 // and /api/body-parts, which read the old JSON file instead of the Postgres notes.
 export function journalRoutes(python: JournalClient): Router {
   const router = Router();
@@ -36,6 +36,20 @@ export function journalRoutes(python: JournalClient): Router {
     } catch (error) {
       console.error(error);
       res.status(502).json({ error: "The journal service is not available." });
+    }
+  });
+
+  router.post("/api/journal/summary/highlights", async (req, res) => {
+    const parsed = HighlightsRequest.safeParse(req.body);
+    if (!parsed.success) {
+      res.status(400).json({ error: "Invalid injury or dates.", issues: parsed.error.issues });
+      return;
+    }
+    try {
+      res.json(await python.highlights(parsed.data));
+    } catch (error) {
+      console.error(error);
+      res.status(502).json({ error: "The highlights could not be made right now. Try again." });
     }
   });
 

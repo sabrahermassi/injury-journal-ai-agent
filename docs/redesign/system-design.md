@@ -40,7 +40,7 @@ The user should be able to:
 | 2 | **Save a note.** The model extracts body part, severity, cause and date, and the user can fix them. | Write. Small (a paragraph), a few a day. One LLM call plus embedding. |
 | 3 | **Upload a medical PDF.** The system reads it, extracts fields, chunks and embeds it, or refuses a scan. | Write. Rare (a few a month) but heavy: 20 to 50 pages, many chunks, seconds to minutes. |
 | 4 | **Browse the journal.** Filtered list: notes by body part, minimum severity and date range, newest first; with text, the same notes ranked by meaning. Pain timeline: severity over time per body part. | Read. Filtered list: SQL with indexes on (user_id, body part) and (user_id, date), plus best search (BM25, vector and MiniLM) when there is text. Timeline: an aggregate query, small result. |
-| 5 | **Doctor summary.** A page to show at a visit: each injury's notes and PDFs by date, with a pain-change line written by code. Layer 1 uses no model. Layer 2 (treatment and effect quotes picked by the model, on demand) is planned. | Read. SQL on the saved fields, at most 2,000 notes and 200 PDFs, no LLM in layer 1. |
+| 5 | **Doctor summary.** A page to show at a visit: each injury's notes and PDFs by date, with a pain-change line written by code. Layer 1 uses no model. Layer 2 (treatment, effect and limit sentences picked by the model, on demand) is built: it only picks sentences, and code keeps a sentence only if it is word for word in the note. | Read. SQL on the saved fields, at most 2,000 notes and 200 PDFs, no LLM in layer 1. Layer 2: one model call over the newest 10 notes of one injury. |
 | 6 | **Save through the agent.** "Log my knee pain, 6" or "remember I'm left-handed" runs only after the user confirms. | Write via the agent. Rare, with a human pause in the middle. |
 
 1 to 3 are the core loop (data in, answers out). 4 and 5 read the same data without a chat model. 6 is a
@@ -73,7 +73,7 @@ The system should be:
    - Degrades gracefully: when the model is down, the emergency check, browse with filters and keyword search keep working, and ask returns matching notes in place of an answer. Saves fail whole, never half-saved (note and chunks in one transaction). *Tested by:* tests with Ollama stopped.
 6. **Fast, matched to user tolerance** (p95, models warm)
    - Interactive: ask, first token under 2 s, simple answer under 5 s, multi-step answer under 15 s. Browse under 500 ms (under 1 s with text).
-   - Tolerant: save a note under 3 s, doctor summary under 5 s (measured 0.04 s).
+   - Tolerant: save a note under 3 s, doctor summary under 5 s (layer 1, measured 0.04 s; layer 2 runs on a click and takes about 12 s for 10 notes).
    - Background-like: a 50-page PDF under 2 min. The upload runs inside one request, so the page shows "processing a PDF" while it waits, with no progress bar: real progress comes with the queue in Project 4.2.
    - Cold start (first question after startup) is measured separately. The Llama Guard check adds about 0.4 s per message when it is on. *Tested by:* total time from the query log over the golden set. The log has no first-token column yet, so the first-token target needs one.
 7. **Cost-bounded**
@@ -233,6 +233,7 @@ flowchart TB
    - Grouped by body part without the side ("knee" and "right knee" are one injury).
    - Code works out the first and last date, the counts, the highest and latest pain, and the pain-change line.
    - The page shows it, with a Print button. No model.
+   - Layer 2, only when the user clicks "Show treatments and effects" on one injury (`POST /journal/summary/highlights`): the newest 10 notes of that injury go to the model, labelled as data. It returns note number, tag and quote. Code drops every quote that is not word for word in that note (the askNotes check), retries once, then says no highlights could be checked. The page labels them "picked by AI, quoted from your notes".
 6. **Save through the agent**
    - The agent has two write tools: addNote, and rememberFact (a long-term fact, kept in `memory_facts`).
    - The agent holds the proposed write in memory. Nothing is saved yet.
@@ -396,6 +397,7 @@ Each main choice, the option not picked, and why.
 | --- | --- | --- | --- |
 | How the agent answers | RAG with the Project 3 search | CAG, SQL written by the model, summaries per injury, a combination | **Measured** ([decision.md](decision.md)): 47 of 66 with one call. CAG 46 with 15 times the tokens, SQL 17, summaries 42. |
 | Context size | `num_ctx` set on every model call (to build; only the benchmark code sets it today) | Ollama's 4,096-token default | **Reasoned:** the default silently cuts the start of a long prompt, where the system prompt and safety rules sit |
+| Doctor summary, layer 2 | The model picks sentences, code checks each is verbatim | The model writes a story of the injury | **Measured:** it finds about half of the hand-labelled sentences (see `docs/journal/README.md`), but every sentence shown is real |
 | Doctor summary, layer 1 | Built by code from saved fields | Written by the LLM | **Measured:** with the correct counts in the prompt, the 3B model still got only 4 of 10 count questions right |
 | Emergency check | Two phrase lists (crisis, medical) first, then Llama Guard if `GUARD_MODEL` is set | A model alone; lists alone | **Measured** (82 cases): 23/23 crisis and 37/37 medical caught, 0/22 normal flagged. The lists run first so the check works with Ollama down and costs nothing; the guard catches wording no list has, for about 0.4 s. Limits: a medical match skips the guard; the guard is optional and off in CI. |
 

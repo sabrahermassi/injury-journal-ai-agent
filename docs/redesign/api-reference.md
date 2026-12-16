@@ -34,6 +34,7 @@ flowchart LR
 | `GET /api/journal/body-parts` | The body parts in the notes, for the dropdown | `GET /journal/body-parts` |
 | `GET /api/journal/timeline` | Pain over time per body part | `GET /journal/timeline` |
 | `GET /api/journal/summary` | The doctor summary: each injury's notes and PDFs, by plain code | `GET /journal/summary` |
+| `POST /api/journal/summary/highlights` | One injury's treatments, effects and limits, quoted from its notes by the model, on demand | `POST /journal/summary/highlights` |
 | `POST /api/documents` | Upload a PDF; it is read, and the fields come back or the PDF is refused | `POST /documents` |
 | `GET /api/documents` | List the saved documents with their fields | `GET /documents` |
 | `PUT /api/documents/:id/fields` | Correct a document's extracted fields | `PUT /documents/{document_id}/fields` |
@@ -211,6 +212,19 @@ Only the key is sent, never the write's arguments: the server keeps the proposal
 | `400` | `{"error": "Invalid dates.", "issues": [...]}` | A bad date, or `date_from` after `date_to`. |
 | `502` | `{"error": "The journal service is not available."}` | Python failed, or its answer failed the schema. |
 
+### `POST /api/journal/summary/highlights`
+
+**Body:** `{body_part, date_from?, date_to?}`. `body_part` is required: the injury as the summary names it, or `null` for the group with no body part. Unknown fields are refused. Max 200 characters, no NUL.
+
+**Success:** `200`, `{status, highlights, notes_read, notes_in_range, dropped}`. `status` is `ok`, `none_found` (the model found nothing, or the injury has no notes) or `could_not_check` (no quote passed the check, even after one retry). Each highlight is `{note_id, note_date, category, quote}`, with `category` one of `treatment`, `effect` or `limit`. The model only picks sentences: Python keeps a quote only if it is word for word in the note it names, so the page never shows words the model wrote. At most the newest 10 notes of the injury in the range go to the model; `notes_in_range` says how many there were. `dropped` counts items that failed the check.
+
+This is the only journal route that calls a model. It makes one call, and a second if no quote passed. The TS API waits up to 90 s (`HIGHLIGHTS_TIMEOUT_MS`).
+
+| Status | Body | When |
+| --- | --- | --- |
+| `400` | `{"error": "Invalid injury or dates.", "issues": [...]}` | A missing `body_part`, a bad date, an unknown field, or `date_from` after `date_to`. |
+| `502` | `{"error": "The highlights could not be made right now. Try again."}` | Python failed, the model was unavailable or too slow, or Python's answer failed the schema. |
+
 ## The AI service (what the TS API calls)
 
 FastAPI answers on `:8000`. The page never calls it directly. The test page `/docs` lists the same endpoints.
@@ -226,6 +240,7 @@ FastAPI answers on `:8000`. The page never calls it directly. The test page `/do
 | `GET /journal/body-parts` | none | `200`, the list | TS API |
 | `GET /journal/timeline` | none | `200`, the list | TS API |
 | `GET /journal/summary` | optional `date_from`, `date_to`; `422` if backwards | `200`, `{injuries: [...]}` | TS API |
+| `POST /journal/summary/highlights` | `{body_part, date_from?, date_to?}`; `422` if invalid | `200`, `{status, highlights, ...}` | TS API |
 | `POST /documents` (built) | multipart, one PDF in `file` | `200`, `{document, created, chunks}` | TS API |
 | `GET /documents` (built) | none | `200`, `{documents: [...]}` | TS API |
 | `PUT /documents/{document_id}/fields` (built) | as `/api/documents/:id/fields` | `200`, the document | TS API |

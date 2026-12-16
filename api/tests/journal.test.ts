@@ -2,10 +2,17 @@ import request from "supertest";
 import { describe, expect, it } from "vitest";
 import { createApp } from "../src/app.js";
 import type { JournalClient } from "../src/journal/python-client.js";
-import type { JournalRequest, Summary, SummaryQuery } from "../src/journal/schemas.js";
+import type { Highlights, HighlightsRequest, JournalRequest, Summary, SummaryQuery } from "../src/journal/schemas.js";
 
 // A fake note, safe to print.
 const POINT = { note_id: 5, note_date: "2026-03-03", body_part: "knee", severity: 4 };
+const HIGHLIGHTS: Highlights = {
+  status: "ok",
+  highlights: [{ note_id: 5, note_date: "2026-03-03", category: "treatment", quote: "I iced it for 20 minutes." }],
+  notes_read: 1,
+  notes_in_range: 1,
+  dropped: 0,
+};
 const SUMMARY: Summary = {
   injuries: [
     {
@@ -33,12 +40,14 @@ const SUMMARY: Summary = {
 };
 const NOTE = { id: 5, text: "knee pain after running", body_part: "knee", severity: 4, note_date: "2026-03-03", score: null };
 
-function fakePython(): JournalClient & { received: JournalRequest[]; summaryQueries: SummaryQuery[] } {
+function fakePython(): JournalClient & { received: JournalRequest[]; summaryQueries: SummaryQuery[]; highlightRequests: HighlightsRequest[] } {
   const received: JournalRequest[] = [];
   const summaryQueries: SummaryQuery[] = [];
+  const highlightRequests: HighlightsRequest[] = [];
   return {
     received,
     summaryQueries,
+    highlightRequests,
     async notes(journalRequest) {
       received.push(journalRequest);
       return [NOTE];
@@ -52,6 +61,10 @@ function fakePython(): JournalClient & { received: JournalRequest[]; summaryQuer
     async summary(query) {
       summaryQueries.push(query);
       return SUMMARY;
+    },
+    async highlights(highlightsRequest) {
+      highlightRequests.push(highlightsRequest);
+      return HIGHLIGHTS;
     },
   };
 }
@@ -128,6 +141,38 @@ describe("Journal API", () => {
       expect(python.summaryQueries).toEqual([]);
     },
   );
+
+  it("returns the highlights of one injury and passes the injury and dates to Python", async () => {
+    const python = fakePython();
+    const body = { body_part: "knee", date_from: "2026-03-01", date_to: "2026-03-31" };
+    const response = await request(app(python)).post("/api/journal/summary/highlights").send(body);
+    expect(response.status).toBe(200);
+    expect(response.body).toEqual(HIGHLIGHTS);
+    expect(python.highlightRequests).toEqual([body]);
+    expect((await request(app(python)).post("/api/journal/summary/highlights").send({ body_part: null })).status).toBe(200);
+    expect((await request(app(python)).post("/api/journal/summary/highlights").send({ body_part: "k".repeat(200) })).status).toBe(200);
+  });
+
+  it.each([
+    {},
+    { body_part: "knee", extra: 1 },
+    { body_part: "k".repeat(201) },
+    { body_part: "knee\u0000" },
+    { body_part: "knee", date_from: "15/10/2026" },
+    { body_part: "knee", date_from: "2026-04-01", date_to: "2026-03-01" },
+  ])("rejects the highlights body %j with 400 and never calls Python", async (body) => {
+    const python = fakePython();
+    expect((await request(app(python)).post("/api/journal/summary/highlights").send(body)).status).toBe(400);
+    expect(python.highlightRequests).toEqual([]);
+  });
+
+  it("returns 502 when the highlights fail", async () => {
+    const python = fakePython();
+    python.highlights = async () => {
+      throw new Error("model too slow");
+    };
+    expect((await request(app(python)).post("/api/journal/summary/highlights").send({ body_part: "knee" })).status).toBe(502);
+  });
 
   it("returns 502 when Python is down", async () => {
     const python = fakePython();
