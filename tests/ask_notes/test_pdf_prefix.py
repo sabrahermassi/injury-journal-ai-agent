@@ -81,6 +81,22 @@ def test_the_patient_name_cannot_get_into_the_header() -> None:
     assert "Alex" not in search_header(with_name, "Findings", with_body_part=True)
 
 
+@pytest.mark.parametrize("title", ["Patient: Alex Sample", "PATIENT NAME: May Smith", "Patient: Alex Sample Date: 12 March 2024"])
+def test_a_section_title_that_holds_the_patients_name_is_left_out_of_the_header(title: str) -> None:
+    header = search_header(fields(), title, with_body_part=True)
+    assert header == "Report 2024-03-12 | Dr. X | left knee" and "Alex" not in header and "Smith" not in header
+
+
+@pytest.mark.parametrize("title", ["Findings", "Patient: Left knee pain", "Patient history"])
+def test_an_ordinary_section_title_stays_in_the_header(title: str) -> None:
+    assert search_header(fields(), title).endswith(f"| {title}")
+
+
+def test_the_name_in_a_title_cannot_reach_the_text_to_embed() -> None:
+    texts = texts_to_embed(fields(), [chunk(0, "Pain on the left.", "Patient: Alex Sample")])
+    assert texts == ["Report 2024-03-12 | Dr. X\nPain on the left."]
+
+
 def test_positions_run_from_0_with_no_gap_so_a_neighbour_is_position_minus_or_plus_one() -> None:
     """No neighbour columns exist: the next chunk of a document is position + 1 (see data-model.md, chunks)."""
     documents = readable_documents()
