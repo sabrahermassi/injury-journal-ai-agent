@@ -25,6 +25,13 @@ def guard_off(monkeypatch: pytest.MonkeyPatch) -> None:
 
 
 @pytest.fixture(autouse=True)
+def neighbours_off(monkeypatch: pytest.MonkeyPatch) -> None:
+    """Every test: no neighbour chunks are read, so a test that fakes the search with PDF chunks needs no Postgres. Tests of the
+    neighbours call app.ask_notes.neighbours directly."""
+    monkeypatch.setattr(answer, "with_neighbours", lambda chunks, embed_model, user_id: chunks)
+
+
+@pytest.fixture(autouse=True)
 def exact_path_off(monkeypatch: pytest.MonkeyPatch) -> None:
     """Every test: the exact path (a named doctor or date narrows the PDFs by SQL) does not open a database connection, so a
     test that fakes the search needs no Postgres. Tests of the exact path itself call app.ask_notes.exact_path directly."""
