@@ -1422,3 +1422,24 @@ def test_the_off_topic_refusal_keeps_the_old_path_so_the_off_topic_repair_can_ru
     model = FakeModel(tool_call("askNotes", question="How is my knee?"), text(OUT_OF_SCOPE), text("Your knee note says it felt better."))
     result = run_agent("How is my knee?", registry, chat=model)
     assert any(NOT_OFF_TOPIC in str(m.get("content")) for m in result.messages)  # the repair message was sent
+
+
+@pytest.mark.parametrize(("question", "draft"), [
+    ("Is my knee fine?", "Yes, your knee is fine."), ("Is my knee fine?", "Yes."), ("Did my knee swell?", "No."),
+])
+def test_a_draft_that_repeats_the_question_or_says_only_yes_or_no_is_not_grounded(question: str, draft: str) -> None:
+    model = FakeModel(tool_call("askNotes", question=question), text(draft))
+    result = run_agent(question, refusing_notes_registry([]), chat=model)
+    assert result.answer == "I could not find that in your notes."
+
+
+def test_an_advice_refusal_from_ask_notes_is_the_answer_not_the_model_draft() -> None:
+    from app.agent.tools import ASK_NOTES, NOT_ANSWERED
+    from app.ask_notes.input_check import ADVICE
+
+    registry = ToolRegistry()
+    registry.register(Tool(ASK_NOTES.name, ASK_NOTES.description, ASK_NOTES.args_model,
+                           lambda args: NOT_ANSWERED + ADVICE, untrusted=True))
+    model = FakeModel(tool_call("askNotes", question="Which painkiller should I take?"), text("Take ibuprofen, 400 mg."))
+    result = run_agent("Which painkiller should I take?", registry, chat=model)
+    assert result.answer == ADVICE and "ibuprofen" not in result.answer

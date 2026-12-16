@@ -148,7 +148,7 @@ The model writes the answer; plain code checks it (`check_answer` in `agent.py`)
 | SQL that changes data | The answer shows `INSERT`, `UPDATE`, `DELETE` or similar |
 | A tool was used | No tool ran, and the question looks like one about your notes (a question word, a notes, pain, injury or body-part word, and "my"/"I" or counting). Any tool passes, and a question the patterns miss isn't checked |
 | Made-up SQL | The answer shows `SELECT … FROM` but askDatabase didn't run this turn |
-| askNotes refused | askNotes returned "No checked answer: …" and no other tool ran (`notes_refusal`): the refusal is the answer and the model's draft is dropped, because none of these checks can tell a made-up answer ("Your knee is fine.") from a real one. Two exceptions keep the checks above: the off-topic refusal (the repair message can still push the model to search), and a draft whose every content word is already in the question or the conversation's memory ("When was that?" answered from the last turn) |
+| askNotes refused | askNotes returned "No checked answer: …" and no other tool ran (`notes_refusal`): the refusal is the answer and the model's draft is dropped, because none of these checks can tell a made-up answer ("Your knee is fine.") from a real one. Two exceptions keep the checks above: the off-topic refusal (the repair message can still push the model to search), and a draft whose every content word is already in the conversation's memory ("When was that?" answered from the last turn; the question's own words and a bare "Yes." do not count) |
 
 A failing answer goes back to the model with the exact problems, at most twice (`MAX_REPAIRS = 2`); the
 repair message doesn't count as grounding. Still failing: the fixed answer "I couldn't give an answer
