@@ -2,7 +2,7 @@
 
 How a medical PDF becomes searchable records: what is read from it, what is refused, how it is cut into
 chunks, how it is uploaded and where it is stored. Written by hand from the repo and the
-[system design](system-design.md). **Only the document tables, the text check with its upload route, the layout read, the chunker and the field reader are built** (see the [data model](data-model.md), "The text check", "Chunking" and "What is extracted"); the upload does not call the field reader yet, and embedding, saving and the other routes are not built. The Medical PDFs step builds them, and
+[system design](system-design.md). **Only the document tables, the text check with its upload route, the layout read, the chunker, the field reader and the search header are built** (see the [data model](data-model.md), "The text check", "Chunking" and "What is extracted"); the upload does not call the field reader yet, and embedding, saving and the other routes are not built. The Medical PDFs step builds them, and
 numbers marked *measured later* are decided there, on test PDFs, not guessed here.
 
 ## Scope
@@ -120,7 +120,8 @@ By field, first 2 pages, after the code checks:
 - **Every chunk keeps:** its page number (the page where its text starts, measured on the cleaned text, so a word joined over a page break is on the page of its second part once it is cut there; a paragraph that is not split gets the first page), its section title and its position in the document. A citation shows the page, the section title and the quote. A PDF chunk has no character offsets: there is no saved document text to point into, because the cleaned text lives only in the chunks.
 - **Text is cleaned once, and the cleaned text is what is saved.** Line breaks inside a paragraph become spaces, a word broken by a hyphen at the end of a line is joined, runs of spaces become one. The quote check later compares a quote with this saved text, word for word, so a quote is never refused because of where the PDF broke a line.
 - **Noise.** Page headers, footers and page numbers repeated on every page are dropped before chunking. **Built:** a line in the top or bottom 7% of the page is dropped when it repeats on other pages (digits ignored), is a bare page number or ends in a page counter (`Page 1 of 1`). A small line that appears once is kept, because a footnote can hold a real finding. A disclaimer is kept but marked, so a search is not led by it. *Marking not built.*
-- **A prefix for search.** Before a chunk is embedded, a header is put in front of it, for example `Report 2024-03-12 | Dr. X | Findings`. The header is used for the vector only. It is not saved in the chunk's text, so it can never appear in a quote.
+- **A prefix for search.** Before a chunk is embedded, a header is put in front of it, for example `Report 2024-03-12 | Dr. X | Findings`. The header is used for the vector only. It is not saved in the chunk's text, so it can never appear in a quote. **Built and measured:** `search_header` and `texts_to_embed` in `app/ask_notes/pdf_prefix.py`. The header is the type and date, then the doctor, then the section title, and a part the document does not say is left out (no empty slot). It holds no patient name, because the fields have none. 13 of 16 questions found in the top 5 against 10 with no header: see "Search prefix, measured".
+- **Neighbours:** no column stores them. A chunk's position is 0, 1, 2 in document order with no gap (tested on the 15 fake PDFs), so its neighbours are `position - 1` and `position + 1` in the same document; the unique rule `(document_id, position, embed_model)` makes that a quick lookup. Page and section title are stored with every chunk already (see [the data model](data-model.md), `chunks`).
 - **Context shown to the model.** Every chunk is shown in one fixed form: number, document, date, page, section, text.
 
 ## Upload and limits
@@ -223,8 +224,23 @@ The three models of the Project 1 benchmark at 1,600 / 0%:
 - **Overlap did not help.** 10% and 20% add 2% to 9% more text, and the hit and MRR do not rise (800 / 20% is worse: 9 of 16). Only whole sentences are repeated, so at 10% of 800 characters a chunk repeats a sentence only when one is short enough. This is nomic's result: for `mxbai-embed-large`, 800 / 10% ties 1,600 / 0% on hit@5 (11/16) and MRR (0.656) and shows fewer characters (2,089 against 3,570), so by the rule it would pick 800 / 10%. Check the overlap again if the model changes.
 - **Input limit.** Ollama counts tokens after cutting, so a count equal to the limit means cut. `all-minilm` keeps 256 tokens (its context length says 512), so it cuts every chunk from 1,600 characters up; `mxbai-embed-large` cuts only the section with no limit (512). A cut chunk cannot win.
 - **Does nomic still win? Not by this rule, but not clearly lost.** `mxbai-embed-large` has one more hit (11 of 16, the only difference is q10, found at place 1 against 11) and a higher MRR (0.656 against 0.552). One question is 6 points, so it is a signal, not a result. Both models miss the same five questions (q01, q03, q04, q05, q06, found at places 9 to 84 of 113). `all-minilm` is worse. **Decision: keep `nomic-embed-text`.** Switching means a 1,024-number vector column (the document tables use 768), every note embedded again and the evals rerun, which a one-question lead does not pay for.
-- **Likely cause of the shared misses (not tested):** a chunk does not carry its document title yet, so a short chunk such as "Suspected medial meniscus strain of the left knee." says nothing about a knee consultation. The prefix for search (above) is the next step that can change this.
-- **Limits of this test:** vector search only (BM25 needs Postgres), 16 questions on invented PDFs, no search prefix yet. The size, the overlap and the model are checked again with the best search (BM25 + vector + MiniLM) once documents are saved and searched.
+- **Likely cause of the shared misses:** a chunk does not carry its document title, so a short chunk such as "Suspected medial meniscus strain of the left knee." says nothing about a knee consultation. The prefix for search was tested for this: see "Search prefix, measured".
+- **Limits of this test:** vector search only (BM25 needs Postgres), 16 questions on invented PDFs, no search prefix (tested next). The size, the overlap and the model are checked again with the best search (BM25 + vector + MiniLM) once documents are saved and searched.
+
+## Search prefix, measured
+
+`app/ask_notes/evaluation/pdf_prefix.py` cuts the 15 readable fake PDFs at 1,600 characters with no overlap, puts a header in front of each chunk, embeds it with `nomic-embed-text` and searches with the 16 answerable questions. The header is built from the hand-written fields (`eval/redesign/documents/fields.json`), so this measures the header and not the reading of the fields (see "Fields, measured"). Vector search only, in memory: no database and no real notes. A quote is checked on the chunk's own text, never on the header. **Rule, fixed before the run:** most questions found in the top 5, then the higher MRR, then fewer characters shown; a tie keeps the first row, so a header must beat no header. Result file: `eval/redesign/results/pdf-prefix-20261216-1251.json`.
+
+| Header | Hit@5 | Recall@5 | MRR@5 | Characters shown |
+| --- | --- | --- | --- | --- |
+| none | 10/16 | 0.59 | 0.552 | 3,601 |
+| type and date, doctor, section | 13/16 | 0.78 | 0.667 | 3,057 |
+| type and date, doctor, body part, section | 12/16 | 0.72 | 0.625 | 3,053 |
+
+- **Chosen: type and date, doctor, section title** (the example in this spec). It finds 3 more questions than no header: q05 moves from place 22 to 2, q06 from 61 to 1 and q10 from 11 to 3. Nothing found before is lost.
+- **Adding the body part did not help:** 12 of 16, one fewer than the chosen header. q10 falls from place 3 to 18 and leaves the top 5; q04 improves from 38 to 18, still not a hit. So it is not used.
+- **Still missed:** q01, q03 and q04 (places 52, 78 and 38). A header did not bring them into the top 5 (113 chunks in all); they are checked again with the best search.
+- **Limits:** 16 questions is a small set, so one question is 6 points. The header comes from hand-written fields; with the read fields (112 of 120 right) a wrong doctor would put a wrong name in front of its chunks, which this test does not show. Vector search only: the best search (BM25 + vector + MiniLM) over documents is built later, and the header is checked again with it.
 
 ## What the fake PDFs look like
 

@@ -220,7 +220,7 @@ flowchart TB
    - Text check: a scan is refused.
    - Parse into sections and pages, with a page cap.
    - qwen2.5:3b extracts the fields.
-   - Chunk by section, then embed.
+   - Chunk by section, then embed each chunk with a header in front (type and date, doctor, section). The header is not saved.
    - The document and its chunks are saved in one transaction, and the file is written to `data/docs/`.
    - It runs inside the request. Project 4.2 wraps the same `ingest()` in a job.
    - Ollama serves one request at a time per model, so a question asked during an ingest may wait. The page

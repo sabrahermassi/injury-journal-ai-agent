@@ -56,6 +56,7 @@ The SQL is in `app/ask_notes/schema.sql`, `app/ask_notes/documents.sql`, `app/co
 | `embed_model` | `TEXT` | Not null. The model that made the vector. |
 
 - **Check rules:** exactly one of `note_id` and `document_id` is set, and the offsets are set exactly when `note_id` is set.
+- **Neighbours have no column.** The chunks of a document run 0, 1, 2 with no gap, so the neighbours of a chunk are `position - 1` and `position + 1` in the same document. The search header (type, date, doctor, section) is used for the vector only and is not stored in `text`.
 - **Unique:** `(note_id, position, embed_model)` and `(document_id, position, embed_model)`. Saving a note or a document again cannot duplicate its chunks.
 - **Indexes:** `hnsw (embedding vector_cosine_ops)` for closest-vector search, `(note_id)` for "all chunks of this note" and `(document_id)` for "all chunks of this document".
 - **No `user_id` column:** a chunk belongs to a person through its note or its document. Every search joins `notes` (or `documents`) and filters on its `user_id`. Today's note searches join only `notes`, so they never return a PDF chunk.
