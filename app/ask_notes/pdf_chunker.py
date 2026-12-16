@@ -4,8 +4,8 @@ The rules are in docs/redesign/pdf-ingestion-spec.md, "Chunking". In short:
 - A heading is a short line in bold or in a larger font. A numbered line (`1. History`) or a line in capitals also counts,
   when it stands alone on its own lines. The text between two headings is one section.
 - A section is split only when it is longer than MAX_CHARS, at a paragraph end first, then at a sentence end. One
-  sentence longer than MAX_CHARS is the exception: it is cut at MAX_CHARS, because a piece must fit the limit. A point
-  between two digits (`8.2`) is never a sentence end.
+  sentence longer than MAX_CHARS is the exception: it is cut at the last space that fits, because a piece must fit the
+  limit. A point between two digits (`8.2`) is never a sentence end, and a number is never cut.
 - A table row (or header) longer than MAX_CHARS stays whole in its own piece, with the header: a cut row would lose its
   column titles.
 - A table is its own chunk, with its header row. Two ways to keep it: "whole" (one chunk) or "rows" (parent-child: one
@@ -82,15 +82,30 @@ def is_heading(line: Line, before: Line | None, after: Line | None, body_size: f
     return by_font or (by_pattern and on_its_own)
 
 
-def join_lines(lines: list[str]) -> str:
-    """One paragraph of text from its lines: a word broken by a hyphen at a line end is joined, the rest by a space."""
-    text = lines[0]
-    for line in lines[1:]:
-        if text.endswith("-") and len(text) > 1 and text[-2].islower() and line[:1].islower():
-            text = text[:-1] + line  # satis- / factorily. A real compound broken exactly there loses its hyphen.
+def join_with_starts(lines: list[str]) -> tuple[str, list[int]]:
+    """One paragraph of text from its lines, and where each line starts in that text.
+
+    A word broken by a hyphen at a line end is joined (the hyphen is dropped), the rest is joined by a space, and runs
+    of spaces become one. The starts are measured on the text as it ends up, so they stay right after a hyphen is dropped.
+    """
+    text = ""
+    starts: list[int] = []
+    for raw in lines:
+        line = " ".join(raw.split())
+        if not text:
+            starts.append(0)
+            text = line
+        elif text.endswith("-") and len(text) > 1 and text[-2].islower() and line[:1].islower():
+            starts.append(len(text) - 1)  # satis- / factorily. A real compound broken exactly there loses its hyphen.
+            text = text[:-1] + line
         else:
+            starts.append(len(text) + 1)
             text = f"{text} {line}"
-    return " ".join(text.split())
+    return text, starts
+
+
+def join_lines(lines: list[str]) -> str:
+    return join_with_starts(lines)[0]
 
 
 @dataclass(frozen=True)
@@ -113,12 +128,12 @@ class Paragraph:
 
 
 def paragraph_of(lines: list[Line]) -> Paragraph:
-    texts = [line.text for line in lines]
+    text, line_starts = join_with_starts([line.text for line in lines])
     starts = [(0, lines[0].page)]
     for number in range(1, len(lines)):
         if lines[number].page != lines[number - 1].page:
-            starts.append((len(join_lines(texts[:number])), lines[number].page))
-    return Paragraph(join_lines(texts), starts)
+            starts.append((line_starts[number], lines[number].page))
+    return Paragraph(text, starts)
 
 
 @dataclass
@@ -205,22 +220,37 @@ def pack(parts: list[tuple[int, str]], max_chars: int) -> list[tuple[int, str]]:
     return pieces
 
 
-def join_decimals(text: str, spans: list[tuple[int, int]], max_chars: int) -> list[tuple[int, int]]:
+def join_decimals(text: str, spans: list[tuple[int, int]]) -> list[tuple[int, int]]:
     """Sentence spans where the point of a number (`8.2`) is not a sentence end: `8.` and `2 mg/L.` are one span again."""
     joined: list[tuple[int, int]] = []
     for start, end in spans:
         if joined:
             previous_start, previous_end = joined[-1]
             decimal = previous_end == start and text[previous_end - 2 : previous_end - 1].isdigit() and text[previous_end - 1] == "." and text[start].isdigit()
-            if decimal and end - previous_start <= max_chars:
+            if decimal:
                 joined[-1] = (previous_start, end)
                 continue
         joined.append((start, end))
     return joined
 
 
+def cut_at_spaces(text: str, start: int, end: int, max_chars: int) -> list[tuple[int, int]]:
+    """A span longer than max_chars cut at the last space that fits, so a word or a number is never cut.
+
+    Only a word longer than max_chars on its own, with no space in it, is cut at max_chars (the last resort).
+    """
+    pieces = []
+    while end - start > max_chars:
+        space = text.rfind(" ", start + 1, start + max_chars + 1)
+        cut = space if space > start else start + max_chars
+        pieces.append((start, cut))
+        start = cut + 1 if space > start else cut
+    pieces.append((start, end))
+    return pieces
+
+
 def split_paragraph(paragraph: Paragraph, max_chars: int) -> list[tuple[int, str]]:
-    """A paragraph over max_chars is cut at sentence ends (a single longer sentence is cut at max_chars).
+    """A paragraph over max_chars is cut at sentence ends, and a sentence over max_chars at a space.
 
     Each piece is a slice of the paragraph, so its text is exactly what the PDF said, and its page is the page where
     the piece starts.
@@ -228,9 +258,13 @@ def split_paragraph(paragraph: Paragraph, max_chars: int) -> list[tuple[int, str
     text = paragraph.text
     if len(text) <= max_chars:
         return [(paragraph.page, text)]
+    spans = []
+    # sentence_spans cuts a long sentence at a fixed length, which can land inside a number: ask for no cut here
+    for start, end in join_decimals(text, sentence_spans(text, len(text))):
+        spans += cut_at_spaces(text, start, end, max_chars)
     pieces: list[tuple[int, str]] = []
     first = last = -1
-    for start, end in join_decimals(text, sentence_spans(text, max_chars), max_chars):
+    for start, end in spans:
         if first >= 0 and end - first > max_chars:
             pieces.append((paragraph.page_at(first), text[first:last]))
             first = -1

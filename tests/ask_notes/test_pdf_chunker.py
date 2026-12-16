@@ -206,6 +206,41 @@ def test_a_long_paragraph_with_decimals_keeps_every_number_whole_at_the_default_
     assert " ".join(c.text for c in chunks) == text
 
 
+def test_a_decimal_near_the_boundary_of_a_long_sentence_is_never_split() -> None:
+    chunks = chunk_pdf([line("CRP was 8.2 mg/L and swelling persisted.", 100)], max_chars=30)
+    assert [c.text for c in chunks] == ["CRP was 8.2 mg/L and swelling", "persisted."]
+
+
+def test_a_long_sentence_full_of_decimals_is_cut_at_spaces_and_rebuilds_exactly() -> None:
+    text = " ".join(f"{n}.{n % 10} mg/L" for n in range(1, 400))  # one sentence, far over the default limit
+    chunks = chunk_pdf([line(text, 100)])
+    assert len(chunks) > 1 and all(len(c.text) <= MAX_CHARS for c in chunks)
+    assert " ".join(c.text for c in chunks) == text  # nothing missing, nothing twice
+    assert sum(c.text.count("mg/L") for c in chunks) == 399
+    assert all(not c.text.endswith(".") and not c.text.startswith(".") for c in chunks)  # no number cut at its point
+
+
+def test_every_cut_of_a_sentence_with_decimals_keeps_each_number_whole() -> None:
+    text = "CRP was 8.2 mg/L, ESR 12.5 mm/h and ferritin 140.25 ng/mL on the second visit."
+    for limit in range(12, len(text)):
+        chunks = chunk_pdf([line(text, 100)], max_chars=limit)
+        rebuilt = " ".join(c.text for c in chunks)
+        assert rebuilt == text and all(len(c.text) <= limit for c in chunks)
+        for number in ("8.2", "12.5", "140.25"):
+            assert any(number in c.text for c in chunks), (limit, number)
+
+
+def test_a_word_longer_than_the_limit_is_cut_as_the_last_resort() -> None:
+    chunks = chunk_pdf([line("x" * 50, 100)], max_chars=20)
+    assert [len(c.text) for c in chunks] == [20, 20, 10] and "".join(c.text for c in chunks) == "x" * 50
+
+
+def test_a_word_joined_over_a_page_break_gives_the_second_part_the_second_page() -> None:
+    layout: list[Item] = [line("The clini-", 700, 1), line("cian said.", 100, 2)]
+    chunks = chunk_pdf(layout, max_chars=5)
+    assert [(c.page, c.text) for c in chunks] == [(1, "The"), (1, "clini"), (2, "cian"), (2, "said.")]
+
+
 def test_a_paragraph_over_a_page_break_gives_each_piece_the_page_where_it_starts() -> None:
     layout: list[Item] = [line("The patient reported", 700, 1), line("pain after exercise. Swelling remained.", 100, 2)]
     chunks = chunk_pdf(layout, max_chars=45)
