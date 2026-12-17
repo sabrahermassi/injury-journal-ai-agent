@@ -38,7 +38,8 @@ MIN_SCORE = 0.65
 
 SYSTEM = """You answer questions about the user's own injury notes.
 Use ONLY the numbered note passages you are given. Never use outside knowledge. Never guess.
-If the passages do not answer the question, return exactly: {"found": false, "answer": "", "quotes": []}
+Read every passage before you decide. If one of them states the answer, even in a table row, a list or a short sentence, answer from it.
+Only if none of them does, return exactly: {"found": false, "answer": "", "quotes": []}
 Otherwise return JSON: {"found": true, "quotes": [{"chunkId": 1, "text": "..."}], "answer": "..."}
 - quotes: FIRST, copy the exact sentences that answer the question, word for word, with the passage number as chunkId.
 - answer: THEN answer in one full sentence that says the same thing as the quotes. Never just "yes" or "no".
@@ -135,15 +136,19 @@ def normalize(text: str) -> str:
     return " ".join(text.split())
 
 
-def place_quotes(quotes: list[Quote], chunks: list[RetrievedChunk]) -> list[Quote]:
+def place_quotes(quotes: list[Quote], chunks: list[RetrievedChunk], fix_wrong_number: bool = False) -> list[Quote]:
     """A quote that points to no passage (a title in place of the number, or a number that is out of range) is moved to the
-    one passage that holds its words. Two passages with the same words, or none, leave it as it is: find_bad_quotes then
-    rejects it. This never accepts a quote that is not word for word in a passage: the check after it is unchanged."""
+    one passage that holds its words. With fix_wrong_number, so is a quote whose number points to a passage that does not
+    hold its words (the small model often writes 1 for every quote): Ask turns this on. The doctor summary highlights do
+    not: there a quote from another note than the one named must be dropped. Two passages with the same words, or none,
+    leave it as it is: find_bad_quotes then rejects it. This never accepts a quote that is not word for word in a passage:
+    the check after it is unchanged."""
     placed = []
     for quote in quotes:
-        if not 1 <= quote.chunk_id <= len(chunks):
-            text = normalize(quote.text)
-            holders = [number for number, chunk in enumerate(chunks, start=1) if text and text in normalize(chunk.text)]
+        text = normalize(quote.text)
+        pointed = chunks[quote.chunk_id - 1].text if 1 <= quote.chunk_id <= len(chunks) else None
+        if text and (pointed is None or (fix_wrong_number and text not in normalize(pointed))):
+            holders = [number for number, chunk in enumerate(chunks, start=1) if text in normalize(chunk.text)]
             if len(holders) == 1:
                 quote = quote.model_copy(update={"chunk_id": holders[0]})
         placed.append(quote)
@@ -239,7 +244,8 @@ def build_messages(question: str, chunks: list[RetrievedChunk]) -> list[dict[str
 def search_chunks(
     question: str, embed_model: str, filters: SearchFilters | None, top_k: int, user_id: str
 ) -> list[RetrievedChunk]:
-    """The chunks to answer from: Project 3's search, top_k, without the ones MiniLM scores under RERANK_CUTOFF.
+    """The chunks to answer from: Project 3's search, top_k, without the ones MiniLM scores under RERANK_CUTOFF (unless a named
+    doctor or date narrowed the search: see below).
 
     With none left the answer is "I could not find that in your notes." and no model is called. Otherwise "not in the
     notes" is still the model's call (found: false), and every quote is checked word for word, so a weak chunk can't turn
@@ -247,9 +253,13 @@ def search_chunks(
     them, and how many chunks the cutoff removed.
     """
     with query_log.timed("retrieval_ms"):
+        asked = filters
         filters = with_exact_filters(question, filters, user_id, embed_model)  # a named doctor or date narrows the PDFs first
+        narrowed = filters is not asked
         found = best_search(question, embed_model, filters, top_k, user_id)
-    chunks = [c for c in found if c.score >= RERANK_CUTOFF]
+    # A named doctor or date already limited the search to that doctor's or day's documents, so the cutoff, which exists to
+    # refuse questions the documents don't talk about, is skipped: the right section there often scores just under it.
+    chunks = found if narrowed else [c for c in found if c.score >= RERANK_CUTOFF]
     trace = query_log.current()
     if trace is not None:
         trace.chunk_ids = [c.chunk_id for c in chunks]
@@ -381,7 +391,7 @@ def answer_from_chunks(question: str, chunks: list[RetrievedChunk], stream: Answ
                 if sent and stream is not None:
                     stream.reset()
                 return log_result(AskResult(answer=NOT_FOUND, citations=[], refused=True))
-            result.quotes = place_quotes(result.quotes, chunks)
+            result.quotes = place_quotes(result.quotes, chunks, fix_wrong_number=True)
             bad = find_bad_quotes(result.quotes, chunks)
             extra = [] if bad else mixed_in_words(result.answer, result.quotes, chunks, question)
             if not bad and not extra:

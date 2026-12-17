@@ -39,6 +39,7 @@ from mcp.server.stdio import stdio_server
 from app.agent.agent import DATA_LABEL, TOOL_TIMEOUT_SECONDS, error_result
 from app.agent.tools import ToolRegistry, default_registry
 from app.ask_notes.input_check import CRISIS, MEDICAL, emergency_level
+from app.core.redact import install_log_redaction
 
 SERVER_NAME = "injury-journal"
 EXPOSED = ("searchNotes", "askNotes", "askDatabase")  # read tools only
@@ -146,6 +147,7 @@ async def serve() -> None:
 
 
 def main() -> None:
+    install_log_redaction()
     logging.basicConfig(stream=sys.stderr, level=logging.INFO, format="%(asctime)s %(levelname)s %(message)s")
     anyio.run(serve)
 

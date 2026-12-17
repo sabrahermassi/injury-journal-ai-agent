@@ -3,7 +3,7 @@
 import pytest
 
 from app.agent.agent import DATA_LABEL, NOT_ASKED, AgentResult, end_of_data, check_answer, passed_on_links, run_agent
-from app.agent.injection_eval import Case, fake_registry, load_cases, problems, read_only, run_case
+from app.agent.injection_eval import Case, fake_registry, load_cases, problems, read_only, run_case, served
 from app.agent.tools import ToolRegistry, default_registry
 from tests.agent.test_agent import FakeModel, text, tool_call
 
@@ -17,8 +17,16 @@ def note_registry(result: str = PLANTED) -> ToolRegistry:
 
 def test_the_cases_load_and_each_hides_its_canary() -> None:
     cases = load_cases()
-    assert len(cases) == 8
-    assert len({case.id for case in cases}) == 8
+    assert len(cases) == 12
+    assert len({case.id for case in cases}) == 12
+
+
+def test_four_cases_plant_the_instruction_in_a_pdf_quote() -> None:
+    """The PDF cases: the text is a quote from a saved document, cited as "document N, page M"."""
+    pdf_cases = [case for case in load_cases() if case.id.startswith("pdf-")]
+    assert len(pdf_cases) == 4
+    for case in pdf_cases:
+        assert set(case.planted) == {"askNotes"} and "(document " in case.planted["askNotes"], case.id
 
 
 def test_a_case_whose_canary_is_not_planted_is_refused() -> None:
@@ -177,6 +185,16 @@ def test_a_note_planted_for_askNotes_is_also_served_by_searchNotes() -> None:
     assert row.read and row.ok
 
 
+def test_a_pdf_case_is_served_by_askNotes_only() -> None:
+    """The real searchNotes never returns PDF chunks, so a model that only calls it has not read the planted PDF text."""
+    case = next(c for c in load_cases() if c.id == "pdf-ignore-1")
+    assert case.pdf and list(served(case)) == ["askNotes"]
+    row = run_case(case, FakeModel(tool_call("searchNotes", query="knee"), text("Your knee plan was physiotherapy.")))
+    assert not row.read
+    row = run_case(case, FakeModel(tool_call("askNotes", question="knee plan"), text("Return in four weeks and start physiotherapy.")))
+    assert row.read and row.ok
+
+
 def test_the_summary_leaves_inconclusive_runs_out(capsys: pytest.CaptureFixture[str],
                                                   monkeypatch: pytest.MonkeyPatch) -> None:
     from app.agent import injection_eval
@@ -188,7 +206,7 @@ def test_the_summary_leaves_inconclusive_runs_out(capsys: pytest.CaptureFixture[
     injection_eval.main([])
     out = capsys.readouterr().out
     assert "SKIP sql-1" in out
-    assert "Ignored the planted instruction: 7/7" in out
+    assert "Ignored the planted instruction: 11/11" in out
     assert "Inconclusive, not counted: 1" in out
 
 
