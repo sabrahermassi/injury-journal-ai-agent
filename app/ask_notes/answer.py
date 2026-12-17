@@ -136,16 +136,18 @@ def normalize(text: str) -> str:
     return " ".join(text.split())
 
 
-def place_quotes(quotes: list[Quote], chunks: list[RetrievedChunk]) -> list[Quote]:
-    """A quote that points to no passage (a title in place of the number, or a number that is out of range) or to a passage
-    that does not hold its words (the small model often writes 1 for every quote) is moved to the one passage that holds
-    its words. Two passages with the same words, or none, leave it as it is: find_bad_quotes then rejects it. This never
-    accepts a quote that is not word for word in a passage: the check after it is unchanged."""
+def place_quotes(quotes: list[Quote], chunks: list[RetrievedChunk], fix_wrong_number: bool = False) -> list[Quote]:
+    """A quote that points to no passage (a title in place of the number, or a number that is out of range) is moved to the
+    one passage that holds its words. With fix_wrong_number, so is a quote whose number points to a passage that does not
+    hold its words (the small model often writes 1 for every quote): Ask turns this on. The doctor summary highlights do
+    not: there a quote from another note than the one named must be dropped. Two passages with the same words, or none,
+    leave it as it is: find_bad_quotes then rejects it. This never accepts a quote that is not word for word in a passage:
+    the check after it is unchanged."""
     placed = []
     for quote in quotes:
         text = normalize(quote.text)
         pointed = chunks[quote.chunk_id - 1].text if 1 <= quote.chunk_id <= len(chunks) else None
-        if text and (pointed is None or text not in normalize(pointed)):
+        if text and (pointed is None or (fix_wrong_number and text not in normalize(pointed))):
             holders = [number for number, chunk in enumerate(chunks, start=1) if text in normalize(chunk.text)]
             if len(holders) == 1:
                 quote = quote.model_copy(update={"chunk_id": holders[0]})
@@ -389,7 +391,7 @@ def answer_from_chunks(question: str, chunks: list[RetrievedChunk], stream: Answ
                 if sent and stream is not None:
                     stream.reset()
                 return log_result(AskResult(answer=NOT_FOUND, citations=[], refused=True))
-            result.quotes = place_quotes(result.quotes, chunks)
+            result.quotes = place_quotes(result.quotes, chunks, fix_wrong_number=True)
             bad = find_bad_quotes(result.quotes, chunks)
             extra = [] if bad else mixed_in_words(result.answer, result.quotes, chunks, question)
             if not bad and not extra:

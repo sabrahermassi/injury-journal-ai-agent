@@ -193,13 +193,14 @@ def test_a_quote_in_two_passages_or_none_stays_unplaced_and_is_then_rejected() -
 
 
 def test_a_number_that_points_to_the_wrong_passage_moves_to_the_one_passage_with_the_words() -> None:
-    placed = place_quotes([quote(2, "no X-ray was needed")], CHUNKS)  # the model said passage 2, the words are in passage 1
+    placed = place_quotes([quote(2, "no X-ray was needed")], CHUNKS, fix_wrong_number=True)  # the model said passage 2, the words are in passage 1
     assert [q.chunk_id for q in placed] == [1] and find_bad_quotes(placed, CHUNKS) == []
+    assert place_quotes([quote(2, "no X-ray was needed")], CHUNKS)[0].chunk_id == 2  # off by default: the doctor summary needs that
 
 
 def test_a_number_that_is_right_is_kept_even_when_the_words_are_in_two_passages() -> None:
     twin = [chunk(1, "Today the same words are here."), chunk(2, "Later: the same words are here today.")]
-    placed = place_quotes([quote(2, "the same words are here"), quote(1, "words that are nowhere")], twin)
+    placed = place_quotes([quote(2, "the same words are here"), quote(1, "words that are nowhere")], twin, fix_wrong_number=True)
     assert [q.chunk_id for q in placed] == [2, 1]
     assert find_bad_quotes(placed, twin) == [placed[1]]
 
