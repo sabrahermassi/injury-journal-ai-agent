@@ -1,7 +1,7 @@
 import { Router, type Response as ExpressResponse } from "express";
 import { Readable } from "node:stream";
 import { MAX_UPLOAD_BYTES } from "../config.js";
-import { UploadRefused, type DocumentsClient } from "./python-client.js";
+import { FieldTooLong, UploadRefused, type DocumentsClient } from "./python-client.js";
 import { DocumentFieldsRequest, REFUSALS, type RefusalCode } from "./schemas.js";
 
 const BODY_CAP = MAX_UPLOAD_BYTES + 100_000; // the file and the multipart framing, like Python's UPLOAD_BODY_BYTES
@@ -130,6 +130,10 @@ export function documentsRoutes(python: DocumentsClient): Router {
       }
       res.json(document);
     } catch (error) {
+      if (error instanceof FieldTooLong) {
+        res.status(400).json({ error: error.message });
+        return;
+      }
       console.error(error);
       res.status(502).json(NOT_AVAILABLE);
     }

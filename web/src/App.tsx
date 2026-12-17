@@ -3,27 +3,31 @@ import AgentPage from "./agent/AgentPage";
 import JournalPage from "./journal/JournalPage";
 import NewEntryPage from "./journal/NewEntryPage";
 import UploadPage from "./documents/UploadPage";
+import SummaryPage from "./journal/SummaryPage";
 
-type Page = "agent" | "new" | "journal" | "documents";
+type Page = "agent" | "new" | "journal" | "documents" | "summary";
 
 const PAGES: { id: Page; label: string; icon: React.ReactNode }[] = [
   { id: "agent", label: "Ask your journal", icon: <ChatIcon /> },
   { id: "journal", label: "Journal", icon: <BookIcon /> },
   { id: "documents", label: "Documents", icon: <FileIcon /> },
+  { id: "summary", label: "Doctor summary", icon: <ClipboardIcon /> },
 ];
 
-// Four pages: the Agent for questions, New entry to write a note, the Journal to search notes and documents,
-// Documents to upload medical PDFs.
+// Five pages: the Agent for questions, New entry to write a note, the Journal to search notes and documents,
+// Documents to upload medical PDFs, the Doctor summary to show at a visit.
 // Project 4.1 design: a sidebar on the left (a top bar with a menu button on a phone).
 function App() {
   const [page, setPage] = useState<Page>("agent");
   const [menuOpen, setMenuOpen] = useState(false); // phone only: the sidebar slides in
   const [journalVisit, setJournalVisit] = useState(0); // goes up each time the Journal is opened: it reloads
   const [documentsVisit, setDocumentsVisit] = useState(0); // the same for the Documents page
+  const [summaryVisit, setSummaryVisit] = useState(0); // and for the Doctor summary
 
   function go(to: Page) {
     if (to === "journal" && page !== "journal") setJournalVisit((n) => n + 1);
     if (to === "documents" && page !== "documents") setDocumentsVisit((n) => n + 1);
+    if (to === "summary" && page !== "summary") setSummaryVisit((n) => n + 1);
     setPage(to);
     setMenuOpen(false);
   }
@@ -99,6 +103,9 @@ function App() {
         <div className="page" hidden={page !== "documents"}>
           <UploadPage visit={documentsVisit} />
         </div>
+        <div className="page" hidden={page !== "summary"}>
+          <SummaryPage visit={summaryVisit} />
+        </div>
       </div>
     </div>
   );
@@ -124,6 +131,10 @@ function BookIcon() {
 
 function FileIcon() {
   return <Icon><path d="M14 3H7a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V8l-5-5Z" /><path d="M14 3v5h5M9 13h6M9 17h6" /></Icon>;
+}
+
+function ClipboardIcon() {
+  return <Icon><rect x="6" y="4" width="12" height="17" rx="2" /><path d="M9 4V3h6v1M9 11h6M9 15h6" /></Icon>;
 }
 
 function MenuIcon() {

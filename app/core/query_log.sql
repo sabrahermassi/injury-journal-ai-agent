@@ -6,7 +6,7 @@ CREATE TABLE IF NOT EXISTS query_log (
     id                   BIGSERIAL PRIMARY KEY,
     request_id           UUID NOT NULL UNIQUE,  -- also sent back in the X-Request-ID header
     created_at           TIMESTAMPTZ NOT NULL DEFAULT now(),
-    feature              TEXT NOT NULL,  -- search (P1), ask_notes (P2), agent (P4), eval (P3 harness)
+    feature              TEXT NOT NULL,  -- search (P1), ask_notes (P2), agent (P4), eval (P3 harness), summary (the doctor summary highlights)
     user_id              TEXT NOT NULL,
     scope                TEXT CHECK (scope IN ('in_scope', 'out_of_scope', 'urgent')),
     chunk_ids            BIGINT[] NOT NULL DEFAULT '{}',  -- retrieved chunks, best first

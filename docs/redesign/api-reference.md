@@ -33,6 +33,8 @@ flowchart LR
 | `POST /api/journal` | The notes, filtered, or matching a text | `POST /journal` |
 | `GET /api/journal/body-parts` | The body parts in the notes, for the dropdown | `GET /journal/body-parts` |
 | `GET /api/journal/timeline` | Pain over time per body part | `GET /journal/timeline` |
+| `GET /api/journal/summary` | The doctor summary: each injury's notes and PDFs, by plain code | `GET /journal/summary` |
+| `POST /api/journal/summary/highlights` | One injury's treatments, effects and limits, quoted from its notes by the model, on demand | `POST /journal/summary/highlights` |
 | `POST /api/documents` | Upload a PDF; it is read, and the fields come back or the PDF is refused | `POST /documents` |
 | `GET /api/documents` | List the saved documents with their fields | `GET /documents` |
 | `PUT /api/documents/:id/fields` | Correct a document's extracted fields | `PUT /documents/{document_id}/fields` |
@@ -171,7 +173,7 @@ Only the key is sent, never the write's arguments: the server keeps the proposal
 | Field | Type | Rules |
 | --- | --- | --- |
 | `query` | string | Up to 1,000 characters, no NUL. Empty or only spaces counts as no text. |
-| `filters.body_part` | string | 1 to 100 characters, no NUL. Matches any part of the saved body part. |
+| `filters.body_part` | string | 1 to 200 characters, no NUL. Matches any part of the saved body part. |
 | `filters.min_severity` | number | A whole number from 1 to 10. |
 | `filters.date_from`, `filters.date_to` | string | Real dates as `YYYY-MM-DD`. |
 
@@ -199,6 +201,30 @@ Only the key is sent, never the write's arguments: the server keeps the proposal
 
 **Errors:** `502`, `{"error": "The journal service is not available."}`.
 
+### `GET /api/journal/summary`
+
+**Query (both optional):** `date_from`, `date_to` (`YYYY-MM-DD`). A note or PDF with no date is left out when a date is given.
+
+**Success:** `200`, `{injuries: [...]}`, most recently active first, the group with no body part last. Each injury: `body_part` (lower case, "left", "right", "both" and "bilateral" removed; `null` = none named), `first_date`, `last_date`, `note_count`, `highest_severity`, `latest_severity`, `pain_change` (`null` with fewer than two dated levels; `trend` is `lower`, `higher` or `about_the_same`, within 1 point, and `text` is written by code), `notes` (`note_id`, `note_date`, `severity`, `cause`, `side`) and `documents` (`document_id`, `doc_date`, `title`, `doc_type`, `doctor`, `clinic`, `diagnosis`, `medications`, `follow_ups`, `side`). A missing value is `null`. Fields only, never note text, and no model. Over the limit (2,000 notes, 200 PDFs) only the newest are kept.
+
+| Status | Body | When |
+| --- | --- | --- |
+| `400` | `{"error": "Invalid dates.", "issues": [...]}` | A bad date, or `date_from` after `date_to`. |
+| `502` | `{"error": "The journal service is not available."}` | Python failed, or its answer failed the schema. |
+
+### `POST /api/journal/summary/highlights`
+
+**Body:** `{body_part, date_from?, date_to?}`. `body_part` is required: the injury as the summary names it, or `null` for the group with no body part. Unknown fields are refused. Max 200 characters, no NUL.
+
+**Success:** `200`, `{status, highlights, notes_read, notes_in_range, dropped}`. `status` is `ok`, `none_found` (the model found nothing, or the injury has no notes) or `could_not_check` (no quote passed the check, even after one retry). Each highlight is `{note_id, note_date, category, quote}`, with `category` one of `treatment`, `effect` or `limit`. The model only picks sentences: Python keeps a quote only if it is word for word in the note it names, so the page never shows words the model wrote. At most the newest 10 notes of the injury in the range go to the model; `notes_in_range` says how many there were. `dropped` counts items that failed the check.
+
+This is the only journal route that calls a model. It makes one call, and a second if no quote passed. The TS API waits up to 90 s (`HIGHLIGHTS_TIMEOUT_MS`).
+
+| Status | Body | When |
+| --- | --- | --- |
+| `400` | `{"error": "Invalid injury or dates.", "issues": [...]}` | A missing `body_part`, a bad date, an unknown field, or `date_from` after `date_to`. |
+| `502` | `{"error": "The highlights could not be made right now. Try again."}` | Python failed, the model was unavailable or too slow, or Python's answer failed the schema. |
+
 ## The AI service (what the TS API calls)
 
 FastAPI answers on `:8000`. The page never calls it directly. The test page `/docs` lists the same endpoints.
@@ -213,7 +239,9 @@ FastAPI answers on `:8000`. The page never calls it directly. The test page `/do
 | `POST /journal` | as `/api/journal` | `200`, the list of notes | TS API |
 | `GET /journal/body-parts` | none | `200`, the list | TS API |
 | `GET /journal/timeline` | none | `200`, the list | TS API |
-| `POST /documents` (built) | multipart, one PDF in `file` | `200`, `{document, created, chunks}` | TS API |
+| `GET /journal/summary` | optional `date_from`, `date_to`; `422` if backwards | `200`, `{injuries: [...]}` | TS API |
+| `POST /journal/summary/highlights` | `{body_part, date_from?, date_to?}`; `422` if invalid | `200`, `{status, highlights, ...}` | TS API |
+| `POST /documents` (built) | multipart, one PDF in `file` | `200`, `{document, created, chunks, blank_pages}` | TS API |
 | `GET /documents` (built) | none | `200`, `{documents: [...]}` | TS API |
 | `PUT /documents/{document_id}/fields` (built) | as `/api/documents/:id/fields` | `200`, the document | TS API |
 | `GET /documents/{document_id}/file` (built) | none | `200`, the PDF bytes | TS API |
@@ -237,7 +265,7 @@ FastAPI answers on `:8000`. The page never calls it directly. The test page `/do
 
 ## Planned endpoints
 
-Designed in the [system design](system-design.md), not built. Their exact limits and messages are set in the Medical PDFs and Doctor report steps.
+Designed in the [system design](system-design.md), not built. Their exact limits and messages are set in the Medical PDFs and Doctor summary steps.
 
 The document routes are designed here from the [PDF ingestion spec](pdf-ingestion-spec.md) and the [data model](data-model.md). Each exists on both hops: the page calls `/api/documents...` on the TS API, which calls the same path without `/api` on Python. Limits that the spec marks *measured later* are set in the Medical PDFs step.
 
@@ -247,7 +275,7 @@ The document routes are designed here from the [PDF ingestion spec](pdf-ingestio
 
 - **Request:** a multipart upload with one PDF in a field named `file`, and nothing else. The TS API counts the bytes as they arrive (10 MB) and checks the first bytes (`%PDF-`) before passing the file on; Python checks again.
 - **What it does:** everything inside the request, no queue: same-hash check, page count, text check, parse, extract the fields, chunk, embed, save (the steps in the spec's "The upload, step by step"). It can take up to the 2 minutes the system design allows for 50 pages, so the TS API's timeout for this route is longer than for the others (120 seconds, `DOCUMENT_UPLOAD_TIMEOUT_MS` in `api/src/config.ts`), and the page shows "processing a PDF" while it waits.
-- **Success:** `200`, `{"document": {...}, "created": true, "chunks": 9}`. `document` is the same object the list and the fix return (`id`, `title`, `page_count` and the 8 fields), so the page has one shape to read. `created` is false when the same file was already saved (found by its hash): the saved document comes back and nothing is read again.
+- **Success:** `200`, `{"document": {...}, "created": true, "chunks": 9, "blank_pages": []}`. `blank_pages` lists the pages (from 1) of a partly scanned file that have no text, so are not searchable, and the page warns about them. A repeat upload (`created: false`) lists them again, found from the file just sent, so the warning is not lost when the first answer never arrived. `document` is the same object the list and the fix return (`id`, `title`, `page_count` and the 8 fields), so the page has one shape to read. `created` is false when the same file was already saved (found by its hash): the saved document comes back and nothing is read again.
 - **Errors:** each refusal has a status, a `code` and a message, written once in the spec's "Refusals" (`not_pdf` 415, `too_large` 413, `too_many_pages` 422, `no_text` 422, `empty` 422, `unreadable` 422, `bad_upload` 400, `fields_failed` 503, `model_down` 503, `save_failed` 500). Python's body is `{"detail": {"code": "...", "message": "..."}}`, and the TS API passes it on only when it matches that shape. Python never answers `502` here: on the TS API `502` stays "the AI service is not available". No file, or more than one, is `bad_upload` `400` with the message "Upload exactly one PDF file." Python answers it in the same coded body (built). The TS API checks first and answers the same coded body as Python, so the page reads one shape. It also answers `not_pdf`, `too_large` and `empty` itself, with the coded body, before Python sees the file.
 - **Built:** Python's `POST /documents` runs the whole upload and saves the document (`app/ask_notes/ingest_document.py`). The TS API route (`api/src/documents/routes.ts`) reads the multipart body with Node's own `Response.formData()` over a stream that counts the bytes (no new dependency), checks one file in `file`, `%PDF-` and 10 MB, and sends a new form to Python. **Measured** (3 fake PDFs, real models, `injury_eval`): 39 pages 8.2 s, 2 pages 6.3 s, 1 page 3.5 s; the 120 s timeout is about 15 times the longest, because one model call alone may wait 60 s and retry once.
 - **Nothing is half saved:** every refusal leaves the database and `data/docs/` as they were.
@@ -263,7 +291,7 @@ The document routes are designed here from the [PDF ingestion spec](pdf-ingestio
 - **Request:** `id` in the path, a whole number of at least 1. The body has all 8 fields, all required, and null means unknown (a missing field would clear it, so leaving one out is an error), the same rule as a note's fields. `doc_date` is a real date as `YYYY-MM-DD`; `doc_type` is `report`, `letter`, `lab_result` or null; the text fields have a length limit set in the Medical PDFs step, written in Zod and in Pydantic like the note limits. Unknown fields are rejected.
 - **What it changes:** only these 8 fields. The hash, the file, the chunks and the vectors stay as they are.
 - **Success:** `200`, the corrected document.
-- **Built in Python:** the text limits are 200 characters for `doctor`, `clinic` and `body_part`, and 2,000 for `diagnosis`, `medications` and `follow_ups`. Text of only spaces is saved as null, a NUL character is refused, an unknown key is `422`. Python's `404` body is `{"detail": "Document not found."}`.
+- **Built in Python:** the text limits are 200 characters for `doctor`, `clinic` and `body_part`, and 2,000 for `diagnosis`, `medications` and `follow_ups`. The limit applies to a value that changes: a value already saved that is longer (from before the limit) is kept when another field is edited, and a longer new value is `422` with `{"detail": {"code": "too_long", "message": ...}}`, which the TS API answers as `400` with `{"error": message}`. The TS API checks no length, because only Python knows the saved value. Text of only spaces is saved as null, a NUL character is refused, an unknown key is `422`. Python's `404` body is `{"detail": "Document not found."}`.
 - **Errors:**
 
 | Status | Body | When |
@@ -290,12 +318,7 @@ The document routes are designed here from the [PDF ingestion spec](pdf-ingestio
 - **A mixed answer** (note and PDF) carries both shapes in one list.
 - **Built:** `Citation` in `app/ask_notes/answer.py` has both shapes and is written out with the keys of its own kind only. The Zod union is in `api/src/agent/schemas.ts`. The page's open link comes with the page.
 
-### `GET /report` (planned)
-
-- **Request:** a date range, `date_from` and `date_to`, as `YYYY-MM-DD`.
-- **Success:** the report as HTML: every note and PDF in the range, grouped by body part, then by date, with a short summary per body part. The page saves it as a PDF from the browser.
-- **Rules:** reads only saved data and calls no model, so every line is true and the report works when Ollama is down. Only this user's notes.
-- **Errors:** a bad date range (`400` on the TS API).
+There is no `/report` route. The doctor summary replaced it: see `GET /api/journal/summary` above.
 
 ## Error catalog
 

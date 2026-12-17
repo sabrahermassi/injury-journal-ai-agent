@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import Failed from "../journal/Failed";
 import DocumentCard from "./DocumentCard";
-import { fetchDocuments, uploadDocument, UploadFailed, type SavedDocument } from "./api";
+import { fetchDocuments, uploadDocument, UploadFailed, type SavedDocument, type UploadResult } from "./api";
 import "./UploadPage.css";
 
 type Status = "waiting" | "reading" | "saved" | "already" | "refused" | "unsure";
@@ -15,6 +15,17 @@ const LABELS: Record<Status, string> = {
   refused: "Not saved",
   unsure: "Check your documents", // the wait ran out: the PDF may still finish saving
 };
+
+// What to tell the user about a PDF that was read. A page with no text (a scan) is saved but can't be searched.
+function blankPagesNote(pages: number[]): string {
+  if (pages.length === 0) return "";
+  return ` ${pages.length === 1 ? `Page ${pages[0]} has` : `Pages ${pages.join(", ")} have`} no text, so ${pages.length === 1 ? "it is" : "they are"} not searchable.`;
+}
+
+function resultMessage(result: UploadResult): string {
+  const first = result.created ? `${result.chunks} sections made searchable.` : "This file was saved before, so nothing was read again.";
+  return first + blankPagesNote(result.blank_pages);
+}
 
 // Project 4.2, Medical PDFs: choose PDFs, see what happened to each one, and check what was read from the saved ones.
 // The page stays mounted while hidden, so an upload still running is not lost when you switch pages.
@@ -61,7 +72,8 @@ export default function UploadPage({ visit }: { visit: number }) {
       change(key, { status: "reading" });
       try {
         const result = await uploadDocument(file);
-        change(key, { status: result.created ? "saved" : "already", message: result.created ? `${result.chunks} sections made searchable.` : "This file was saved before, so nothing was read again." });
+        change(key, { status: result.created ? "saved" : "already", message: resultMessage(result) });
+        fixes.current += 1; // a list asked for before this upload finished is older than it: it is asked again, never shown
         setDocuments((all) => (all && !all.some((doc) => doc.id === result.document.id) ? [result.document, ...all] : all));
       } catch (failure) {
         const unsure = failure instanceof UploadFailed && failure.uncertain;

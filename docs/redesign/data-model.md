@@ -70,7 +70,7 @@ Written by every AI feature and by the eval harness. **Ids and numbers only: nev
 | `id` | `BIGSERIAL` | Primary key. |
 | `request_id` | `UUID` | Not null, unique. FastAPI sends it back in the `X-Request-ID` header, but the TS API does not pass that header on to the page, and eval rows have no HTTP response. |
 | `created_at` | `TIMESTAMPTZ` | Not null, default `now()`. |
-| `feature` | `TEXT` | Not null. `search`, `ask_notes`, `agent` or `eval`. |
+| `feature` | `TEXT` | Not null. `search`, `ask_notes`, `agent`, `eval` or `summary` (the doctor summary highlights: the note ids read in `chunk_ids`, tokens, times and `quote_check`). No check rule, so no table change. |
 | `user_id` | `TEXT` | Not null. |
 | `scope` | `TEXT` | Check: `in_scope`, `out_of_scope` or `urgent`. |
 | `chunk_ids`, `scores` | `BIGINT[]`, `REAL[]` | Retrieved chunks and their scores, best first. Both default to empty. |
@@ -146,7 +146,7 @@ FROM notes WHERE user_id = 'demo';
 
 ### Already built
 
-- **`query_log` grew in Project 3 and 4.1:** the eval columns, `faithful` and `answer_relevant`, and the outcomes `needs_confirmation` and `needs_clarification` (a run waiting for the user).
+- **`query_log` grew in Project 3 and 4.1:** the eval columns, `faithful` and `answer_relevant`, and the outcomes `needs_confirmation` and `needs_clarification` (a run waiting for the user). The `summary` feature (doctor summary highlights) needed no table change.
 - **`write_requests.claim_id`:** added after the first version, so an owner-only finish and release could be enforced.
 
 ### Document tables (Medical PDFs step)

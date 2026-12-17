@@ -400,3 +400,10 @@ def test_every_written_value_is_in_its_pdf() -> None:
                 assert pdf_fields.squash(line) in held, (name, field, line)
         for field, options in item["also"].items():
             assert all(pdf_fields.squash(line) in held for option in options for line in option.split("\n")), (name, field)
+
+
+def test_a_long_value_the_text_holds_is_kept_never_cut_or_turned_into_null() -> None:
+    """The edit form lets a saved long value stay, so extraction keeps it: a value the PDF holds is not absent."""
+    clinic = "Clinic " + "x" * 250
+    kept = check_document_fields(clinic, fields(clinic=clinic))
+    assert kept.clinic == clinic

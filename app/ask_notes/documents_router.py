@@ -16,7 +16,7 @@ import anyio
 import anyio.to_thread
 from fastapi import APIRouter, HTTPException, Path, Request
 from fastapi.responses import FileResponse
-from pydantic import BaseModel, Field, field_validator
+from pydantic import BaseModel, field_validator
 from starlette.exceptions import HTTPException as StarletteHTTPException
 from starlette.datastructures import UploadFile
 
@@ -26,6 +26,7 @@ from app.ask_notes.ingest_document import (
     UploadResult,
     document_file,
     fix_document_fields,
+    get_document,
     ingest_document,
     list_documents,
 )
@@ -47,20 +48,25 @@ UPLOAD_LIMIT = (UPLOAD_BODY_BYTES, {"code": "too_large", "message": REFUSALS["to
 PDF_READS = anyio.CapacityLimiter(MAX_CHILDREN)
 
 
+
 NAME_MAX = 200  # doctor, clinic, body part
 LONG_MAX = 2_000  # diagnosis, medications, follow-ups: the longest answer written by hand for the fake PDFs is about 500
+# The limit is for a value that changes. Extraction keeps a long value the PDF holds, and a saved one may stay on an edit.
+FIELD_LIMITS = {"doctor": NAME_MAX, "clinic": NAME_MAX, "body_part": NAME_MAX, "diagnosis": LONG_MAX, "medications": LONG_MAX, "follow_ups": LONG_MAX}
 
 
 class DocumentFieldsRequest(StrictRequest):
     """The corrected fields. All 8 are required (a missing one would clear it); null means the PDF does not say."""
 
     doc_date: date | None
-    doctor: str | None = Field(max_length=NAME_MAX)
-    clinic: str | None = Field(max_length=NAME_MAX)
-    diagnosis: str | None = Field(max_length=LONG_MAX)
-    medications: str | None = Field(max_length=LONG_MAX)
-    follow_ups: str | None = Field(max_length=LONG_MAX)
-    body_part: str | None = Field(max_length=NAME_MAX)
+    # No length limit here: a value saved before the limit existed must not block an edit of another field. The route checks the
+    # limit (NAME_MAX, LONG_MAX below) on a value that changes. The body is capped as a whole (1 MB).
+    doctor: str | None
+    clinic: str | None
+    diagnosis: str | None
+    medications: str | None
+    follow_ups: str | None
+    body_part: str | None
     doc_type: Literal["report", "letter", "lab_result"] | None
 
     @field_validator("doctor", "clinic", "diagnosis", "medications", "follow_ups", "body_part")
@@ -120,8 +126,17 @@ def list_documents_endpoint() -> DocumentList:
 
 @router.put("/documents/{document_id}/fields")
 def fix_fields_endpoint(document_id: DocumentId, request: DocumentFieldsRequest) -> Document:
-    """Correct a document's 8 fields. Only these change. 404 if it isn't yours."""
-    document = fix_document_fields(document_id, DocumentFieldValues(**request.model_dump()))
+    """Correct a document's 8 fields. Only these change. 404 if it isn't yours. A value longer than its limit is refused
+    unless it is the value already saved (an unrelated edit must still work); the answer is 422 with the code `too_long`."""
+    values = DocumentFieldValues(**request.model_dump())
+    stored = get_document(document_id)
+    if stored is None:
+        raise HTTPException(status_code=404, detail="Document not found.")
+    for name, limit in FIELD_LIMITS.items():
+        new = getattr(values, name)
+        if new is not None and len(new) > limit and new != getattr(stored, name):
+            raise HTTPException(status_code=422, detail={"code": "too_long", "message": f"The {name.replace('_', ' ')} is longer than {limit} characters. Shorten it."})
+    document = fix_document_fields(document_id, values)
     if document is None:
         raise HTTPException(status_code=404, detail="Document not found.")
     return document

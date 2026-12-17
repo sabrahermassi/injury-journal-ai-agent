@@ -16,10 +16,11 @@ export type DocumentFields = {
 
 export type SavedDocument = DocumentFields & { id: number; title: string; page_count: number };
 
-export type UploadResult = { document: SavedDocument; created: boolean; chunks: number }; // created: false = already saved
+export type UploadResult = { document: SavedDocument; created: boolean; chunks: number; blank_pages: number[] }; // created: false = already saved; blank_pages: no text, not searchable
 
 // An upload that failed. `message` is the text for the user: the spec's refusal message, or what the TS API said.
-// `uncertain`: the wait ran out (504), so the PDF may still finish saving. Only an explicit refusal means "not saved".
+// `uncertain`: the PDF may still have been saved: any failure that is not a coded refusal (a timeout, a 502, a gateway's 503), a
+// failed connection, or a success answer that could not be read. Only an explicit refusal means "not saved".
 export class UploadFailed extends Error {
   readonly uncertain: boolean;
   constructor(message: string, uncertain = false) {
@@ -30,15 +31,16 @@ export class UploadFailed extends Error {
 
 const UPLOAD_FALLBACK = "Uploading failed. Are all 3 services running?";
 
-// The TS API answers a refusal as {"detail": {"code", "message"}} and its own failures as {"error"}.
-async function failureMessage(response: Response): Promise<string> {
+// The TS API answers a refusal as {"detail": {"code", "message"}} and its own failures as {"error"}. Only a coded refusal is
+// certain: any other failed answer (a gateway's 503, the API's 502 or 504) may have come after the file was saved.
+async function uploadFailure(response: Response): Promise<UploadFailed> {
   const body: unknown = await response.json().catch(() => null);
   if (typeof body === "object" && body !== null) {
-    const { detail, error } = body as { detail?: { message?: unknown }; error?: unknown };
-    if (typeof detail?.message === "string") return detail.message;
-    if (typeof error === "string") return error;
+    const { detail, error } = body as { detail?: { code?: unknown; message?: unknown }; error?: unknown };
+    if (typeof detail?.message === "string") return new UploadFailed(detail.message, typeof detail.code !== "string");
+    if (typeof error === "string") return new UploadFailed(error, true);
   }
-  return UPLOAD_FALLBACK;
+  return new UploadFailed(UPLOAD_FALLBACK, true);
 }
 
 // One PDF. It is read, its fields are extracted and it is saved inside this one request, so it can take up to 2 minutes.
@@ -49,10 +51,14 @@ export async function uploadDocument(file: File): Promise<UploadResult> {
   try {
     response = await fetch("/api/documents", { method: "POST", body: form });
   } catch {
-    throw new UploadFailed(UPLOAD_FALLBACK);
+    throw new UploadFailed(UPLOAD_FALLBACK, true);
   }
-  if (!response.ok) throw new UploadFailed(await failureMessage(response), response.status === 504);
-  return response.json();
+  if (!response.ok) throw await uploadFailure(response);
+  try {
+    return await response.json();
+  } catch {
+    throw new UploadFailed("The answer could not be read. The file may have been saved: check your documents.", true);
+  }
 }
 
 export async function fetchDocuments(): Promise<SavedDocument[]> {
@@ -61,6 +67,9 @@ export async function fetchDocuments(): Promise<SavedDocument[]> {
   return (await response.json()).documents;
 }
 
+// The API refused the fixes and says why (a value that is too long, for example): the text is for the user.
+export class FixRefused extends Error {}
+
 // All 8 fields are sent; null means unknown.
 export async function fixDocumentFields(id: number, fields: DocumentFields): Promise<SavedDocument> {
   const response = await fetch(`/api/documents/${id}/fields`, {
@@ -68,7 +77,11 @@ export async function fixDocumentFields(id: number, fields: DocumentFields): Pro
     headers: { "Content-Type": "application/json" },
     body: JSON.stringify(fields),
   });
-  if (!response.ok) throw new Error("Saving the fixes failed");
+  if (!response.ok) {
+    const body: { error?: unknown } | null = await response.json().catch(() => null);
+    if (response.status === 400 && typeof body?.error === "string") throw new FixRefused(body.error);
+    throw new Error("Saving the fixes failed");
+  }
   return response.json();
 }
 
