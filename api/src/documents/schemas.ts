@@ -1,10 +1,11 @@
 import { z } from "zod";
 
-// Project 4.2, Medical PDFs: the document routes. The limits are the same as Python's (see tests/python-contract.test.ts).
+// Project 4.2, Medical PDFs: the document routes. The shapes are the same as Python's (see tests/python-contract.test.ts).
 const noNul = (text: string) => !text.includes("\u0000");
 const isoDate = z.iso.date(); // a real calendar date: 2024-02-30 is rejected
-const name = z.string().max(200).refine(noNul, "must not contain NUL").nullable(); // doctor, clinic, body part
-const long = z.string().max(2000).refine(noNul, "must not contain NUL").nullable(); // diagnosis, medications, follow-ups
+// Text fields have no length limit here: only Python knows the value already saved, and a saved value that is longer than the
+// limit may stay while another field is edited. Python refuses a longer new value with the code `too_long` (see FieldTooLong).
+const text = z.string().refine(noNul, "must not contain NUL").nullable();
 
 // The 8 fields of a document. doc_type is one of three words or null.
 const docType = z.enum(["report", "letter", "lab_result"]).nullable();
@@ -13,12 +14,12 @@ const docType = z.enum(["report", "letter", "lab_result"]).nullable();
 export const DocumentFieldsRequest = z
   .object({
     doc_date: isoDate.nullable(),
-    doctor: name,
-    clinic: name,
-    diagnosis: long,
-    medications: long,
-    follow_ups: long,
-    body_part: name,
+    doctor: text,
+    clinic: text,
+    diagnosis: text,
+    medications: text,
+    follow_ups: text,
+    body_part: text,
     doc_type: docType,
   })
   .strict(); // like Python's StrictRequest: unknown keys are rejected

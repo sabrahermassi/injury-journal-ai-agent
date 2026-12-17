@@ -1,9 +1,12 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { AgentEvent } from "../src/agent/schemas.js";
-import { documentsClient, UploadRefused } from "../src/documents/python-client.js";
+import { documentsClient, FieldTooLong, UploadRefused } from "../src/documents/python-client.js";
+import type { DocumentFieldsRequest } from "../src/documents/schemas.js";
 
 afterEach(() => vi.unstubAllGlobals());
 
+const FIELDS: DocumentFieldsRequest = { doc_date: null, doctor: null, clinic: "x", diagnosis: null, medications: null, follow_ups: null,
+  body_part: null, doc_type: null };
 const reply = (status: number, body: unknown) => new Response(JSON.stringify(body), { status });
 const stub = (response: Response) => vi.stubGlobal("fetch", vi.fn(async () => response));
 
@@ -47,6 +50,13 @@ describe("the Python client for documents", () => {
     const error = await documentsClient.upload("a.pdf", new Uint8Array([37])).catch((e: unknown) => e);
     expect(error).not.toBeInstanceOf(UploadRefused);
     expect(error).toBeInstanceOf(Error);
+  });
+
+  it("turns Python's too_long refusal of a field into FieldTooLong", async () => {
+    stub(reply(422, { detail: { code: "too_long", message: "The clinic is longer than 200 characters. Shorten it." } }));
+    const error = await documentsClient.fixFields(3, FIELDS).catch((e: unknown) => e);
+    expect(error).toBeInstanceOf(FieldTooLong);
+    expect(error).toMatchObject({ message: "The clinic is longer than 200 characters. Shorten it." });
   });
 
   it("rejects an answer that is not the document shape", async () => {

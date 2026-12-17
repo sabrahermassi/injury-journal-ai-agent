@@ -1,7 +1,7 @@
 import request from "supertest";
 import { describe, expect, it } from "vitest";
 import { createApp } from "../src/app.js";
-import { UploadRefused, type DocumentsClient } from "../src/documents/python-client.js";
+import { FieldTooLong, UploadRefused, type DocumentsClient } from "../src/documents/python-client.js";
 import type { Document, DocumentFieldsRequest, RefusalCode } from "../src/documents/schemas.js";
 import { MAX_UPLOAD_BYTES } from "../src/config.js";
 
@@ -223,14 +223,30 @@ describe("PUT /api/documents/:id/fields", () => {
     ["an unknown field", { ...FIELDS, patient: "Alex" }],
     ["a bad type", { ...FIELDS, doc_type: "scan" }],
     ["a date that does not exist", { ...FIELDS, doc_date: "2024-02-30" }],
-    ["text over 200 characters", { ...FIELDS, doctor: "x".repeat(201) }],
-    ["text over 2000 characters", { ...FIELDS, diagnosis: "x".repeat(2001) }],
     ["a NUL character", { ...FIELDS, doctor: "a\u0000b" }],
   ])("rejects %s with 400 and never calls Python", async (_name, body) => {
     const python = fakePython();
     const response = await request(app(python)).put("/api/documents/3/fields").send(body);
     expect(response.status).toBe(400);
     expect(python.fixed).toEqual([]);
+  });
+
+  it("lets a long value through to Python, which knows what is saved, and passes its refusal on as a 400", async () => {
+    const python = fakePython({
+      async fixFields() {
+        throw new FieldTooLong("The clinic is longer than 200 characters. Shorten it.");
+      },
+    });
+    const response = await request(app(python)).put("/api/documents/3/fields").send({ ...FIELDS, clinic: "x".repeat(201) });
+    expect(response.status).toBe(400);
+    expect(response.body).toEqual({ error: "The clinic is longer than 200 characters. Shorten it." });
+  });
+
+  it("sends a long value to Python when it is unchanged by this edit (Python decides)", async () => {
+    const python = fakePython();
+    const response = await request(app(python)).put("/api/documents/3/fields").send({ ...FIELDS, clinic: "x".repeat(250) });
+    expect(response.status).toBe(200);
+    expect(python.fixed).toHaveLength(1);
   });
 
   it.each(["abc", "0", "-1", "1.5"])("rejects the id %s with 400", async (id) => {

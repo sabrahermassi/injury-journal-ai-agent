@@ -26,7 +26,7 @@ from app.ask_notes.ingest_document import (
     ingest_document,
     list_documents,
 )
-from app.ask_notes.pdf_check import REFUSALS, PdfRefused
+from app.ask_notes.pdf_check import REFUSALS, PdfRefused, PdfText
 from app.ask_notes.pdf_fields import LONG_MAX, NAME_MAX, DocumentFields, FieldsFailed
 from app.ask_notes.setup_db import setup_db
 from app.core.db import connect
@@ -83,6 +83,14 @@ def test_the_same_bytes_are_the_same_hash_and_the_path_is_built_from_it() -> Non
     assert file_hash(b"%PDF-1.4 a") == file_hash(b"%PDF-1.4 a") != file_hash(b"%PDF-1.4 b")
     sha = file_hash(b"x")
     assert ingest.final_path(sha).name == f"{sha}.pdf" and ingest.stored_path(sha) == f"data/docs/{sha}.pdf"
+
+
+def test_a_repeat_upload_lists_the_blank_pages_again_from_the_file_sent(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setattr(ingest, "saved_document", lambda sha, embed_model, user_id: (document(), 3))
+    monkeypatch.setattr(ingest, "final_path", lambda sha: Path(__file__))  # the file exists: nothing is written
+    monkeypatch.setattr(ingest, "check_pdf_isolated", lambda data: PdfText(pages=["a", ""], blank_pages=[2], layout=[]))
+    result = ingest.ingest_document(b"%PDF-1.4 x", "a.pdf", MODEL)
+    assert not result.created and result.blank_pages == [2]
 
 
 def test_a_written_file_replaces_its_temporary_name_and_leaves_no_other_file(models: Models) -> None:
@@ -215,16 +223,32 @@ def test_the_list_route_wraps_the_documents(monkeypatch: pytest.MonkeyPatch) -> 
 
 def test_the_fix_route_needs_all_eight_fields_and_rejects_unknown_ones_and_a_bad_id(monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setattr("app.ask_notes.documents_router.fix_document_fields", lambda document_id, fields: document(id=document_id))
+    monkeypatch.setattr("app.ask_notes.documents_router.get_document", lambda document_id: document(id=document_id))
     assert client.put("/documents/3/fields", json=FIX_BODY).status_code == 200
     assert client.put("/documents/3/fields", json={k: v for k, v in FIX_BODY.items() if k != "clinic"}).status_code == 422  # a missing one would clear it
     assert client.put("/documents/3/fields", json={**FIX_BODY, "patient": "Alex"}).status_code == 422
     assert client.put("/documents/3/fields", json={**FIX_BODY, "doc_type": "scan"}).status_code == 422
     assert client.put("/documents/3/fields", json={**FIX_BODY, "doc_date": "2024-02-30"}).status_code == 422
-    assert client.put("/documents/3/fields", json={**FIX_BODY, "doctor": "x" * (NAME_MAX + 1)}).status_code == 422
+    too_long = client.put("/documents/3/fields", json={**FIX_BODY, "doctor": "x" * (NAME_MAX + 1)})
+    assert too_long.status_code == 422 and too_long.json()["detail"]["code"] == "too_long"
     assert client.put("/documents/3/fields", json={**FIX_BODY, "diagnosis": "x" * (LONG_MAX + 1)}).status_code == 422
     assert client.put("/documents/3/fields", json={**FIX_BODY, "doctor": "a\x00b"}).status_code == 422
     assert client.put("/documents/0/fields", json=FIX_BODY).status_code == 422
     assert client.put("/documents/abc/fields", json=FIX_BODY).status_code == 422
+
+
+def test_a_value_saved_longer_than_the_limit_stays_while_another_field_is_edited(monkeypatch: pytest.MonkeyPatch) -> None:
+    long_clinic = "x" * (NAME_MAX + 50)
+    monkeypatch.setattr("app.ask_notes.documents_router.get_document", lambda document_id: document(id=document_id, clinic=long_clinic))
+    monkeypatch.setattr("app.ask_notes.documents_router.fix_document_fields", lambda document_id, fields: document(id=document_id, clinic=fields.clinic))
+    body = {**FIX_BODY, "doc_date": "2024-04-01", "clinic": long_clinic}
+    assert client.put("/documents/3/fields", json=body).status_code == 200  # only the date changed
+    assert client.put("/documents/3/fields", json={**body, "clinic": long_clinic + "y"}).status_code == 422  # a new, longer value
+
+
+def test_a_missing_document_is_404_before_any_limit_is_checked(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setattr("app.ask_notes.documents_router.get_document", lambda document_id: None)
+    assert client.put("/documents/9/fields", json={**FIX_BODY, "doctor": "x" * (NAME_MAX + 1)}).status_code == 404
 
 
 def test_the_fix_route_turns_blank_text_into_unknown_and_a_missing_document_is_404(monkeypatch: pytest.MonkeyPatch) -> None:
@@ -235,6 +259,7 @@ def test_the_fix_route_turns_blank_text_into_unknown_and_a_missing_document_is_4
         return None if document_id == 9 else document(id=document_id)
 
     monkeypatch.setattr("app.ask_notes.documents_router.fix_document_fields", fake_fix)
+    monkeypatch.setattr("app.ask_notes.documents_router.get_document", lambda document_id: None if document_id == 9 else document(id=document_id))
     assert client.put("/documents/3/fields", json={**FIX_BODY, "doctor": "   "}).status_code == 200 and seen[0].doctor is None
     missing = client.put("/documents/9/fields", json=FIX_BODY)
     assert missing.status_code == 404 and missing.json() == {"detail": "Document not found."}

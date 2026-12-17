@@ -61,7 +61,7 @@ class UploadResult(BaseModel):
     document: Document
     created: bool  # False: the same file was already saved, and nothing was read again
     chunks: int
-    blank_pages: list[int] = []  # page numbers (from 1) with no text: not searchable. Empty for a file saved before
+    blank_pages: list[int] = []  # page numbers (from 1) with no text: not searchable
 
 
 class DocumentFieldValues(BaseModel):
@@ -194,7 +194,9 @@ def ingest_document(data: bytes, original_name: str | None, embed_model: str, us
             except OSError as error:
                 logger.error("document file not written: %s", type(error).__name__)
                 raise PdfRefused("save_failed") from error
-        return UploadResult(document=document, created=False, chunks=saved_chunks)
+        # Not saved with the document: found again from the file just sent (a text check, no model), so the warning for a
+        # partly scanned file is not lost when the answer to the first upload never arrived.
+        return UploadResult(document=document, created=False, chunks=saved_chunks, blank_pages=check_pdf_isolated(data).blank_pages)
 
     page_count, blank_pages, fields, chunks = read_and_embed(data, embed_model)
 
@@ -254,6 +256,13 @@ def list_documents(user_id: str = "demo") -> list[Document]:
             (user_id,),
         ).fetchall()
     return [to_document(row) for row in rows]
+
+
+def get_document(document_id: int, user_id: str = "demo") -> Document | None:
+    """One of this user's documents, or None."""
+    with connect(read_limits=True) as conn:
+        row = conn.execute(f"SELECT {COLUMNS} FROM documents d WHERE d.id = %s AND d.user_id = %s", (document_id, user_id)).fetchone()
+    return to_document(row) if row else None
 
 
 def fix_document_fields(document_id: int, fields: DocumentFieldValues, user_id: str = "demo") -> Document | None:

@@ -18,9 +18,10 @@ const python: Record<string, Schema> = JSON.parse(
 
 const FORWARDED: Record<string, z.ZodType> = { JournalRequest, HighlightsRequest, NoteRequest, NoteFieldsRequest, DocumentFieldsRequest, AgentRequest, ConfirmRequest };
 
-/** Follow a $ref into $defs, and from "X or null" keep X. */
+/** Follow a $ref into $defs, and from "X or null" keep X (written as anyOf, or as a type list like ["string", "null"]). */
 function resolve(node: Schema, defs: Schema): Schema {
   if (node.$ref) return resolve(defs[node.$ref.split("/").pop()], defs);
+  if (Array.isArray(node.type)) return { ...node, type: node.type.find((type: string) => type !== "null") };
   if (node.anyOf) return resolve(node.anyOf.find((option: Schema) => option.type !== "null") ?? {}, defs);
   return node;
 }
