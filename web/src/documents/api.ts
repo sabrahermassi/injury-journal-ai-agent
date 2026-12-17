@@ -19,13 +19,13 @@ export type SavedDocument = DocumentFields & { id: number; title: string; page_c
 export type UploadResult = { document: SavedDocument; created: boolean; chunks: number; blank_pages: number[] }; // created: false = already saved; blank_pages: no text, not searchable
 
 // An upload that failed. `message` is the text for the user: the spec's refusal message, or what the TS API said.
-// `unknown` is true when the server may still have saved the file: the connection failed, the API answered 502 or 504, or its
-// success answer could not be read.
+// `uncertain`: the PDF may still have been saved: the wait ran out (504), the API lost the AI service (502), the connection failed,
+// or the success answer could not be read. Only an explicit refusal means "not saved".
 export class UploadFailed extends Error {
-  readonly unknown: boolean;
-  constructor(message: string, unknown = false) {
+  readonly uncertain: boolean;
+  constructor(message: string, uncertain = false) {
     super(message);
-    this.unknown = unknown;
+    this.uncertain = uncertain;
   }
 }
 

@@ -144,10 +144,10 @@ def remove_leftover_temporary_files(now: float | None = None) -> None:
         cutoff = (time.time() if now is None else now) - LEFTOVER_AGE_S
         for leftover in DOCS_DIR.glob("*.tmp"):
             try:
-                old_enough = leftover.stat().st_mtime < cutoff
-            except FileNotFoundError:
-                continue  # another cleaner removed it after the listing: nothing left to do
-            if old_enough:
+                old = leftover.stat().st_mtime < cutoff
+            except FileNotFoundError:  # another process starting at the same time already removed it
+                continue
+            if old:
                 discard(leftover)
 
 

@@ -4,7 +4,7 @@ import DocumentCard from "./DocumentCard";
 import { fetchDocuments, uploadDocument, UploadFailed, type SavedDocument, type UploadResult } from "./api";
 import "./UploadPage.css";
 
-type Status = "waiting" | "reading" | "saved" | "already" | "refused" | "unknown";
+type Status = "waiting" | "reading" | "saved" | "already" | "refused" | "unsure";
 type Upload = { key: number; name: string; status: Status; message: string };
 
 const LABELS: Record<Status, string> = {
@@ -13,7 +13,7 @@ const LABELS: Record<Status, string> = {
   saved: "Saved",
   already: "Already saved",
   refused: "Not saved",
-  unknown: "Not confirmed", // a timeout or a lost connection: the file may still have been saved
+  unsure: "Check your documents", // the wait ran out: the PDF may still finish saving
 };
 
 // What to tell the user about a PDF that was read. A page with no text (a scan) is saved but can't be searched.
@@ -34,19 +34,27 @@ export default function UploadPage({ visit }: { visit: number }) {
   const [attempt, setAttempt] = useState(0); // "Try again" adds one
   const busy = uploads.some((upload) => upload.status === "waiting" || upload.status === "reading");
   const nextKey = useRef(0);
-  const listVersion = useRef(0); // goes up when a list request starts and when a change is saved: an older list answer is then ignored
+  const fixes = useRef(0); // goes up with each saved correction: a list asked for before it is older than the correction
 
   useEffect(() => {
-    const mine = ++listVersion.current;
+    let current = true; // false once a newer request started: a late, older answer is ignored
+    const askedAt = fixes.current;
     fetchDocuments()
       .then((found) => {
-        if (mine !== listVersion.current) return;
+        if (!current) return;
+        if (fixes.current !== askedAt) {
+          setAttempt((n) => n + 1); // a correction was saved while this list was on its way: ask again, never show it
+          return;
+        }
         setDocuments(found);
         setError("");
       })
       .catch(() => {
-        if (mine === listVersion.current) setError("Could not load your documents. Are all 3 services running?");
+        if (current) setError("Could not load your documents. Are all 3 services running?");
       });
+    return () => {
+      current = false;
+    };
   }, [visit, attempt]);
 
   function change(key: number, change: Partial<Upload>) {
@@ -62,14 +70,11 @@ export default function UploadPage({ visit }: { visit: number }) {
       try {
         const result = await uploadDocument(file);
         change(key, { status: result.created ? "saved" : "already", message: result.created ? savedMessage(result) : "This file was saved before, so nothing was read again." });
-        listVersion.current++; // a list request that started before this upload finished must not replace the list
+        fixes.current += 1; // a list asked for before this upload finished is older than it: it is asked again, never shown
         setDocuments((all) => (all && !all.some((doc) => doc.id === result.document.id) ? [result.document, ...all] : all));
       } catch (failure) {
-        const unknown = failure instanceof UploadFailed && failure.unknown;
-        change(key, {
-          status: unknown ? "unknown" : "refused",
-          message: failure instanceof UploadFailed ? failure.message : "Uploading failed. Are all 3 services running?",
-        });
+        const unsure = failure instanceof UploadFailed && failure.uncertain;
+        change(key, { status: unsure ? "unsure" : "refused", message: failure instanceof UploadFailed ? failure.message : "Uploading failed. Are all 3 services running?" });
       }
     }
     setAttempt((n) => n + 1); // the list from the server is in its own order (newest date first)
@@ -134,7 +139,7 @@ export default function UploadPage({ visit }: { visit: number }) {
               key={document.id}
               document={document}
               onChanged={(fixed) => {
-                listVersion.current++; // the corrected card stays: a list request still running must not put the old one back
+                fixes.current += 1;
                 setDocuments((all) => all && all.map((doc) => (doc.id === fixed.id ? fixed : doc)));
               }}
             />
