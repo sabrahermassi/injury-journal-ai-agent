@@ -354,7 +354,7 @@ Eighteen invented PDFs in `eval/redesign/documents/`, made by `make_pdfs.py` (16
 
 Refusal cases: 12 is scanned, with no text layer. 13 has text on page 1 and a scan after it. 14 is password-protected. 15 has 55 pages, over the limit of 50. The text-check numbers (200 characters, 25 per page) have not been tried on these yet.
 
-The patient's name appears in 01, 02, 03 and 11 and is never extracted. Twenty-one questions for these PDFs, sixteen answerable and five not (q16 to q21 are for the three long PDFs), are in `eval/redesign/documents/questions.json`.
+The patient's name appears in 01, 02, 03 and 11 and is never extracted. Twenty-one questions for these PDFs, sixteen answerable and five not (q16 to q21 are for the three long PDFs), are in `eval/redesign/documents/questions.json`. The golden set for documents, `eval/redesign/documents/golden.json`, starts from them: 40 questions (32 answerable, 8 not), q01 to q21 copied unchanged and q22 to q40 new, each with its document, page and a word-for-word quote. `tests/ask_notes/test_pdf_golden.py` checks every quote against the page text as the app saves it. It has not been run through retrieval or the agent yet.
 
 ## The four answers
 
@@ -442,6 +442,6 @@ One user on one laptop. The build steps are checked against this list; the detai
 
 ## What happens next
 
-- **Built in the Medical PDFs step:** the upload route, `ingest_document` as one function that can be run twice safely, the chunker, the upload page, Documents in the Journal and PDF citations in Ask. **Still to do:** the golden set for documents and a PDF case in the injection eval.
+- **Built in the Medical PDFs step:** the upload route, `ingest_document` as one function that can be run twice safely, the chunker, the upload page, Documents in the Journal and PDF citations in Ask. The golden set for documents (40 questions, labels checked, not scored yet) and four PDF cases in the injection eval are built. **Still to do:** score the golden set (hit@5, MRR, refusals, latency).
 - **End to end, measured** on `injury_eval` with the 18 fake PDFs (15 saved; the scan, the password-protected file and the over-page-limit file are refused by design) and the 16 answerable questions in `eval/redesign/documents/questions.json`, asked through the real model. Before the fix above: 10 answered, 9 cited the right document and page. After it: 12 answered, 11 cited the right document and page. The 4 refusals and 1 answer without a document are small-model misses, not shown to be fixed. Upload took 2.2 to 6.5 s per PDF (5.2 s for the 43-chunk report).
 - **Project 4.2** wraps the same `ingest()` in a background job, so the upload returns before the file is searchable.
