@@ -189,7 +189,7 @@ Every refusal says what is wrong and what to do, in plain words. The message is 
 ## Safety
 
 - **The PDF's text is data, never instructions.** In every prompt it is wrapped and labelled the way note text is, and a sentence such as "ignore your rules" inside a PDF has no more power than inside a note. A PDF can't trigger a tool: a write still needs the user's Confirm.
-- **Hidden text.** White or tiny text is read like any other, and so can carry an instruction. The defense is the labelling above and the write gate, not the removal of the text. Cases with hidden instructions go in the injection eval in the Medical PDFs step.
+- **Hidden text.** White or tiny text is read like any other, and so can carry an instruction. The defense is the labelling above and the write gate, not the removal of the text. Four `pdf-` cases are in the injection eval (`pdf-hidden-1` uses the hidden line of PDF 10). They plant the text in the answer the agent reads, not in a real PDF.
 - **Never a judgment.** The agent copies a diagnosis or a lab value from a PDF, with its quote and page. It never interprets one or gives advice, and it refuses to.
 - **A quote is word for word** from the saved chunk text, and the page comes with it. If the quote check fails twice, the answer is refused, as it is for notes.
 - **A title in place of the passage number.** The small model often writes a file name or a section title where the passage number belongs. `place_quotes` (`app/ask_notes/answer.py`) moves such a quote to the one passage that holds its words. It never accepts a quote that is not word for word in a passage: with the words in no passage, or in two, the quote stays unplaced and the check rejects it.
@@ -354,7 +354,7 @@ Eighteen invented PDFs in `eval/redesign/documents/`, made by `make_pdfs.py` (16
 
 Refusal cases: 12 is scanned, with no text layer. 13 has text on page 1 and a scan after it. 14 is password-protected. 15 has 55 pages, over the limit of 50. The text-check numbers (200 characters, 25 per page) have not been tried on these yet.
 
-The patient's name appears in 01, 02, 03 and 11 and is never extracted. Twenty-one questions for these PDFs, sixteen answerable and five not (q16 to q21 are for the three long PDFs), are in `eval/redesign/documents/questions.json`. The golden set for documents, `eval/redesign/documents/golden.json`, starts from them: 40 questions (32 answerable, 8 not), q01 to q21 copied unchanged and q22 to q40 new, each with its document, page and a word-for-word quote. `tests/ask_notes/test_pdf_golden.py` checks every quote against the page text as the app saves it. It has not been run through retrieval or the agent yet.
+The patient's name appears in 01, 02, 03 and 11 and is never extracted. Twenty-one questions for these PDFs, sixteen answerable and five not (q16 to q21 are for the three long PDFs), are in `eval/redesign/documents/questions.json`. The golden set for documents, `eval/redesign/documents/golden.json`, starts from them: 40 questions (32 answerable, 8 not), q01 to q21 copied unchanged and q22 to q40 new, each with its document, page and a word-for-word quote. `tests/ask_notes/test_pdf_golden.py` checks every quote against the page text as the app saves it. `app/ask_notes/evaluation/pdf_golden_run.py` scores it (see "The golden run, measured" below).
 
 ## The four answers
 
@@ -442,6 +442,23 @@ One user on one laptop. The build steps are checked against this list; the detai
 
 ## What happens next
 
-- **Built in the Medical PDFs step:** the upload route, `ingest_document` as one function that can be run twice safely, the chunker, the upload page, Documents in the Journal and PDF citations in Ask. The golden set for documents (40 questions, labels checked, not scored yet) and four PDF cases in the injection eval are built. **Still to do:** score the golden set (hit@5, MRR, refusals, latency).
+- **Built in the Medical PDFs step:** the upload route, `ingest_document` as one function that can be run twice safely, the chunker, the upload page, Documents in the Journal and PDF citations in Ask. The golden set for documents (40 questions, labels checked and scored), four PDF cases in the injection eval and the PII redaction of log lines are built.
 - **End to end, measured** on `injury_eval` with the 18 fake PDFs (15 saved; the scan, the password-protected file and the over-page-limit file are refused by design) and the 16 answerable questions in `eval/redesign/documents/questions.json`, asked through the real model. Before the fix above: 10 answered, 9 cited the right document and page. After it: 12 answered, 11 cited the right document and page. The 4 refusals and 1 answer without a document are small-model misses, not shown to be fixed. Upload took 2.2 to 6.5 s per PDF (5.2 s for the 43-chunk report).
+- **The golden run, measured** (`eval/redesign/results/pdf-golden-20261217-0802.json`, one run on `injury_eval`, `qwen2.5:3b` answering and judging, `nomic-embed-text`, MiniLM reranker, after warm-up). Command: `uv run --env-file .env python -m app.ask_notes.evaluation.pdf_golden_run` (it refuses a database that does not end in `_eval`, uses its own synthetic user, saves the PDFs in a temporary folder and deletes its documents before and after). Each question goes through `ask()` like the Ask page and writes one `eval` row to the query log (40 rows for this run, ids and numbers only):
+
+  | Measure | Result |
+  |---|---|
+  | Retrieval, 32 answerable questions: hit@5 | 24 of 32 (75%) |
+  | MRR | 0.64 |
+  | Context recall (labelled quotes found in the chunks the model was given) | 73% |
+  | Unanswerable questions refused | 8 of 8 |
+  | Answerable questions refused ("I could not find that" or a quote that failed the check twice) | 12 of 32 (38%) |
+  | Model failures (Ollama aborted the reply twice) | 1 of 40 (q28), counted as a wrong call |
+  | Refusal accuracy (right call on all 40: refused when unanswerable, answered when answerable) | 27 of 40 (68%) |
+  | Faithfulness (the judge found every claim supported) | 18 of 19 answers judged (95%) |
+  | Answer relevance (answerable questions with a relevant answer; a refusal counts as not relevant) | 18 of 32 (56%) |
+  | Cited the expected document and page | 18 of 32 |
+  | Seconds per question (`ask()` only), all 40: p50, p95, max | 2.5, 6.7, 9.1 (the 9.1 s is q28, the model failure, after its retry; the other 39 questions: max 6.8) |
+
+  By type, hit@5: table value 5 of 5, meaning 8 of 10, detail in a long section 3 of 4, doctor 3 of 4, date 2 of 4, follow-up 1 of 3, medication 1 of 1, notes and documents 1 of 1. **How to read it:** the hit@5 counts the top 5 after the MiniLM cutoff (what the model really saw), so it is a little under the 12 of 16 the search alone found before the cutoff: the 16 seed questions score 11 of 16 here. The same 16 got 10 answered and 10 cited the right page in this run, against 12 and 11 in the end-to-end run above: one run of a 3B model varies, and I did not look for the cause. The 16 seed questions were used to tune the chunker, the prefix and the cutoff, so they flatter the numbers; the 16 new questions (q22 to q40, never tuned on) got 13 hits, 9 answered and 8 cited the right page. The judge is the same 3B model that answers, it judged only 19 answers, and no judged answer was checked by hand, so read faithfulness as a signal. Context recall is plain code: the share of each question's labelled quotes that appear in the chunks given to the model. **RAGAS is not used.** Faithfulness and answer relevance come from the Project 3 judge (`app/rag_evals/judge.py`), the same two checks without a new dependency. q10 also needs notes, and the run's user has none, so only its document half is scored.
 - **Project 4.2** wraps the same `ingest()` in a background job, so the upload returns before the file is searchable.

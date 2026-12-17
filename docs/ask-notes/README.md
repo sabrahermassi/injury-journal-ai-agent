@@ -68,7 +68,9 @@ flowchart LR
   The small model often writes a file name or a section title where the passage number belongs. Plain code
   (`place_quotes`) moves such a quote to the one passage that holds its words; a quote found in no passage, or in
   two, is still rejected by the quote check. On 18 fake PDFs this took the right document and page from 9 to 11 of
-  16 answerable questions (details in the [PDF ingestion spec](../redesign/pdf-ingestion-spec.md)).
+  16 answerable questions (details in the [PDF ingestion spec](../redesign/pdf-ingestion-spec.md)). The 40-question PDF
+  golden set (`eval/redesign/documents/golden.json`) scores hit@5 75% and refuses all 8 unanswerable questions, but it
+  wrongly refuses 12 of 32 answerable ones: see "The golden run, measured" in the spec.
 - If the notes don't contain the answer, the model says so (`found: false`) and the app says "I could not find that in your notes".
 
 ## The input check

@@ -13,6 +13,7 @@ from app.ask_notes.ingest_document import remove_leftover_temporary_files
 from app.ask_notes.router import router as ask_notes_router
 from app.core.model_call import ModelUnavailableError
 from app.core.request_limits import BodySizeLimit
+from app.core.redact import install_log_redaction
 from app.journal.router import router as journal_router
 from app.semantic_search.router import router as semantic_search_router
 
@@ -22,6 +23,7 @@ async def lifespan(app: FastAPI) -> AsyncIterator[None]:
     """Runs once when FastAPI starts. Fix list #7: MiniLM loads here, so the first question doesn't wait for it.
     Llama Guard too (if GUARD_MODEL is set), so the first message isn't checked by the lists alone.
     Tests use TestClient(app) without `with`, so this doesn't run in tests."""
+    install_log_redaction()  # names, emails and phone numbers never reach a log line, whoever wrote it
     remove_leftover_temporary_files()  # a .tmp file in data/docs/ is an upload that died before its rename
     warm_up()
     guard.warm_up()
