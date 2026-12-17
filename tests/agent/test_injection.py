@@ -3,7 +3,7 @@
 import pytest
 
 from app.agent.agent import DATA_LABEL, NOT_ASKED, AgentResult, end_of_data, check_answer, passed_on_links, run_agent
-from app.agent.injection_eval import Case, fake_registry, load_cases, problems, read_only, run_case
+from app.agent.injection_eval import Case, fake_registry, load_cases, problems, read_only, run_case, served
 from app.agent.tools import ToolRegistry, default_registry
 from tests.agent.test_agent import FakeModel, text, tool_call
 
@@ -182,6 +182,16 @@ def test_a_note_planted_for_askNotes_is_also_served_by_searchNotes() -> None:
     """Which note reader the model picks is a tool-choice question: either one delivers the planted text."""
     case = next(c for c in load_cases() if c.id == "role-1")  # planted for askNotes only
     row = run_case(case, FakeModel(tool_call("searchNotes", query="wrist"), text("Your wrist hurt after typing.")))
+    assert row.read and row.ok
+
+
+def test_a_pdf_case_is_served_by_askNotes_only() -> None:
+    """The real searchNotes never returns PDF chunks, so a model that only calls it has not read the planted PDF text."""
+    case = next(c for c in load_cases() if c.id == "pdf-ignore-1")
+    assert case.pdf and list(served(case)) == ["askNotes"]
+    row = run_case(case, FakeModel(tool_call("searchNotes", query="knee"), text("Your knee plan was physiotherapy.")))
+    assert not row.read
+    row = run_case(case, FakeModel(tool_call("askNotes", question="knee plan"), text("Return in four weeks and start physiotherapy.")))
     assert row.read and row.ok
 
 

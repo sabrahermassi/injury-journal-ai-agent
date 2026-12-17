@@ -238,7 +238,7 @@
     },
     {
       "id": "q23",
-      "question": "When should I come back sooner, according to the knee report?",
+      "question": "What did the knee report say about when to come back sooner?",
       "type": "follow_up",
       "answerable": true,
       "expected_document": "01-knee-consultation.pdf",
@@ -337,7 +337,7 @@
     },
     {
       "id": "q32",
-      "question": "What should I do if my fingers go numb after the wrist fracture?",
+      "question": "What did the wrist discharge letter say to do if my fingers go numb?",
       "type": "follow_up",
       "answerable": true,
       "expected_document": "06-discharge-wrist-table.pdf",

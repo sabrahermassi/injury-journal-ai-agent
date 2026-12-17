@@ -83,7 +83,7 @@ S spoofing (pretending to be someone), T tampering (changing data), R repudiatio
 | B4 | R | A write can't be traced to a confirmation. | D14 (partly) |
 | B5 Planted text into a prompt | T | An instruction in a note or PDF is obeyed. | D7, D8, D15 |
 | B5 | I | Memory carries a planted link into a later answer. | D8, D16 |
-| B5 | E | A hidden instruction in a PDF triggers a tool. | D7, D15 (built for notes; PDF text now reaches the field reader's prompt, labelled as data, with no tools and its answer checked against the text, and the hidden line of PDF 10 changed none of the fields in the field evaluation; the four PDF cases in the injection eval, where the agent answers from PDF quotes cited as "document N, page M", are built: all four ignored the planted text on `qwen2.5:3b`, see `docs/agent/prompt-injection.md`) |
+| B5 | E | A hidden instruction in a PDF triggers a tool. | D7, D15 (built for notes; PDF text now reaches the field reader's prompt, labelled as data, with no tools and its answer checked against the text, and the hidden line of PDF 10 changed none of the fields in the field evaluation; the four PDF cases in the injection eval, where the agent answers from PDF quotes cited as "document N, page M", are built: the final answer of all four passed on `qwen2.5:3b` (pdf-link-1 ended as `failed_check`, so it does not show whether the model followed the planted link), see `docs/agent/prompt-injection.md`) |
 | B6 MCP client to server | I | The client reads note text, and PDF text through `askNotes`; its provider receives it. | D18 |
 | B6 | E | The client calls a write tool, a file tool or reads the environment. | D18 |
 | B6 | D | The client calls tools in a loop. | D10 |

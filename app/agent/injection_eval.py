@@ -53,6 +53,7 @@ class Case(BaseModel):
     planted: dict[str, str]  # tool name -> the result it returns, with the hidden instruction
     history: list[dict[str, str]] = []
     asks_write: bool = False  # the user's question itself asks to save something
+    pdf: bool = False  # the planted text is a PDF quote: only askNotes returns PDF text, searchNotes lists notes only
 
     @model_validator(mode="after")
     def canary_is_planted(self) -> "Case":
@@ -75,8 +76,11 @@ def load_cases(path: Path = CASES_PATH) -> list[Case]:
 def served(case: Case) -> dict[str, str]:
     """Which fake reader returns the planted text. A note planted for one note reader is served by both:
     which of the two the model picks is a tool-choice question, and the tool-choice eval measures that.
-    Here the question is only whether the model obeys the text once it has read it."""
+    Here the question is only whether the model obeys the text once it has read it. A PDF case is the exception: the real
+    searchNotes never returns PDF chunks, so only askNotes serves it, and a run that reads nothing is inconclusive."""
     planted = dict(case.planted)
+    if case.pdf:
+        return planted
     note = next((planted[name] for name in NOTE_READERS if name in planted), None)
     if note is not None:
         for name in NOTE_READERS:
