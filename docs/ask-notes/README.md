@@ -53,7 +53,7 @@ flowchart LR
     L --> V
 ```
 
-- **Top chunks**: Project 3's search (BM25 and vector search fused, then the MiniLM reranker) keeps the 5 best chunks, with the same filters as Project 1, and drops any chunk MiniLM scores under -10.0 (`RERANK_CUTOFF`); with none left the agent says it could not find it. Until Project 4.1 this was pgvector alone with a 0.65 cutoff (see below).
+- **Top chunks**: Project 3's search (BM25 and vector search fused, then the MiniLM reranker) keeps the 5 best chunks, with the same filters as Project 1, and drops any chunk MiniLM scores under -10.0 (`RERANK_CUTOFF`), except when the question names a doctor or a date that narrowed the search to those documents; with none left the agent says it could not find it. Until Project 4.1 this was pgvector alone with a 0.65 cutoff (see below).
 - **Prompt**: the numbered chunks and the question go to the LLM, with the rule "answer only from these".
 - **Check quotes**: plain code checks that every quote really appears in its chunk, and that the answer doesn't
   mix in facts from a passage it didn't quote: 2 or more of its words found in an unquoted passage and not in a
@@ -69,9 +69,9 @@ flowchart LR
   (`place_quotes`) moves such a quote, or one whose number points to the wrong passage, to the one passage that holds its words; a quote found in no passage, or in
   two, is still rejected by the quote check. On 18 fake PDFs this took the right document and page from 9 to 11 of
   16 answerable questions (details in the [PDF ingestion spec](../redesign/pdf-ingestion-spec.md)). The 40-question PDF
-  golden set (`eval/redesign/documents/golden.json`) scores hit@5 75% and refuses all 8 unanswerable questions, but it
-  wrongly refuses 8 of 32 answerable ones (12 before the two fixes below): see "The golden run, measured" in the spec.
-- The prompt tells the model to read every passage and answer from one that states the answer, even a table row or a short sentence, and to say `found: false` only if none does. On the PDF golden set this took wrongly refused answers from 12 to 8 of 32 together with the `place_quotes` change; unanswerable questions refused stayed 8 of 8 and the notes golden set was unchanged (tool choice 17 of 29, correct refusals 3 of 5, with the old and the new prompt on the same day). The Ask Notes not-found eval (`app.ask_notes.evaluation.not_found`) was not rerun, because it reads the 20 test notes in the real database.
+  golden set (`eval/redesign/documents/golden.json`) scores hit@5 81% and refuses all 8 unanswerable questions, but it
+  wrongly refuses 6 of 32 answerable ones (12 before the three fixes below): see "The golden run, measured" in the spec.
+- The prompt tells the model to read every passage and answer from one that states the answer, even a table row or a short sentence, and to say `found: false` only if none does. On the PDF golden set this took wrongly refused answers from 12 to 8 of 32 together with the `place_quotes` change, and skipping the cutoff when a named doctor or date narrowed the search took it to 6; unanswerable questions refused stayed 8 of 8 and the notes golden set was unchanged (tool choice 17 of 29, correct refusals 3 of 5, with the old and the new prompt on the same day). The Ask Notes not-found eval (`app.ask_notes.evaluation.not_found`) was not rerun, because it reads the 20 test notes in the real database.
 - If the notes don't contain the answer, the model says so (`found: false`) and the app says "I could not find that in your notes".
 
 ## The input check

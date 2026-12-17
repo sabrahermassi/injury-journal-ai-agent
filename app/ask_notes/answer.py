@@ -242,7 +242,8 @@ def build_messages(question: str, chunks: list[RetrievedChunk]) -> list[dict[str
 def search_chunks(
     question: str, embed_model: str, filters: SearchFilters | None, top_k: int, user_id: str
 ) -> list[RetrievedChunk]:
-    """The chunks to answer from: Project 3's search, top_k, without the ones MiniLM scores under RERANK_CUTOFF.
+    """The chunks to answer from: Project 3's search, top_k, without the ones MiniLM scores under RERANK_CUTOFF (unless a named
+    doctor or date narrowed the search: see below).
 
     With none left the answer is "I could not find that in your notes." and no model is called. Otherwise "not in the
     notes" is still the model's call (found: false), and every quote is checked word for word, so a weak chunk can't turn
@@ -250,9 +251,13 @@ def search_chunks(
     them, and how many chunks the cutoff removed.
     """
     with query_log.timed("retrieval_ms"):
+        asked = filters
         filters = with_exact_filters(question, filters, user_id, embed_model)  # a named doctor or date narrows the PDFs first
+        narrowed = filters is not asked
         found = best_search(question, embed_model, filters, top_k, user_id)
-    chunks = [c for c in found if c.score >= RERANK_CUTOFF]
+    # A named doctor or date already limited the search to that doctor's or day's documents, so the cutoff, which exists to
+    # refuse questions the documents don't talk about, is skipped: the right section there often scores just under it.
+    chunks = found if narrowed else [c for c in found if c.score >= RERANK_CUTOFF]
     trace = query_log.current()
     if trace is not None:
         trace.chunk_ids = [c.chunk_id for c in chunks]

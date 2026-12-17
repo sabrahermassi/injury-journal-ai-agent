@@ -49,3 +49,14 @@ def test_filters_still_reach_the_search(monkeypatch: pytest.MonkeyPatch) -> None
     monkeypatch.setattr(answer, "best_search", fake_search)
     answer.search_chunks("knee?", "nomic-embed-text", SearchFilters(body_part="knee"), 5, "u1")
     assert seen == [SearchFilters(body_part="knee")]
+
+
+def test_a_named_doctor_or_date_skips_the_cutoff_and_is_logged_as_nothing_dropped(monkeypatch: pytest.MonkeyPatch) -> None:
+    from app.ask_notes.retrieve import DocumentFilters
+
+    found = [chunk(1, 2.0, document=True), chunk(2, -10.9, document=True), chunk(3, -13.0, document=True)]
+    monkeypatch.setattr(answer, "with_exact_filters", lambda question, filters, user_id, embed_model: DocumentFilters(doctor="Marlow"))
+    monkeypatch.setattr(answer, "best_search", lambda q, m, f, k, u: found)
+    with query_log.tracing("ask_notes") as trace:
+        kept = answer.search_chunks("What did Dr. Marlow say?", "nomic-embed-text", None, 5, "u1")
+    assert [c.chunk_id for c in kept] == [1, 2, 3] and trace.dropped_by_threshold == 0
