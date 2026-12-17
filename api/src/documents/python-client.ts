@@ -20,6 +20,9 @@ export class UploadRefused extends Error {
   }
 }
 
+// Python refused a new field value because it is longer than the limit. The route passes the message on (a 400).
+export class FieldTooLong extends Error {}
+
 type DocumentFile = { bytes: Uint8Array } | { missing: "document" | "file" };
 
 // Project 4.2: the calls to the Python service for documents. An interface, so tests can pass a fake.
@@ -60,6 +63,10 @@ export const documentsClient: DocumentsClient = {
       body: JSON.stringify(fields),
     });
     if (response.status === 404) return null;
+    if (response.status === 422) {
+      const body = (await response.clone().json().catch(() => null)) as { detail?: { code?: unknown; message?: unknown } } | null;
+      if (body?.detail?.code === "too_long" && typeof body.detail.message === "string") throw new FieldTooLong(body.detail.message);
+    }
     if (!response.ok) return failed(response, `/documents/${id}/fields`);
     return Document.parse(await response.json());
   },

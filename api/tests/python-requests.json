@@ -59,7 +59,6 @@
       "body_part": {
         "anyOf": [
           {
-            "maxLength": 200,
             "type": "string"
           },
           {
@@ -71,7 +70,6 @@
       "clinic": {
         "anyOf": [
           {
-            "maxLength": 200,
             "type": "string"
           },
           {
@@ -83,7 +81,6 @@
       "diagnosis": {
         "anyOf": [
           {
-            "maxLength": 2000,
             "type": "string"
           },
           {
@@ -123,7 +120,6 @@
       "doctor": {
         "anyOf": [
           {
-            "maxLength": 200,
             "type": "string"
           },
           {
@@ -135,7 +131,6 @@
       "follow_ups": {
         "anyOf": [
           {
-            "maxLength": 2000,
             "type": "string"
           },
           {
@@ -147,7 +142,6 @@
       "medications": {
         "anyOf": [
           {
-            "maxLength": 2000,
             "type": "string"
           },
           {
@@ -170,6 +164,54 @@
     "title": "DocumentFieldsRequest",
     "type": "object"
   },
+  "HighlightsRequest": {
+    "additionalProperties": false,
+    "properties": {
+      "body_part": {
+        "anyOf": [
+          {
+            "maxLength": 200,
+            "type": "string"
+          },
+          {
+            "type": "null"
+          }
+        ],
+        "title": "Body Part"
+      },
+      "date_from": {
+        "anyOf": [
+          {
+            "format": "date",
+            "type": "string"
+          },
+          {
+            "type": "null"
+          }
+        ],
+        "default": null,
+        "title": "Date From"
+      },
+      "date_to": {
+        "anyOf": [
+          {
+            "format": "date",
+            "type": "string"
+          },
+          {
+            "type": "null"
+          }
+        ],
+        "default": null,
+        "title": "Date To"
+      }
+    },
+    "required": [
+      "body_part"
+    ],
+    "title": "HighlightsRequest",
+    "type": "object"
+  },
   "JournalRequest": {
     "$defs": {
       "SearchFilters": {
@@ -178,7 +220,7 @@
           "body_part": {
             "anyOf": [
               {
-                "maxLength": 100,
+                "maxLength": 200,
                 "type": "string"
               },
               {

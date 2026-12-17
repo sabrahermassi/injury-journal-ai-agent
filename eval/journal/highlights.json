@@ -1,0 +1,419 @@
+{
+  "about": "Synthetic injuries for the doctor summary highlights eval. Every sentence is made up. Labels were chosen by hand.",
+  "injuries": [
+    {
+      "body_part": "knee",
+      "notes": [
+        {
+          "date": "2026-03-02",
+          "text": "Felt a sharp pain in my right knee on the downhill part of the run. I stopped and walked home. I put ice on it for 20 minutes when I got back."
+        },
+        {
+          "date": "2026-03-09",
+          "text": "The knee is still swollen in the morning. I rested it for three days and used a knee brace. I cannot go down the stairs without holding the rail."
+        },
+        {
+          "date": "2026-03-23",
+          "text": "The swelling is gone and the pain is much lower. I did the physio exercises every day this week. I still avoid running."
+        }
+      ],
+      "labels": [
+        {
+          "note": 0,
+          "category": "treatment",
+          "sentence": "I put ice on it for 20 minutes when I got back."
+        },
+        {
+          "note": 1,
+          "category": "treatment",
+          "sentence": "I rested it for three days and used a knee brace."
+        },
+        {
+          "note": 1,
+          "category": "limit",
+          "sentence": "I cannot go down the stairs without holding the rail."
+        },
+        {
+          "note": 2,
+          "category": "effect",
+          "sentence": "The swelling is gone and the pain is much lower."
+        },
+        {
+          "note": 2,
+          "category": "treatment",
+          "sentence": "I did the physio exercises every day this week."
+        },
+        {
+          "note": 2,
+          "category": "limit",
+          "sentence": "I still avoid running."
+        }
+      ]
+    },
+    {
+      "body_part": "ankle",
+      "notes": [
+        {
+          "date": "2026-02-10",
+          "text": "I rolled my left ankle on a curb. It swelled up within an hour. I wrapped it with a compression bandage and kept my foot up."
+        },
+        {
+          "date": "2026-02-14",
+          "text": "The bruise turned purple and yellow. Walking is slow and I had to skip football on Saturday. I took ibuprofen twice a day."
+        },
+        {
+          "date": "2026-02-28",
+          "text": "The ankle feels stable again. The swelling went down after two weeks of rest."
+        }
+      ],
+      "labels": [
+        {
+          "note": 0,
+          "category": "treatment",
+          "sentence": "I wrapped it with a compression bandage and kept my foot up."
+        },
+        {
+          "note": 1,
+          "category": "limit",
+          "sentence": "Walking is slow and I had to skip football on Saturday."
+        },
+        {
+          "note": 1,
+          "category": "treatment",
+          "sentence": "I took ibuprofen twice a day."
+        },
+        {
+          "note": 2,
+          "category": "effect",
+          "sentence": "The swelling went down after two weeks of rest."
+        }
+      ]
+    },
+    {
+      "body_part": "lower back",
+      "notes": [
+        {
+          "date": "2026-04-03",
+          "text": "My lower back locked up after lifting a box. I lay on the floor with my knees up for an hour. I cannot sit for more than 20 minutes."
+        },
+        {
+          "date": "2026-04-08",
+          "text": "The doctor told me to walk every day and to avoid heavy lifting. I walked for 30 minutes each morning. The pain went from a 7 to a 4."
+        },
+        {
+          "date": "2026-04-20",
+          "text": "Back pain comes back when I sit at my desk all day. I started using a standing desk and it helps."
+        }
+      ],
+      "labels": [
+        {
+          "note": 0,
+          "category": "limit",
+          "sentence": "I cannot sit for more than 20 minutes."
+        },
+        {
+          "note": 1,
+          "category": "treatment",
+          "sentence": "I walked for 30 minutes each morning."
+        },
+        {
+          "note": 1,
+          "category": "effect",
+          "sentence": "The pain went from a 7 to a 4."
+        },
+        {
+          "note": 2,
+          "category": "treatment",
+          "sentence": "I started using a standing desk and it helps."
+        }
+      ]
+    },
+    {
+      "body_part": "shoulder",
+      "notes": [
+        {
+          "date": "2026-05-05",
+          "text": "My shoulder hurts when I lift my arm above my head. It started after a swimming session. I cannot throw a ball."
+        },
+        {
+          "date": "2026-05-12",
+          "text": "I stopped swimming for a week and used a heat pack in the evenings. The pain at night is still bad."
+        },
+        {
+          "date": "2026-05-26",
+          "text": "I saw a physiotherapist who gave me band exercises. After ten days the shoulder lifts without pain."
+        }
+      ],
+      "labels": [
+        {
+          "note": 0,
+          "category": "limit",
+          "sentence": "I cannot throw a ball."
+        },
+        {
+          "note": 1,
+          "category": "treatment",
+          "sentence": "I stopped swimming for a week and used a heat pack in the evenings."
+        },
+        {
+          "note": 1,
+          "category": "effect",
+          "sentence": "The pain at night is still bad."
+        },
+        {
+          "note": 2,
+          "category": "treatment",
+          "sentence": "I saw a physiotherapist who gave me band exercises."
+        },
+        {
+          "note": 2,
+          "category": "effect",
+          "sentence": "After ten days the shoulder lifts without pain."
+        }
+      ]
+    },
+    {
+      "body_part": "wrist",
+      "notes": [
+        {
+          "date": "2026-06-01",
+          "text": "I fell on my hand while skating. The wrist is swollen and I cannot grip a pen. I used a splint from the pharmacy."
+        },
+        {
+          "date": "2026-06-15",
+          "text": "The X-ray showed no break. I wore the splint for two weeks. Typing is still painful after an hour."
+        }
+      ],
+      "labels": [
+        {
+          "note": 0,
+          "category": "limit",
+          "sentence": "The wrist is swollen and I cannot grip a pen."
+        },
+        {
+          "note": 0,
+          "category": "treatment",
+          "sentence": "I used a splint from the pharmacy."
+        },
+        {
+          "note": 1,
+          "category": "treatment",
+          "sentence": "I wore the splint for two weeks."
+        },
+        {
+          "note": 1,
+          "category": "limit",
+          "sentence": "Typing is still painful after an hour."
+        }
+      ]
+    },
+    {
+      "body_part": "hamstring",
+      "notes": [
+        {
+          "date": "2026-07-07",
+          "text": "I felt a pull at the back of my thigh during a sprint. I stretched gently and applied a cold pack. The thigh is tight and I could not finish the session."
+        },
+        {
+          "date": "2026-07-14",
+          "text": "Massage helped a little. Pain is lower when I walk but sharp when I bend forward."
+        },
+        {
+          "date": "2026-07-28",
+          "text": "I did light jogging for the first time. No pain during the jog but a bit of tightness afterwards."
+        }
+      ],
+      "labels": [
+        {
+          "note": 0,
+          "category": "treatment",
+          "sentence": "I stretched gently and applied a cold pack."
+        },
+        {
+          "note": 0,
+          "category": "limit",
+          "sentence": "The thigh is tight and I could not finish the session."
+        },
+        {
+          "note": 1,
+          "category": "treatment",
+          "sentence": "Massage helped a little."
+        },
+        {
+          "note": 1,
+          "category": "effect",
+          "sentence": "Pain is lower when I walk but sharp when I bend forward."
+        },
+        {
+          "note": 2,
+          "category": "effect",
+          "sentence": "No pain during the jog but a bit of tightness afterwards."
+        }
+      ]
+    },
+    {
+      "body_part": "achilles",
+      "notes": [
+        {
+          "date": "2026-08-04",
+          "text": "My left Achilles is stiff in the morning and hurts on the first steps. I bought heel lifts for my shoes. My friend says it is probably nothing."
+        },
+        {
+          "date": "2026-08-18",
+          "text": "I did calf raises on the stairs every other day. The stiffness is shorter now, about ten minutes. I stopped hill running."
+        }
+      ],
+      "labels": [
+        {
+          "note": 0,
+          "category": "treatment",
+          "sentence": "I bought heel lifts for my shoes."
+        },
+        {
+          "note": 1,
+          "category": "treatment",
+          "sentence": "I did calf raises on the stairs every other day."
+        },
+        {
+          "note": 1,
+          "category": "effect",
+          "sentence": "The stiffness is shorter now, about ten minutes."
+        },
+        {
+          "note": 1,
+          "category": "limit",
+          "sentence": "I stopped hill running."
+        }
+      ]
+    },
+    {
+      "body_part": "elbow",
+      "notes": [
+        {
+          "date": "2026-09-02",
+          "text": "Pain on the outside of my elbow when I shake hands or carry a bag. I wore a tennis elbow strap at work. I cannot lift a full kettle."
+        },
+        {
+          "date": "2026-09-16",
+          "text": "The strap helps during the day. I iced the elbow after work for a week. The pain is a 3 now, from a 6."
+        }
+      ],
+      "labels": [
+        {
+          "note": 0,
+          "category": "treatment",
+          "sentence": "I wore a tennis elbow strap at work."
+        },
+        {
+          "note": 0,
+          "category": "limit",
+          "sentence": "I cannot lift a full kettle."
+        },
+        {
+          "note": 1,
+          "category": "effect",
+          "sentence": "The strap helps during the day."
+        },
+        {
+          "note": 1,
+          "category": "treatment",
+          "sentence": "I iced the elbow after work for a week."
+        },
+        {
+          "note": 1,
+          "category": "effect",
+          "sentence": "The pain is a 3 now, from a 6."
+        }
+      ]
+    },
+    {
+      "body_part": "neck",
+      "notes": [
+        {
+          "date": "2026-10-06",
+          "text": "I woke up with a stiff neck and could not turn my head to the right. I used a heating pad and took paracetamol. Driving was hard."
+        },
+        {
+          "date": "2026-10-09",
+          "text": "The neck turns further today. I did slow neck stretches after a hot shower."
+        }
+      ],
+      "labels": [
+        {
+          "note": 0,
+          "category": "limit",
+          "sentence": "I woke up with a stiff neck and could not turn my head to the right."
+        },
+        {
+          "note": 0,
+          "category": "treatment",
+          "sentence": "I used a heating pad and took paracetamol."
+        },
+        {
+          "note": 0,
+          "category": "limit",
+          "sentence": "Driving was hard."
+        },
+        {
+          "note": 1,
+          "category": "effect",
+          "sentence": "The neck turns further today."
+        },
+        {
+          "note": 1,
+          "category": "treatment",
+          "sentence": "I did slow neck stretches after a hot shower."
+        }
+      ]
+    },
+    {
+      "body_part": "hip",
+      "notes": [
+        {
+          "date": "2026-11-03",
+          "text": "A dull ache in my hip after long walks. I cannot sleep on that side. I tried a firm pillow between my knees."
+        },
+        {
+          "date": "2026-11-17",
+          "text": "The pillow helps me sleep on my back or side. I added a short stretching routine each morning. The ache after walks is milder."
+        },
+        {
+          "date": "2026-11-30",
+          "text": "I walked 8 km with no pain. I am back to my usual weekend hikes."
+        }
+      ],
+      "labels": [
+        {
+          "note": 0,
+          "category": "limit",
+          "sentence": "I cannot sleep on that side."
+        },
+        {
+          "note": 0,
+          "category": "treatment",
+          "sentence": "I tried a firm pillow between my knees."
+        },
+        {
+          "note": 1,
+          "category": "effect",
+          "sentence": "The pillow helps me sleep on my back or side."
+        },
+        {
+          "note": 1,
+          "category": "treatment",
+          "sentence": "I added a short stretching routine each morning."
+        },
+        {
+          "note": 1,
+          "category": "effect",
+          "sentence": "The ache after walks is milder."
+        },
+        {
+          "note": 2,
+          "category": "effect",
+          "sentence": "I walked 8 km with no pain."
+        }
+      ]
+    }
+  ]
+}

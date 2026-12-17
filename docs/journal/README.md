@@ -10,9 +10,9 @@ old JSON file (`data/semantic_search/notes.json`) instead of the notes the agent
 | File                            | Job                                                                         |
 | ------------------------------- | --------------------------------------------------------------------------- |
 | `app/journal/notes.py`          | The queries: notes (newest first, or matching the text), body parts, timeline |
-| `app/journal/router.py`         | `POST /journal`, `GET /journal/body-parts`, `GET /journal/timeline`         |
+| `app/journal/router.py`         | `POST /journal`, `GET /journal/body-parts`, `GET /journal/timeline`, `GET /journal/summary` |
 | `api/src/journal/`              | TS API: the same three under `/api/journal`, Zod schemas                    |
-| `web/src/journal/`              | `NewEntryPage.tsx` with `AddNote.tsx` (write a note, fix its fields); `JournalPage.tsx` with `Timeline.tsx` (the chart) and the search; `NoteList.tsx` lists notes a few rows at a time |
+| `web/src/journal/`              | `NewEntryPage.tsx` with `AddNote.tsx` (write a note, fix its fields); `JournalPage.tsx` with `Timeline.tsx` (the chart) and the search; `SummaryPage.tsx` (the doctor summary); `NoteList.tsx` lists notes a few rows at a time |
 | `tests/journal/`                | Its tests (`test_notes.py` needs Postgres running)                          |
 
 ## How it works
@@ -71,6 +71,31 @@ old JSON file (`data/semantic_search/notes.json`) instead of the notes the agent
 - A note without a date, a severity or a body part can't be placed, so it isn't on the chart. Fixing its
   fields puts it there. Up to 1,000 points.
 - Drawn in plain SVG: no chart library, so no new dependency. It reloads after a note is added or fixed.
+
+## Doctor summary
+
+- A sidebar page to show at a visit. One card per injury, most recently active first: first and last date, notes and PDFs, highest and latest pain, and a line like "Pain 7 on Mar 2, 2026, 3 on Apr 10, 2026 (lower than at first)".
+- Layer 1 is plain SQL and plain code (`app/journal/summary.py`, `GET /journal/summary`) with no language model, so every line is true. Layer 2 is the button below. Note text is not sent; "Show note" fetches it. A PDF shows doctor, diagnosis, medications and follow-ups, with "Open PDF". A missing value says "not recorded".
+- Body parts are grouped with "left", "right", "both" and "bilateral" removed. "Back" and "lower back" stay separate injuries.
+- The pain-change line compares the first and latest note that have a date and a level: lower, higher, or about the same (within 1 point, `ABOUT_THE_SAME`).
+- From and To dates filter notes and PDFs; an item with no date is left out when dates are picked. Print uses the browser's print.
+- At most 2,000 notes and 200 PDFs, the newest. Measured: 0.04 s in Python and 0.044 s through the TS API, with 80 notes and 26 injuries.
+- **Treatments and effects (layer 2, on demand).** A "Show treatments and effects" button on each card. One model call reads the newest 10 notes of that injury (labelled as data) and picks sentences, each with a tag: treatment, effect or limit. The page shows only the sentence, word for word, with its tag, date and a link to the note. Code (`app/journal/highlights.py`) drops any sentence that is not word for word in the note it names, using the same check as askNotes. If nothing passes, it tries once more, then says "No highlights could be checked". The page says "Picked by AI, quoted from your notes". Nothing is saved; each click asks the model again.
+- The query log gets one `summary` row per click: note ids, tokens and times, never text.
+- **Measured** (`uv run --env-file .env python -m app.journal.highlights_eval` with `DATABASE_URL` on `injury_eval`: it refuses any database not ending in `_eval`; `qwen2.5:3b`, 10 made-up injuries with 48 sentences marked by hand in `eval/journal/highlights.json`, notes in `injury_eval`):
+
+| | First prompt | Final prompt |
+| --- | --- | --- |
+| Marked sentences found | 17 of 48 (35%) | 25 of 48 (52%) |
+| Found with the right tag | 10 of 17 | 23 of 25 |
+| Items shown | 20 | 28 |
+| Items dropped by the check | 5 | 2 |
+| Injuries that could not be checked | 0 | 0 |
+| Seconds per injury (mean, longest) | 2.8, 5.0 | 2.4, 4.7 |
+
+- The final prompt adds "go through every note" and one example with made-up text. It was tuned on these same 10 injuries, so 52% is probably high for new notes. "Items shown" can include sentences nobody marked; they are real sentences, but the eval does not say whether they belong.
+- Time grows with the notes: 20 notes of double length took 62 to 65 s, at the 60 s model limit, so only the newest 10 are read (about 11 to 14 s). The TS API waits 90 s. A page of 25 notes reads the newest 10 and says so.
+- Known limits: the 3B model misses about half of the sentences, and sometimes picks a pain score such as "a 3 out of 10" as an effect. The summary does not claim to be complete.
 
 ## Loading and errors
 

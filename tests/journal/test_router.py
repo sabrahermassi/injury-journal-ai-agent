@@ -51,7 +51,7 @@ def test_text_is_ranked_with_the_embedding_model(calls: list[dict[str, Any]]) ->
     {"query": "knee\x00"},
     {"filters": {"body_part": "knee\x00"}},
     {"query": "x" * 1001},
-    {"filters": {"body_part": "x" * 101}},
+    {"filters": {"body_part": "x" * 201}},
     {"filters": {"min_severity": 11}},
     {"filters": {"date_from": "15/10/2026"}},
     {"filters": {"severity": 5}},

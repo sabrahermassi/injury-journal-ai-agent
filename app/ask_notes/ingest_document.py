@@ -61,6 +61,7 @@ class UploadResult(BaseModel):
     document: Document
     created: bool  # False: the same file was already saved, and nothing was read again
     chunks: int
+    blank_pages: list[int] = []  # page numbers (from 1) with no text: not searchable
 
 
 class DocumentFieldValues(BaseModel):
@@ -155,11 +156,13 @@ def refuse_for(error: Exception) -> PdfRefused:
     return PdfRefused("fields_failed" if isinstance(error, FieldsFailed) else "model_down")
 
 
-def read_and_embed(data: bytes, embed_model: str) -> tuple[int, DocumentFields, list[tuple[int, str | None, str, list[float]]]]:
+def read_and_embed(data: bytes, embed_model: str) -> tuple[int, list[int], DocumentFields, list[tuple[int, str | None, str, list[float]]]]:
     """The slow part, outside any transaction: the text check, the chunks, the 8 fields, the vectors.
-    Returns the page count, the fields and (page, section title, text, vector) per chunk, in order."""
+    Returns the page count, the pages with no text, the fields and (page, section title, text, vector) per chunk, in order."""
     text = check_pdf_isolated(data)
     chunks = chunk_pdf(text.layout)
+    if not chunks:
+        raise PdfRefused("unreadable")  # text, but no passage Ask could ever use: saving it would be a success that does nothing
     try:
         fields = fields_of(chunks)
         vectors: list[list[float]] = []
@@ -169,7 +172,7 @@ def read_and_embed(data: bytes, embed_model: str) -> tuple[int, DocumentFields, 
     except (FieldsFailed, ModelUnavailableError) as error:
         logger.warning("document not read: %s", type(error).__name__)
         raise refuse_for(error) from error
-    return len(text.pages), fields, [(c.page, c.section_title, c.text, v) for c, v in zip(chunks, vectors, strict=True)]
+    return len(text.pages), text.blank_pages, fields, [(c.page, c.section_title, c.text, v) for c, v in zip(chunks, vectors, strict=True)]
 
 
 def ingest_document(data: bytes, original_name: str | None, embed_model: str, user_id: str = "demo") -> UploadResult:
@@ -191,9 +194,17 @@ def ingest_document(data: bytes, original_name: str | None, embed_model: str, us
             except OSError as error:
                 logger.error("document file not written: %s", type(error).__name__)
                 raise PdfRefused("save_failed") from error
-        return UploadResult(document=document, created=False, chunks=saved_chunks)
+        # Not saved with the document: found again from the file just sent (a text check, no model), so the warning for a
+        # partly scanned file is not lost when the answer to the first upload never arrived. The document is saved either way:
+        # if the check fails (it ran out of time under load, say), the answer is still the saved document, without the list.
+        try:
+            blank_pages = check_pdf_isolated(data).blank_pages
+        except PdfRefused as error:
+            logger.warning("blank pages of a saved document not checked: %s", error.code)
+            blank_pages = []
+        return UploadResult(document=document, created=False, chunks=saved_chunks, blank_pages=blank_pages)
 
-    page_count, fields, chunks = read_and_embed(data, embed_model)
+    page_count, blank_pages, fields, chunks = read_and_embed(data, embed_model)
 
     temporary = path.with_name(f"{sha}.{secrets.token_hex(8)}.tmp")
     try:
@@ -240,7 +251,7 @@ def ingest_document(data: bytes, original_name: str | None, embed_model: str, us
     finally:
         discard(temporary)
     logger.info("document %s saved with %s chunks (created: %s)", document_id, len(chunks), created)
-    return UploadResult(document=document, created=created, chunks=len(chunks))
+    return UploadResult(document=document, created=created, chunks=len(chunks), blank_pages=blank_pages)
 
 
 def list_documents(user_id: str = "demo") -> list[Document]:
@@ -251,6 +262,13 @@ def list_documents(user_id: str = "demo") -> list[Document]:
             (user_id,),
         ).fetchall()
     return [to_document(row) for row in rows]
+
+
+def get_document(document_id: int, user_id: str = "demo") -> Document | None:
+    """One of this user's documents, or None."""
+    with connect(read_limits=True) as conn:
+        row = conn.execute(f"SELECT {COLUMNS} FROM documents d WHERE d.id = %s AND d.user_id = %s", (document_id, user_id)).fetchone()
+    return to_document(row) if row else None
 
 
 def fix_document_fields(document_id: int, fields: DocumentFieldValues, user_id: str = "demo") -> Document | None:
