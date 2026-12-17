@@ -192,9 +192,24 @@ def test_a_quote_in_two_passages_or_none_stays_unplaced_and_is_then_rejected() -
     assert find_bad_quotes(placed, twin) == placed
 
 
-def test_a_number_that_points_to_the_wrong_passage_is_not_moved() -> None:
-    placed = place_quotes([quote(2, "no X-ray was needed")], CHUNKS)  # a real number: the model said passage 2
-    assert placed[0].chunk_id == 2 and find_bad_quotes(placed, CHUNKS) == placed
+def test_a_number_that_points_to_the_wrong_passage_moves_to_the_one_passage_with_the_words() -> None:
+    placed = place_quotes([quote(2, "no X-ray was needed")], CHUNKS)  # the model said passage 2, the words are in passage 1
+    assert [q.chunk_id for q in placed] == [1] and find_bad_quotes(placed, CHUNKS) == []
+
+
+def test_a_number_that_is_right_is_kept_even_when_the_words_are_in_two_passages() -> None:
+    twin = [chunk(1, "Today the same words are here."), chunk(2, "Later: the same words are here today.")]
+    placed = place_quotes([quote(2, "the same words are here"), quote(1, "words that are nowhere")], twin)
+    assert [q.chunk_id for q in placed] == [2, 1]
+    assert find_bad_quotes(placed, twin) == [placed[1]]
+
+
+def test_a_wrong_number_is_accepted_when_the_words_are_in_one_other_passage(model: Prompts, monkeypatch: pytest.MonkeyPatch) -> None:
+    wrong = json.dumps({"answer": "No, she said no X-ray was needed.", "quotes": [{"chunkId": 1, "text": "She said no X-ray was needed"}]})
+    fake_replies(monkeypatch, model, wrong)
+    result = ask("Did I need an X-ray?", "nomic-embed-text")
+    assert not result.refused and len(model) == 1
+    assert [(c.chunk_id, c.quote) for c in result.citations] == [(7, "She said no X-ray was needed")]
 
 
 def test_a_title_as_the_number_is_accepted_when_the_words_are_in_one_passage(model: Prompts, monkeypatch: pytest.MonkeyPatch) -> None:

@@ -66,11 +66,12 @@ flowchart LR
 - **Documents**: saved medical PDFs are searched with the notes (`documents=True`). Each passage is labelled with its
   title, date, page and section, and a PDF citation opens the file at that page (`/api/documents/:id/file#page=N`).
   The small model often writes a file name or a section title where the passage number belongs. Plain code
-  (`place_quotes`) moves such a quote to the one passage that holds its words; a quote found in no passage, or in
+  (`place_quotes`) moves such a quote, or one whose number points to the wrong passage, to the one passage that holds its words; a quote found in no passage, or in
   two, is still rejected by the quote check. On 18 fake PDFs this took the right document and page from 9 to 11 of
   16 answerable questions (details in the [PDF ingestion spec](../redesign/pdf-ingestion-spec.md)). The 40-question PDF
   golden set (`eval/redesign/documents/golden.json`) scores hit@5 75% and refuses all 8 unanswerable questions, but it
-  wrongly refuses 12 of 32 answerable ones: see "The golden run, measured" in the spec.
+  wrongly refuses 8 of 32 answerable ones (12 before the two fixes below): see "The golden run, measured" in the spec.
+- The prompt tells the model to read every passage and answer from one that states the answer, even a table row or a short sentence, and to say `found: false` only if none does. On the PDF golden set this took wrongly refused answers from 12 to 8 of 32 together with the `place_quotes` change; unanswerable questions refused stayed 8 of 8 and the notes golden set was unchanged (tool choice 17 of 29, correct refusals 3 of 5, with the old and the new prompt on the same day). The Ask Notes not-found eval (`app.ask_notes.evaluation.not_found`) was not rerun, because it reads the 20 test notes in the real database.
 - If the notes don't contain the answer, the model says so (`found: false`) and the app says "I could not find that in your notes".
 
 ## The input check

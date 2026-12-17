@@ -38,7 +38,8 @@ MIN_SCORE = 0.65
 
 SYSTEM = """You answer questions about the user's own injury notes.
 Use ONLY the numbered note passages you are given. Never use outside knowledge. Never guess.
-If the passages do not answer the question, return exactly: {"found": false, "answer": "", "quotes": []}
+Read every passage before you decide. If one of them states the answer, even in a table row, a list or a short sentence, answer from it.
+Only if none of them does, return exactly: {"found": false, "answer": "", "quotes": []}
 Otherwise return JSON: {"found": true, "quotes": [{"chunkId": 1, "text": "..."}], "answer": "..."}
 - quotes: FIRST, copy the exact sentences that answer the question, word for word, with the passage number as chunkId.
 - answer: THEN answer in one full sentence that says the same thing as the quotes. Never just "yes" or "no".
@@ -136,14 +137,16 @@ def normalize(text: str) -> str:
 
 
 def place_quotes(quotes: list[Quote], chunks: list[RetrievedChunk]) -> list[Quote]:
-    """A quote that points to no passage (a title in place of the number, or a number that is out of range) is moved to the
-    one passage that holds its words. Two passages with the same words, or none, leave it as it is: find_bad_quotes then
-    rejects it. This never accepts a quote that is not word for word in a passage: the check after it is unchanged."""
+    """A quote that points to no passage (a title in place of the number, or a number that is out of range) or to a passage
+    that does not hold its words (the small model often writes 1 for every quote) is moved to the one passage that holds
+    its words. Two passages with the same words, or none, leave it as it is: find_bad_quotes then rejects it. This never
+    accepts a quote that is not word for word in a passage: the check after it is unchanged."""
     placed = []
     for quote in quotes:
-        if not 1 <= quote.chunk_id <= len(chunks):
-            text = normalize(quote.text)
-            holders = [number for number, chunk in enumerate(chunks, start=1) if text and text in normalize(chunk.text)]
+        text = normalize(quote.text)
+        pointed = chunks[quote.chunk_id - 1].text if 1 <= quote.chunk_id <= len(chunks) else None
+        if text and (pointed is None or text not in normalize(pointed)):
+            holders = [number for number, chunk in enumerate(chunks, start=1) if text in normalize(chunk.text)]
             if len(holders) == 1:
                 quote = quote.model_copy(update={"chunk_id": holders[0]})
         placed.append(quote)

@@ -64,7 +64,7 @@ The system should be:
 3. **Accurate and grounded**
    - Every shown quote is word for word from the note or PDF page (100%). *Tested by:* the quote check on every answer.
    - Low hallucination, and accurate: baseline 71% (47 of 66), goal 85%. *Tested by:* golden set plus faithfulness judge.
-   - Refuses at least 90% of unanswerable questions, and picks the right tool at least 90% of the time. *Tested by:* golden set and the tool-choice eval. On the PDF golden set, 8 of 8 unanswerable questions were refused (one run; 12 of 32 answerable were refused too).
+   - Refuses at least 90% of unanswerable questions, and picks the right tool at least 90% of the time. *Tested by:* golden set and the tool-choice eval. On the PDF golden set, 8 of 8 unanswerable questions were refused (one run; 8 of 32 answerable were refused too, 12 before the quote placement and prompt fixes).
 4. **Private**
    - Health data only in systems the app controls, never used for training, every query scoped by user_id. No health data in logs (ids and numbers only). At rest, the app relies on the machine's disk encryption (FileVault) and adds none of its own; this is an assumption, not tested. *Tested by:* tests that assert note text never reaches a log, and a user-scope test.
 5. **Reliable**
