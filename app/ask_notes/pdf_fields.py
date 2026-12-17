@@ -29,12 +29,6 @@ Text = Annotated[str, StringConstraints(strip_whitespace=True, min_length=1)]
 # the header holds the clinic, the doctor and the date. Adding every section titled diagnosis, plan and so on (the other reading)
 # tied on wrong and on missed values and read more text, so the rule picked the first 2 pages. A long report whose follow-up is on
 # its last page therefore gets no follow-up (null), never a guess.
-# The longest value a field may hold. The edit form (documents_router.py, api/src/documents/schemas.ts) uses the same numbers, so a
-# value read from a PDF can always be saved again by the edit form. A longer value is not cut: it becomes null, like any value the
-# text does not support, and the person can type it in.
-NAME_MAX = 200  # doctor, clinic, body part
-LONG_MAX = 2_000  # diagnosis, medications, follow-ups: the longest answer written by hand for the fake PDFs is about 500
-
 READ_PAGES = 2
 READ_SECTIONS = re.compile(r"diagnos|assessment|impression|opinion|plan|follow[ -]?up|medication|advice|recommendation", re.IGNORECASE)
 
@@ -336,18 +330,15 @@ def check_document_fields(text: str, fields: DocumentFields) -> DocumentFields:
     def in_text(value: str | None) -> str | None:
         return value if value and held_in_a_line(text, value) else None
 
-    def within(value: str | None, limit: int) -> str | None:
-        return value if value is None or len(value) <= limit else None
-
     chosen = date.fromisoformat(fields.doc_date) if fields.doc_date else None
     return fields.model_copy(update={
         "doc_date": fields.doc_date if chosen in dates_in(text) else None,
-        "doctor": within(in_text(fields.doctor) if fields.doctor and is_a_clinician(text, fields.doctor) else None, NAME_MAX),
-        "clinic": within(in_text(fields.clinic), NAME_MAX),
-        "diagnosis": within(keep_lines(text, fields.diagnosis, DIAGNOSIS_CUE), LONG_MAX),
-        "medications": within(keep_lines(text, fields.medications, no_names=False), LONG_MAX),
-        "follow_ups": within(keep_lines(text, fields.follow_ups, FOLLOW_UP_CUE, one_per_sentence=True), LONG_MAX),
-        "body_part": within(check_body_part(text, fields.body_part), NAME_MAX),
+        "doctor": in_text(fields.doctor) if fields.doctor and is_a_clinician(text, fields.doctor) else None,
+        "clinic": in_text(fields.clinic),
+        "diagnosis": keep_lines(text, fields.diagnosis, DIAGNOSIS_CUE),
+        "medications": keep_lines(text, fields.medications, no_names=False),
+        "follow_ups": keep_lines(text, fields.follow_ups, FOLLOW_UP_CUE, one_per_sentence=True),
+        "body_part": check_body_part(text, fields.body_part),
         "doc_type": check_doc_type(text, fields.doc_type),
     })
 

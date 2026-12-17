@@ -59,7 +59,7 @@ SELECT id, note_date, body_part, severity, text FROM (
     SELECT id, note_date, body_part, severity, text FROM notes n
     WHERE n.user_id = %(user_id)s
       AND (
-          (%(key)s::text IS NOT NULL AND lower(regexp_replace(n.body_part, '\\s+', ' ', 'g')) LIKE %(pattern)s ESCAPE '\\')
+          (%(key)s::text IS NOT NULL AND lower(n.body_part) LIKE ALL (%(patterns)s::text[]))
           OR (%(key)s::text IS NULL AND (n.body_part IS NULL OR btrim(n.body_part) = ''
                                           OR lower(btrim(n.body_part)) ~ %(only_sides)s))
       )
@@ -104,7 +104,7 @@ class Attempt(BaseModel):
 def read_notes(user_id: str, key: str | None, date_from: date | None, date_to: date | None) -> tuple[list[RetrievedChunk], int]:
     """The newest MAX_NOTES_READ notes of this injury (with their text), oldest first, and how many it has in the range.
     Each note becomes a numbered passage, so the answer check of askNotes can be used as it is."""
-    params = {"user_id": user_id, "key": key, "pattern": like_pattern(key) if key else None, "date_from": date_from,
+    params = {"user_id": user_id, "key": key, "patterns": [like_pattern(word) for word in key.split()] if key else [], "date_from": date_from,
               "date_to": date_to, "limit": MAX_NOTES, "only_sides": ONLY_SIDES}
     with connect(read_limits=True) as conn:
         rows = conn.execute(NOTES, params).fetchall()

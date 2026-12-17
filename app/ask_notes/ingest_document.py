@@ -195,8 +195,14 @@ def ingest_document(data: bytes, original_name: str | None, embed_model: str, us
                 logger.error("document file not written: %s", type(error).__name__)
                 raise PdfRefused("save_failed") from error
         # Not saved with the document: found again from the file just sent (a text check, no model), so the warning for a
-        # partly scanned file is not lost when the answer to the first upload never arrived.
-        return UploadResult(document=document, created=False, chunks=saved_chunks, blank_pages=check_pdf_isolated(data).blank_pages)
+        # partly scanned file is not lost when the answer to the first upload never arrived. The document is saved either way:
+        # if the check fails (it ran out of time under load, say), the answer is still the saved document, without the list.
+        try:
+            blank_pages = check_pdf_isolated(data).blank_pages
+        except PdfRefused as error:
+            logger.warning("blank pages of a saved document not checked: %s", error.code)
+            blank_pages = []
+        return UploadResult(document=document, created=False, chunks=saved_chunks, blank_pages=blank_pages)
 
     page_count, blank_pages, fields, chunks = read_and_embed(data, embed_model)
 

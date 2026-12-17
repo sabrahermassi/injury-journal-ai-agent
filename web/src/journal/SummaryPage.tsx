@@ -35,6 +35,7 @@ function NoteEntry({ note }: { note: SummaryNote }) {
   const [text, setText] = useState<string | null>(null);
   const [error, setError] = useState("");
   const [open, setOpen] = useState(false);
+  const latest = useRef(0); // the newest request for this note: an older answer arriving late is ignored
 
   function toggle() {
     if (open) {
@@ -43,12 +44,16 @@ function NoteEntry({ note }: { note: SummaryNote }) {
     }
     setOpen(true);
     if (text !== null) return;
+    const mine = ++latest.current;
     fetchNote(note.note_id)
       .then((found) => {
+        if (mine !== latest.current) return;
         setText(found.text);
         setError("");
       })
-      .catch(() => setError("Could not load this note."));
+      .catch(() => {
+        if (mine === latest.current) setError("Could not load this note.");
+      });
   }
 
   return (
@@ -144,7 +149,7 @@ function HighlightsSection({
         <>
           <p className="sum-hint">Picked by AI, quoted from your notes.</p>
           {result.status === "could_not_check" && (
-            <p className="empty">No highlights could be checked. Every sentence the AI picked was missing from your notes, so none are shown.</p>
+            <p className="empty">No highlights could be shown. The AI's answer could not be checked against your notes, so nothing from it is shown. Try picking highlights again.</p>
           )}
           {result.status === "none_found" && <p className="empty">The AI found no treatments, effects or limits in these notes.</p>}
           {result.highlights.length > 0 && (

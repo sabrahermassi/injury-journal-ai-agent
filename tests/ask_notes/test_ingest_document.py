@@ -27,7 +27,8 @@ from app.ask_notes.ingest_document import (
     list_documents,
 )
 from app.ask_notes.pdf_check import REFUSALS, PdfRefused, PdfText
-from app.ask_notes.pdf_fields import LONG_MAX, NAME_MAX, DocumentFields, FieldsFailed
+from app.ask_notes.documents_router import LONG_MAX, NAME_MAX
+from app.ask_notes.pdf_fields import DocumentFields, FieldsFailed
 from app.ask_notes.setup_db import setup_db
 from app.core.db import connect
 from app.core.model_call import ModelUnavailableError
@@ -91,6 +92,17 @@ def test_a_repeat_upload_lists_the_blank_pages_again_from_the_file_sent(monkeypa
     monkeypatch.setattr(ingest, "check_pdf_isolated", lambda data: PdfText(pages=["a", ""], blank_pages=[2], layout=[]))
     result = ingest.ingest_document(b"%PDF-1.4 x", "a.pdf", MODEL)
     assert not result.created and result.blank_pages == [2]
+
+
+def test_a_repeat_upload_still_answers_with_the_saved_document_when_the_blank_page_check_fails(monkeypatch: pytest.MonkeyPatch) -> None:
+    def too_slow(data: bytes) -> PdfText:
+        raise PdfRefused("unreadable")
+
+    monkeypatch.setattr(ingest, "saved_document", lambda sha, embed_model, user_id: (document(), 3))
+    monkeypatch.setattr(ingest, "final_path", lambda sha: Path(__file__))
+    monkeypatch.setattr(ingest, "check_pdf_isolated", too_slow)
+    result = ingest.ingest_document(b"%PDF-1.4 x", "a.pdf", MODEL)
+    assert not result.created and result.document.id == 3 and result.blank_pages == []
 
 
 def test_a_written_file_replaces_its_temporary_name_and_leaves_no_other_file(models: Models) -> None:

@@ -292,6 +292,14 @@ def test_a_body_part_with_a_double_space_is_found_with_its_single_space_group(us
 
 
 @needs_db
+def test_a_side_word_in_the_middle_of_the_body_part_does_not_hide_the_note(user: str) -> None:
+    with connect() as conn:
+        add_note(conn, user, "lower left back", date(2026, 9, 2), "side word back note")
+    chunks, total = read_notes(user, "lower back", None, None)
+    assert [c.text for c in chunks] == ["side word back note"] and total == 1
+
+
+@needs_db
 def test_a_percent_sign_in_the_body_part_matches_only_itself(user: str) -> None:
     chunks, _ = read_notes(user, "100%wrist", None, None)
     assert [c.text for c in chunks] == ["percent wrist note"]

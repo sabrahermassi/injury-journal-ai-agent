@@ -31,7 +31,6 @@ from app.ask_notes.ingest_document import (
     list_documents,
 )
 from app.ask_notes.pdf_check import MAX_BYTES, MAX_CHILDREN, REFUSALS, PdfRefused
-from app.ask_notes.pdf_fields import LONG_MAX, NAME_MAX  # the same limits as the extraction, so a read value can be saved again
 from app.ask_notes.router import reject_nul
 from app.core.env import require_env
 from app.core.request_limits import StrictRequest
@@ -50,6 +49,9 @@ PDF_READS = anyio.CapacityLimiter(MAX_CHILDREN)
 
 
 
+NAME_MAX = 200  # doctor, clinic, body part
+LONG_MAX = 2_000  # diagnosis, medications, follow-ups: the longest answer written by hand for the fake PDFs is about 500
+# The limit is for a value that changes. Extraction keeps a long value the PDF holds, and a saved one may stay on an edit.
 FIELD_LIMITS = {"doctor": NAME_MAX, "clinic": NAME_MAX, "body_part": NAME_MAX, "diagnosis": LONG_MAX, "medications": LONG_MAX, "follow_ups": LONG_MAX}
 
 
@@ -58,7 +60,7 @@ class DocumentFieldsRequest(StrictRequest):
 
     doc_date: date | None
     # No length limit here: a value saved before the limit existed must not block an edit of another field. The route checks the
-    # limit (pdf_fields.NAME_MAX, LONG_MAX) on a value that changes. The body is capped as a whole (1 MB).
+    # limit (NAME_MAX, LONG_MAX below) on a value that changes. The body is capped as a whole (1 MB).
     doctor: str | None
     clinic: str | None
     diagnosis: str | None
