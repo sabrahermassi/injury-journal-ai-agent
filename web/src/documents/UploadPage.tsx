@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import Failed from "../journal/Failed";
 import DocumentCard from "./DocumentCard";
-import { fetchDocuments, uploadDocument, UploadFailed, type SavedDocument } from "./api";
+import { fetchDocuments, uploadDocument, UploadFailed, type SavedDocument, type UploadResult } from "./api";
 import "./UploadPage.css";
 
 type Status = "waiting" | "reading" | "saved" | "already" | "refused" | "unknown";
@@ -15,6 +15,14 @@ const LABELS: Record<Status, string> = {
   refused: "Not saved",
   unknown: "Not confirmed", // a timeout or a lost connection: the file may still have been saved
 };
+
+// What to tell the user about a PDF that was read. A page with no text (a scan) is saved but can't be searched.
+function savedMessage(result: UploadResult): string {
+  const searchable = `${result.chunks} sections made searchable.`;
+  if (result.blank_pages.length === 0) return searchable;
+  const pages = result.blank_pages.length === 1 ? `Page ${result.blank_pages[0]} has` : `Pages ${result.blank_pages.join(", ")} have`;
+  return `${searchable} ${pages} no text, so ${result.blank_pages.length === 1 ? "it is" : "they are"} not searchable.`;
+}
 
 // Project 4.2, Medical PDFs: choose PDFs, see what happened to each one, and check what was read from the saved ones.
 // The page stays mounted while hidden, so an upload still running is not lost when you switch pages.
@@ -53,7 +61,7 @@ export default function UploadPage({ visit }: { visit: number }) {
       change(key, { status: "reading" });
       try {
         const result = await uploadDocument(file);
-        change(key, { status: result.created ? "saved" : "already", message: result.created ? `${result.chunks} sections made searchable.` : "This file was saved before, so nothing was read again." });
+        change(key, { status: result.created ? "saved" : "already", message: result.created ? savedMessage(result) : "This file was saved before, so nothing was read again." });
         listVersion.current++; // a list request that started before this upload finished must not replace the list
         setDocuments((all) => (all && !all.some((doc) => doc.id === result.document.id) ? [result.document, ...all] : all));
       } catch (failure) {

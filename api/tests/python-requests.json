@@ -226,7 +226,7 @@
           "body_part": {
             "anyOf": [
               {
-                "maxLength": 100,
+                "maxLength": 200,
                 "type": "string"
               },
               {

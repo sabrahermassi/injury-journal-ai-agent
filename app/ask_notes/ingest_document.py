@@ -61,6 +61,7 @@ class UploadResult(BaseModel):
     document: Document
     created: bool  # False: the same file was already saved, and nothing was read again
     chunks: int
+    blank_pages: list[int] = []  # page numbers (from 1) with no text: not searchable. Empty for a file saved before
 
 
 class DocumentFieldValues(BaseModel):
@@ -155,9 +156,9 @@ def refuse_for(error: Exception) -> PdfRefused:
     return PdfRefused("fields_failed" if isinstance(error, FieldsFailed) else "model_down")
 
 
-def read_and_embed(data: bytes, embed_model: str) -> tuple[int, DocumentFields, list[tuple[int, str | None, str, list[float]]]]:
+def read_and_embed(data: bytes, embed_model: str) -> tuple[int, list[int], DocumentFields, list[tuple[int, str | None, str, list[float]]]]:
     """The slow part, outside any transaction: the text check, the chunks, the 8 fields, the vectors.
-    Returns the page count, the fields and (page, section title, text, vector) per chunk, in order."""
+    Returns the page count, the pages with no text, the fields and (page, section title, text, vector) per chunk, in order."""
     text = check_pdf_isolated(data)
     chunks = chunk_pdf(text.layout)
     if not chunks:
@@ -171,7 +172,7 @@ def read_and_embed(data: bytes, embed_model: str) -> tuple[int, DocumentFields, 
     except (FieldsFailed, ModelUnavailableError) as error:
         logger.warning("document not read: %s", type(error).__name__)
         raise refuse_for(error) from error
-    return len(text.pages), fields, [(c.page, c.section_title, c.text, v) for c, v in zip(chunks, vectors, strict=True)]
+    return len(text.pages), text.blank_pages, fields, [(c.page, c.section_title, c.text, v) for c, v in zip(chunks, vectors, strict=True)]
 
 
 def ingest_document(data: bytes, original_name: str | None, embed_model: str, user_id: str = "demo") -> UploadResult:
@@ -195,7 +196,7 @@ def ingest_document(data: bytes, original_name: str | None, embed_model: str, us
                 raise PdfRefused("save_failed") from error
         return UploadResult(document=document, created=False, chunks=saved_chunks)
 
-    page_count, fields, chunks = read_and_embed(data, embed_model)
+    page_count, blank_pages, fields, chunks = read_and_embed(data, embed_model)
 
     temporary = path.with_name(f"{sha}.{secrets.token_hex(8)}.tmp")
     try:
@@ -242,7 +243,7 @@ def ingest_document(data: bytes, original_name: str | None, embed_model: str, us
     finally:
         discard(temporary)
     logger.info("document %s saved with %s chunks (created: %s)", document_id, len(chunks), created)
-    return UploadResult(document=document, created=created, chunks=len(chunks))
+    return UploadResult(document=document, created=created, chunks=len(chunks), blank_pages=blank_pages)
 
 
 def list_documents(user_id: str = "demo") -> list[Document]:

@@ -6,8 +6,6 @@ import { fetchDocuments, type SavedDocument } from "../documents/api";
 import { fetchBodyParts, fetchNotes, type JournalFilters, type JournalNote } from "./api";
 import "./JournalPage.css";
 
-const MAX_BODY_PART = 100; // the longest body part the journal search accepts (a document may save up to 200)
-
 // Project 4.1: how you've been feeling (the chart), then search your notes in Postgres, with exact filters (no language model guesses them).
 // No results show until you search. No text: newest first. Text: the notes that match it, best first
 // (the agent's search: BM25 + vector, then MiniLM). No text and no filter: a message, no request.
@@ -101,12 +99,9 @@ export default function JournalPage({ visit }: { visit: number }) {
     }
   }, [visit]);
 
-  // The dropdown lists the body parts of the notes and of the documents (one the search would refuse is left out).
+  // The dropdown lists the body parts of the notes and of the documents.
   const allBodyParts = useMemo(
-    () =>
-      [...new Set([...bodyParts, ...documents.flatMap((document) => (document.body_part ? [document.body_part] : []))])]
-        .filter((part) => part.length <= MAX_BODY_PART)
-        .sort(),
+    () => [...new Set([...bodyParts, ...documents.flatMap((document) => (document.body_part ? [document.body_part] : []))])].sort(),
     [bodyParts, documents],
   );
 

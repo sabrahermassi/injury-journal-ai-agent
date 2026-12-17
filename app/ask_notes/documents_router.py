@@ -30,6 +30,7 @@ from app.ask_notes.ingest_document import (
     list_documents,
 )
 from app.ask_notes.pdf_check import MAX_BYTES, MAX_CHILDREN, REFUSALS, PdfRefused
+from app.ask_notes.pdf_fields import LONG_MAX, NAME_MAX  # the same limits as the extraction, so a read value can be saved again
 from app.ask_notes.router import reject_nul
 from app.core.env import require_env
 from app.core.request_limits import StrictRequest
@@ -46,9 +47,6 @@ UPLOAD_LIMIT = (UPLOAD_BODY_BYTES, {"code": "too_large", "message": REFUSALS["to
 # thread pool would use up its threads (40) and stop other routes, such as the agent's, from starting their own work.
 PDF_READS = anyio.CapacityLimiter(MAX_CHILDREN)
 
-
-NAME_MAX = 200  # doctor, clinic, body part
-LONG_MAX = 2_000  # diagnosis, medications, follow-ups: the longest answer written by hand for the fake PDFs is about 500
 
 
 class DocumentFieldsRequest(StrictRequest):

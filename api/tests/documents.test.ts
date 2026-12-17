@@ -40,7 +40,7 @@ function fakePython(overrides: Partial<DocumentsClient> = {}): Fake {
     fixed,
     async upload(name, bytes) {
       uploads.push({ name, bytes });
-      return { document: DOCUMENT, created: true, chunks: 4 };
+      return { document: DOCUMENT, created: true, chunks: 4, blank_pages: [] };
     },
     async list() {
       return [DOCUMENT];
@@ -64,7 +64,7 @@ describe("POST /api/documents", () => {
     const python = fakePython();
     const response = await request(app(python)).post("/api/documents").attach("file", PDF, "knee.pdf");
     expect(response.status).toBe(200);
-    expect(response.body).toEqual({ document: DOCUMENT, created: true, chunks: 4 });
+    expect(response.body).toEqual({ document: DOCUMENT, created: true, chunks: 4, blank_pages: [] });
     expect(python.uploads).toHaveLength(1);
     expect(python.uploads[0].name).toBe("knee.pdf");
     expect(Buffer.from(python.uploads[0].bytes)).toEqual(PDF);

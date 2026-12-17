@@ -44,6 +44,7 @@ export const UploadResult = z.object({
   document: Document,
   created: z.boolean(), // false: the same file was already saved and nothing was read again
   chunks: z.number().int().min(0),
+  blank_pages: z.array(z.number().int().min(1)), // pages with no text: not searchable, and the page tells the user
 });
 export type UploadResult = z.infer<typeof UploadResult>;
 

@@ -13,6 +13,8 @@ from app.ask_notes.pdf_check import check_pdf
 from app.ask_notes.pdf_chunker import PdfChunk, chunk_pdf
 from app.ask_notes.pdf_fields import (
     DOCUMENT_LABEL,
+    LONG_MAX,
+    NAME_MAX,
     SYSTEM,
     DocumentFields,
     FieldsFailed,
@@ -400,3 +402,13 @@ def test_every_written_value_is_in_its_pdf() -> None:
                 assert pdf_fields.squash(line) in held, (name, field, line)
         for field, options in item["also"].items():
             assert all(pdf_fields.squash(line) in held for option in options for line in option.split("\n")), (name, field)
+
+
+def test_a_clinic_or_a_list_longer_than_the_edit_limit_becomes_null_never_cut() -> None:
+    """The edit form refuses longer values, so one read from a PDF must fit it: too long means null, not a cut."""
+    clinic = "Clinic " + "x" * NAME_MAX
+    medicine = "Ibuprofen " + "x" * LONG_MAX
+    kept = check_document_fields(f"{clinic}\n{medicine}", fields(clinic=clinic, medications=medicine))
+    assert kept.clinic is None and kept.medications is None
+    short = check_document_fields("Clinic North\nIbuprofen 400 mg", fields(clinic="Clinic North", medications="Ibuprofen 400 mg"))
+    assert short.clinic == "Clinic North" and short.medications == "Ibuprofen 400 mg"

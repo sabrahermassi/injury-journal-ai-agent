@@ -90,7 +90,7 @@ describe("Journal API", () => {
   it.each([
     { query: "x".repeat(1001) },
     { query: "knee\u0000" },
-    { filters: { body_part: "x".repeat(101) } },
+    { filters: { body_part: "x".repeat(201) } },
     { filters: { body_part: "a\u0000" } },
     { filters: { min_severity: 11 } },
     { filters: { min_severity: 2.5 } },

@@ -97,18 +97,20 @@ function HighlightsSection({
   injury,
   dateFrom,
   dateTo,
+  loadedAt,
   busy,
   setBusy,
 }: {
   injury: InjurySummary;
   dateFrom: string;
   dateTo: string;
+  loadedAt: number; // goes up each time the summary loads: the notes may have changed since a result was picked
   busy: boolean; // some card is asking the model: one request at a time, because the one local model is slow
   setBusy: (busy: boolean) => void;
 }) {
-  // What a result belongs to: the date range and the notes this card holds. If either changes (a note moved to another
-  // injury, say), the result on screen is no longer shown and a request still running is ignored.
-  const range = `${dateFrom}|${dateTo}|${injury.notes.map((note) => note.note_id).join(",")}`;
+  // What a result belongs to: the date range and the load of the summary it was asked after. When either changes (a note
+  // moved, a date corrected), the result on screen is no longer shown and a request still running is ignored.
+  const range = `${dateFrom}|${dateTo}|${loadedAt}`;
   const [loadingFor, setLoadingFor] = useState<string | null>(null);
   const [found, setFound] = useState<{ range: string; result: Highlights } | null>(null);
   const [failed, setFailed] = useState<{ range: string; message: string } | null>(null);
@@ -169,12 +171,14 @@ function InjuryCard({
   injury,
   dateFrom,
   dateTo,
+  loadedAt,
   busy,
   setBusy,
 }: {
   injury: InjurySummary;
   dateFrom: string;
   dateTo: string;
+  loadedAt: number;
   busy: boolean;
   setBusy: (busy: boolean) => void;
 }) {
@@ -199,7 +203,7 @@ function InjuryCard({
         {injury.latest_severity ?? <em>{NOT_RECORDED}</em>}
       </p>
       {injury.pain_change && <p className="sum-trend">{injury.pain_change.text}</p>}
-      <HighlightsSection injury={injury} dateFrom={dateFrom} dateTo={dateTo} busy={busy} setBusy={setBusy} />
+      <HighlightsSection injury={injury} dateFrom={dateFrom} dateTo={dateTo} loadedAt={loadedAt} busy={busy} setBusy={setBusy} />
       <ol className="sum-entries">
         {entriesOf(injury).map((entry) => (
           <li key={entry.key} id={`entry-${entry.key}`}>
@@ -224,6 +228,7 @@ export default function SummaryPage({ visit }: { visit: number }) {
   const [injuries, setInjuries] = useState<InjurySummary[] | null>(null);
   const [error, setError] = useState("");
   const [shownFor, setShownFor] = useState(""); // the range the cards on screen were loaded for
+  const [loadedAt, setLoadedAt] = useState(0); // how many times the summary has loaded: a card's highlights are tied to it
   const [attempt, setAttempt] = useState(0); // "Try again" adds one
   const [highlightsBusy, setHighlightsBusy] = useState(false); // one "Show treatments and effects" request at a time
   const backwards = dateFrom !== "" && dateTo !== "" && dateFrom > dateTo;
@@ -237,6 +242,7 @@ export default function SummaryPage({ visit }: { visit: number }) {
         if (!current) return;
         setInjuries(found);
         setShownFor(`${dateFrom}|${dateTo}`);
+        setLoadedAt((n) => n + 1);
         setError("");
       })
       .catch((failure: Error) => {
@@ -280,7 +286,7 @@ export default function SummaryPage({ visit }: { visit: number }) {
       {!error && !backwards && loaded && injuries.length === 0 && (
         <p className="empty">No notes or PDFs {dateFrom || dateTo ? "in this range" : "yet"}.</p>
       )}
-      {!backwards && loaded && injuries.map((injury) => <InjuryCard key={injury.body_part ?? "__unnamed"} injury={injury} dateFrom={dateFrom} dateTo={dateTo} busy={highlightsBusy} setBusy={setHighlightsBusy} />)}
+      {!backwards && loaded && injuries.map((injury) => <InjuryCard key={injury.body_part ?? "__unnamed"} injury={injury} dateFrom={dateFrom} dateTo={dateTo} loadedAt={loadedAt} busy={highlightsBusy} setBusy={setHighlightsBusy} />)}
     </main>
   );
 }

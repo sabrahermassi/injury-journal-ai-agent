@@ -14,6 +14,7 @@ describe("the Python client for documents", () => {
         medications: null, follow_ups: null, body_part: null, doc_type: null },
       created: true,
       chunks: 2,
+      blank_pages: [2],
     }));
     vi.stubGlobal("fetch", fetchMock);
     await documentsClient.upload("knee.pdf", new Uint8Array([37, 80, 68, 70, 45]));

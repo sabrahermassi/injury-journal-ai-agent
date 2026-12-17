@@ -17,7 +17,6 @@ from fastapi.testclient import TestClient
 
 from app.api import app
 from app.ask_notes import ingest_document as ingest
-from app.ask_notes.documents_router import LONG_MAX, NAME_MAX
 from app.ask_notes.ingest_document import (
     Document,
     DocumentFieldValues,
@@ -28,7 +27,7 @@ from app.ask_notes.ingest_document import (
     list_documents,
 )
 from app.ask_notes.pdf_check import REFUSALS, PdfRefused
-from app.ask_notes.pdf_fields import DocumentFields, FieldsFailed
+from app.ask_notes.pdf_fields import LONG_MAX, NAME_MAX, DocumentFields, FieldsFailed
 from app.ask_notes.setup_db import setup_db
 from app.core.db import connect
 from app.core.model_call import ModelUnavailableError
@@ -126,11 +125,17 @@ def test_a_text_pdf_with_no_chunks_is_refused_before_any_model_runs(models: Mode
 
 
 def test_the_header_is_embedded_but_never_saved_in_the_chunk_text(models: Models) -> None:
-    _, fields, chunks = ingest.read_and_embed(pdf(), MODEL)
+    _, _, fields, chunks = ingest.read_and_embed(pdf(), MODEL)
     assert fields == FIELDS and chunks
     assert all(text.startswith("Report 2024-03-12 | Dr. Priya Venn") for text in models.embedded)
     assert all("Dr. Priya Venn |" not in text and not text.startswith("Report 2024-03-12 |") for _, _, text, _ in chunks)
     assert [page for page, *_ in chunks] == sorted(page for page, *_ in chunks)  # in document order
+
+
+def test_the_pages_with_no_text_are_returned_for_the_upload_result(models: Models) -> None:
+    _, blank_pages, _, chunks = ingest.read_and_embed(pdf("13-partly-scanned.pdf"), MODEL)
+    assert blank_pages == [2] and chunks
+    assert ingest.read_and_embed(pdf(), MODEL)[1] == []
 
 
 def test_chunks_are_embedded_in_batches(models: Models, monkeypatch: pytest.MonkeyPatch) -> None:
