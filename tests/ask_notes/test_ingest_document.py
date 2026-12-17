@@ -103,6 +103,28 @@ def test_startup_removes_old_leftover_temporary_files_and_keeps_new_ones_and_fin
     assert sorted(p.name for p in ingest.DOCS_DIR.iterdir()) == [new.name, f"{'b' * 64}.pdf"]
 
 
+def test_startup_skips_a_temporary_file_that_disappears_after_the_listing(models: Models, monkeypatch: pytest.MonkeyPatch) -> None:
+    ingest.DOCS_DIR.mkdir(parents=True, exist_ok=True)
+    gone = ingest.DOCS_DIR / f"{'c' * 64}.1.tmp"
+    gone.write_bytes(b"half")
+    real_stat = Path.stat
+
+    def stat_after_removal(self: Path, *args: Any, **kwargs: Any) -> os.stat_result:
+        if self == gone:
+            raise FileNotFoundError(self)
+        return real_stat(self, *args, **kwargs)
+
+    monkeypatch.setattr(Path, "stat", stat_after_removal)
+    ingest.remove_leftover_temporary_files()  # must not raise
+
+
+def test_a_text_pdf_with_no_chunks_is_refused_before_any_model_runs(models: Models, monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setattr(ingest, "chunk_pdf", lambda layout: [])
+    with pytest.raises(PdfRefused) as refused:
+        ingest.read_and_embed(pdf(), MODEL)
+    assert refused.value.code == "unreadable" and models.embedded == []
+
+
 def test_the_header_is_embedded_but_never_saved_in_the_chunk_text(models: Models) -> None:
     _, fields, chunks = ingest.read_and_embed(pdf(), MODEL)
     assert fields == FIELDS and chunks

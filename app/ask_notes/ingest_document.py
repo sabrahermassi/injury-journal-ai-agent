@@ -142,7 +142,11 @@ def remove_leftover_temporary_files(now: float | None = None) -> None:
     if DOCS_DIR.is_dir():
         cutoff = (time.time() if now is None else now) - LEFTOVER_AGE_S
         for leftover in DOCS_DIR.glob("*.tmp"):
-            if leftover.stat().st_mtime < cutoff:
+            try:
+                old_enough = leftover.stat().st_mtime < cutoff
+            except FileNotFoundError:
+                continue  # another cleaner removed it after the listing: nothing left to do
+            if old_enough:
                 discard(leftover)
 
 
@@ -156,6 +160,8 @@ def read_and_embed(data: bytes, embed_model: str) -> tuple[int, DocumentFields, 
     Returns the page count, the fields and (page, section title, text, vector) per chunk, in order."""
     text = check_pdf_isolated(data)
     chunks = chunk_pdf(text.layout)
+    if not chunks:
+        raise PdfRefused("unreadable")  # text, but no passage Ask could ever use: saving it would be a success that does nothing
     try:
         fields = fields_of(chunks)
         vectors: list[list[float]] = []

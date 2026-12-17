@@ -19,7 +19,14 @@ export type SavedDocument = DocumentFields & { id: number; title: string; page_c
 export type UploadResult = { document: SavedDocument; created: boolean; chunks: number }; // created: false = already saved
 
 // An upload that failed. `message` is the text for the user: the spec's refusal message, or what the TS API said.
-export class UploadFailed extends Error {}
+// `unknown` is true when the server may still have saved the file: the connection failed, or the TS API timed out (504).
+export class UploadFailed extends Error {
+  readonly unknown: boolean;
+  constructor(message: string, unknown = false) {
+    super(message);
+    this.unknown = unknown;
+  }
+}
 
 const UPLOAD_FALLBACK = "Uploading failed. Are all 3 services running?";
 
@@ -42,9 +49,9 @@ export async function uploadDocument(file: File): Promise<UploadResult> {
   try {
     response = await fetch("/api/documents", { method: "POST", body: form });
   } catch {
-    throw new UploadFailed(UPLOAD_FALLBACK);
+    throw new UploadFailed(UPLOAD_FALLBACK, true);
   }
-  if (!response.ok) throw new UploadFailed(await failureMessage(response));
+  if (!response.ok) throw new UploadFailed(await failureMessage(response), response.status === 504);
   return response.json();
 }
 

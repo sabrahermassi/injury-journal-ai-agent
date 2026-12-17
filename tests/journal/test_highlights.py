@@ -75,7 +75,14 @@ def test_a_wrong_category_a_missing_field_and_a_whole_note_are_dropped_and_count
     ))
     assert picks is not None
     attempt = check(picks, CHUNKS)
-    assert attempt.kept == [] and attempt.dropped == 3  # the string is skipped, not counted
+    assert attempt.kept == [] and attempt.dropped == 4  # the string counts too
+
+
+def test_an_item_that_is_not_an_object_is_counted_as_dropped_so_the_retry_runs() -> None:
+    picks = parse('{"highlights": [null]}')
+    assert picks is not None
+    attempt = check(picks, CHUNKS)
+    assert attempt.kept == [] and attempt.dropped == 1
 
 
 def test_the_same_sentence_twice_is_shown_once() -> None:
@@ -161,6 +168,16 @@ def test_a_note_that_gives_orders_does_not_change_the_shape_of_the_answer(monkey
     result = highlights()
     assert [h.quote for h in result.highlights] == ["Also I rested for two days."]  # words the note never said are dropped
     assert result.dropped == 1
+
+
+def test_a_failed_read_is_recorded_in_the_log(monkeypatch: pytest.MonkeyPatch, logged: list[query_log.QueryTrace]) -> None:
+    def broken(*_: object) -> None:
+        raise RuntimeError("database down")
+
+    monkeypatch.setattr(module, "read_notes", broken)
+    with pytest.raises(RuntimeError):
+        highlights("u")
+    assert len(logged) == 1 and logged[0].outcome == "error"
 
 
 def test_no_notes_means_no_model_call(monkeypatch: pytest.MonkeyPatch, logged: list[query_log.QueryTrace]) -> None:
@@ -264,6 +281,14 @@ def test_notes_with_no_date_only_fill_the_room_the_dated_ones_leave(user: str) -
     assert total == 14 and len(chunks) == module.MAX_NOTES_READ
     assert [c.text for c in chunks[:2]] == ["dated elbow note one", "dated elbow note two"]
     assert all(c.note_date is None for c in chunks[2:])
+
+
+@needs_db
+def test_a_body_part_with_a_double_space_is_found_with_its_single_space_group(user: str) -> None:
+    with connect() as conn:
+        add_note(conn, user, "lower  back", date(2026, 9, 1), "double space back note")
+    chunks, total = read_notes(user, "lower back", None, None)
+    assert [c.text for c in chunks] == ["double space back note"] and total == 1
 
 
 @needs_db

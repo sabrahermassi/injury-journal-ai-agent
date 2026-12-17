@@ -59,7 +59,7 @@ SELECT id, note_date, body_part, severity, text FROM (
     SELECT id, note_date, body_part, severity, text FROM notes n
     WHERE n.user_id = %(user_id)s
       AND (
-          (%(key)s::text IS NOT NULL AND lower(n.body_part) LIKE %(pattern)s ESCAPE '\\')
+          (%(key)s::text IS NOT NULL AND lower(regexp_replace(n.body_part, '\\s+', ' ', 'g')) LIKE %(pattern)s ESCAPE '\\')
           OR (%(key)s::text IS NULL AND (n.body_part IS NULL OR btrim(n.body_part) = ''
                                           OR lower(btrim(n.body_part)) ~ %(only_sides)s))
       )
@@ -146,6 +146,7 @@ def parse(reply: str) -> list[Pick] | None:
     picks = []
     for item in items:
         if not isinstance(item, dict):
+            picks.append(Pick(note_number=0, category="", quote=""))  # counted as dropped below
             continue
         try:
             picks.append(Pick(note_number=item.get("noteNumber"), category=item.get("category"), quote=item.get("quote")))  # type: ignore[arg-type]
@@ -189,8 +190,8 @@ def highlights(user_id: str = "demo", body_part: str | None = None, date_from: d
                date_to: date | None = None) -> Highlights:
     """Treatments, effects and limits of one injury (the body part as layer 1 groups it; None = no body part named)."""
     key = body_part_key(body_part)[0]
-    chunks, in_range = read_notes(user_id, key, date_from, date_to)
     with query_log.tracing("summary", user_id=user_id) as trace:
+        chunks, in_range = read_notes(user_id, key, date_from, date_to)
         trace.chunk_ids = [c.note_id for c in chunks if c.note_id is not None]  # ids only
         if not chunks:
             trace.outcome = "answered"

@@ -16,7 +16,8 @@ import uuid
 from datetime import datetime
 from pathlib import Path
 from typing import Any
-from urllib.parse import urlsplit
+
+from psycopg.conninfo import conninfo_to_dict
 
 from app.ask_notes.answer import normalize
 from app.ask_notes.setup_db import setup_db
@@ -30,7 +31,8 @@ EVAL_USER = "highlights-eval"
 
 
 def database_name() -> str:
-    return urlsplit(require_env("DATABASE_URL")).path.rsplit("/", 1)[-1]
+    """The name psycopg connects to: a ?dbname= in the URL replaces the name in the path, so read the parsed value."""
+    return str(conninfo_to_dict(require_env("DATABASE_URL")).get("dbname") or "")
 
 
 def matches(label: str, shown: Highlight, note_id: int) -> bool:

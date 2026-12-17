@@ -106,13 +106,15 @@ function HighlightsSection({
   busy: boolean; // some card is asking the model: one request at a time, because the one local model is slow
   setBusy: (busy: boolean) => void;
 }) {
-  const range = `${dateFrom}|${dateTo}`;
+  // What a result belongs to: the date range and the notes this card holds. If either changes (a note moved to another
+  // injury, say), the result on screen is no longer shown and a request still running is ignored.
+  const range = `${dateFrom}|${dateTo}|${injury.notes.map((note) => note.note_id).join(",")}`;
   const [loadingFor, setLoadingFor] = useState<string | null>(null);
   const [found, setFound] = useState<{ range: string; result: Highlights } | null>(null);
   const [failed, setFailed] = useState<{ range: string; message: string } | null>(null);
   const latest = useRef(0); // the newest request of this card: an older answer arriving late is ignored
   const loading = loadingFor === range;
-  const result = found?.range === range ? found.result : null; // a result for another date range is not shown
+  const result = found?.range === range ? found.result : null; // a result for another range or other notes is not shown
   const error = failed?.range === range ? failed.message : "";
 
   function load() {
@@ -225,6 +227,7 @@ export default function SummaryPage({ visit }: { visit: number }) {
   const [attempt, setAttempt] = useState(0); // "Try again" adds one
   const [highlightsBusy, setHighlightsBusy] = useState(false); // one "Show treatments and effects" request at a time
   const backwards = dateFrom !== "" && dateTo !== "" && dateFrom > dateTo;
+  const loaded = injuries !== null && shownFor === `${dateFrom}|${dateTo}`; // the cards on screen are for the range chosen
 
   useEffect(() => {
     if (visit === 0 || backwards) return; // not shown yet, or a range that can't be read
@@ -270,14 +273,14 @@ export default function SummaryPage({ visit }: { visit: number }) {
       </div>
       {(dateFrom || dateTo) && <p className="sum-hint">Notes and PDFs without a date are left out when you pick dates.</p>}
 
-      {injuries !== null && !error && !backwards && shownFor !== `${dateFrom}|${dateTo}` && <p className="loading">Updating…</p>}
+      {injuries !== null && !error && !backwards && !loaded && <p className="loading">Updating…</p>}
       {backwards && <p className="error">"From" is after "To". Change one of the dates.</p>}
       {error && <Failed message={error} onRetry={() => setAttempt((n) => n + 1)} />}
       {!error && !backwards && injuries === null && visit > 0 && <p className="loading">Loading your summary…</p>}
-      {!error && !backwards && injuries !== null && injuries.length === 0 && (
+      {!error && !backwards && loaded && injuries.length === 0 && (
         <p className="empty">No notes or PDFs {dateFrom || dateTo ? "in this range" : "yet"}.</p>
       )}
-      {!backwards && injuries?.map((injury) => <InjuryCard key={injury.body_part ?? "__unnamed"} injury={injury} dateFrom={dateFrom} dateTo={dateTo} busy={highlightsBusy} setBusy={setHighlightsBusy} />)}
+      {!backwards && loaded && injuries.map((injury) => <InjuryCard key={injury.body_part ?? "__unnamed"} injury={injury} dateFrom={dateFrom} dateTo={dateTo} busy={highlightsBusy} setBusy={setHighlightsBusy} />)}
     </main>
   );
 }
