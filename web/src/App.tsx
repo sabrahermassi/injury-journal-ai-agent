@@ -44,7 +44,7 @@ function App() {
         >
           <MenuIcon />
         </button>
-        <span className="brand-name">Injury Journal</span>
+        <span className="brand-name">MSK Injury Journal</span>
       </header>
 
       <aside className={menuOpen ? "sidebar open" : "sidebar"}>
@@ -53,7 +53,7 @@ function App() {
             <HeartIcon />
           </span>
           <span>
-            <span className="brand-name">Injury Journal</span>
+            <span className="brand-name">MSK Injury Journal</span>
             <small>Your injury record</small>
           </span>
         </div>

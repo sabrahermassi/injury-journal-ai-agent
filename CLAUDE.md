@@ -1,4 +1,4 @@
-# Injury AI agent
+# MSK Injury Journal AI Agent
 
 An AI agent over personal injury notes, built one project at a time: semantic search (P1),
 RAG over long notes (P2), retrieval evals (P3), an agent with tools (P4), re-architecture and the new UI

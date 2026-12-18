@@ -1,4 +1,6 @@
-# Injury Journal AI Agent
+# MSK Injury Journal AI Agent
+
+Search and ask questions about your musculoskeletal and sports injury notes.
 
 An AI agent that searches, answers and acts on personal injury records. It turns messy notes into structured data, answers questions with citations verified word for word, refuses when the notes don't hold the answer, and takes actions through tools with human approval for every change. Built in projects, each adding one capability on top of the last.
 
